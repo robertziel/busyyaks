@@ -2,6 +2,7 @@
 // another path clears it (the page renders again, nothing remounted); Reload reloads this one.
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Mascot } from "./Mascot";
+import { t } from "../i18n/shell";
 
 export class PageBoundary extends Component<{ path: string; children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -28,13 +29,13 @@ export class PageBoundary extends Component<{ path: string; children: ReactNode 
 export function PageCrashed({ error }: { error: Error }) {
   return (
     <div role="alert">
-      <Mascot scene="broken" title="This page crashed">
+      <Mascot scene="broken" title={t("crash.title")}>
         <p className="mascot-detail">
           <code>{error.message || error.name}</code>
         </p>
         <p className="mascot-links">
           <button type="button" className="btn small" onClick={() => window.location.reload()}>
-            Reload
+            {t("crash.reload")}
           </button>
         </p>
       </Mascot>

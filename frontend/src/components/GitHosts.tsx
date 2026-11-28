@@ -21,6 +21,7 @@ import {
   type GitHostTest,
 } from "../lib/gitHosts";
 import { ErrorState, Loading, RefreshError } from "./States";
+import { t, tx } from "../i18n/settings";
 
 // every read that depends on the connection
 const DEPENDENT = [GIT_HOSTS_KEY, "/api/today", "/api/github", "/api/setup"];
@@ -55,9 +56,9 @@ export function ProviderCard(p: CardProps) {
     <section className={`card gith-host ${state}`} aria-labelledby={`${id}-h`}>
       <div className="gith-host-head">
         <h2 id={`${id}-h`}>{provider.label}</h2>
-        {state === "connected" && <span className="gith-badge ok">connected</span>}
-        {state === "open" && <span className="gith-badge">not connected</span>}
-        {state === "soon" && <span className="gith-badge soon">{provider.note ?? "coming soon"}</span>}
+        {state === "connected" && <span className="gith-badge ok">{t("gitHosts.connected")}</span>}
+        {state === "open" && <span className="gith-badge">{t("gitHosts.notConnected")}</span>}
+        {state === "soon" && <span className="gith-badge soon">{provider.note ?? t("gitHosts.comingSoon")}</span>}
       </div>
       {state === "connected" && data.current && (
         <Connected
@@ -82,7 +83,7 @@ export function ProviderCard(p: CardProps) {
           onToken={p.onToken}
           refusal={
             state === "soon"
-              ? (provider.note ?? "coming soon")
+              ? (provider.note ?? t("gitHosts.comingSoon"))
               : connectRefusal(p.token, p.busy, data.current, provider.key)
           }
           busy={p.busy}
@@ -94,9 +95,9 @@ export function ProviderCard(p: CardProps) {
           <span>{failed.text}</span>
           {failed.mayApply && (
             <>
-              <span>the change may still apply</span>
+              <span>{t("gitHosts.mayApply")}</span>
               <button type="button" className="btn small" onClick={p.onReload}>
-                Reload
+                {t("common.reload")}
               </button>
             </>
           )}
@@ -133,39 +134,37 @@ function Connected({
   return (
     <>
       <dl className="gith-facts">
-        <dt>login</dt>
-        <dd>
-          Connected as <b>{current.login}</b>
-        </dd>
-        <dt>token</dt>
+        <dt>{t("gitHosts.login")}</dt>
+        <dd>{tx("gitHosts.connectedAs", { login: <b>{current.login}</b> })}</dd>
+        <dt>{t("gitHosts.token")}</dt>
         <dd className="mono">{current.token_hint}</dd>
-        <dt>since</dt>
+        <dt>{t("gitHosts.since")}</dt>
         <dd>
           {at(current.at)} · {current.author}
         </dd>
-        <dt>collector</dt>
+        <dt>{t("gitHosts.collector")}</dt>
         <dd className={`gith-${col.tone}`}>{col.text}</dd>
       </dl>
       <div className="gith-bar">
         {confirming ? (
           <>
             <span className="gith-warn" role="status">
-              Disconnect {current.label}? Collection and PR reads stop; the token is deleted.
+              {t("gitHosts.confirm", { host: current.label })}
             </span>
             <button type="button" className="btn gith-danger" aria-disabled={busy || undefined} onClick={onDisconnect}>
-              {busy ? "Disconnecting…" : "Disconnect"}
+              {busy ? t("gitHosts.disconnecting") : t("gitHosts.disconnect")}
             </button>
             <button type="button" className="btn" aria-disabled={busy || undefined} onClick={onCancel}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </>
         ) : (
           <>
             <button type="button" className="btn" aria-disabled={busy || undefined} onClick={onTest}>
-              {busy ? "Testing…" : "Test connection"}
+              {busy ? t("gitHosts.testing") : t("gitHosts.test")}
             </button>
             <button type="button" className="btn" onClick={onAsk}>
-              Disconnect
+              {t("gitHosts.disconnect")}
             </button>
           </>
         )}
@@ -204,7 +203,7 @@ function TokenForm({
   };
   return (
     <form className="gith-form" onSubmit={submit} noValidate>
-      <label htmlFor={`${id}-token`}>{provider.label} token</label>
+      <label htmlFor={`${id}-token`}>{t("gitHosts.tokenLabel", { host: provider.label })}</label>
       <input
         id={`${id}-token`}
         type="password"
@@ -217,17 +216,17 @@ function TokenForm({
         aria-describedby={`${id}-hint ${id}-why`}
       />
       <p className="gith-hint" id={`${id}-hint`}>
-        a read-only token is enough: <code>gh auth token</code>, or a fine-grained token with no repository access
+        {tx("gitHosts.hint", { command: <code>gh auth token</code> })}
       </p>
       <div className="gith-bar">
         {disabled ? (
           <button type="button" className="btn primary" disabled>
-            Connect
+            {t("gitHosts.connect")}
           </button>
         ) : (
           // aria-disabled, not disabled: Connect stays in the Tab order and says why it is off
           <button type="submit" className="btn primary" aria-disabled={!!refusal || undefined}>
-            {busy ? "Connecting…" : "Connect"}
+            {busy ? t("gitHosts.connecting") : t("gitHosts.connect")}
           </button>
         )}
         <span className="gith-why muted" id={`${id}-why`} aria-live="polite">
@@ -247,8 +246,8 @@ export function GitHosts() {
   const [confirming, setConfirming] = useState(false);
   const [tested, setTested] = useState<string | null>(null);
 
-  if (loading) return <Loading what="git hosts" />;
-  if (error && !data) return <ErrorState error={error} what="git hosts" retry={reload} />;
+  if (loading) return <Loading what={t("gitHosts.what")} />;
+  if (error && !data) return <ErrorState error={error} what={t("gitHosts.what")} retry={reload} />;
   if (!data) return null;
 
   const fail = (key: string, e: unknown) => {

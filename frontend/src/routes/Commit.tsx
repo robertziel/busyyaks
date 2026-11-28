@@ -8,6 +8,7 @@ import { ErrorState, Loading } from "../components/States";
 import { at, projectPath } from "../lib/format";
 import { useTitle } from "../lib/title";
 import type { CommitData } from "../types";
+import { t, tx } from "../i18n/today";
 
 export function Commit() {
   const sha = useParams().sha ?? "";
@@ -16,27 +17,26 @@ export function Commit() {
   useEffect(() => {
     if (data?.commit.url) window.location.assign(data.commit.url);
   }, [data]);
-  if (loading) return <Loading what={`commit ${sha}`} />;
-  if (error && !data) return <ErrorState error={error} what={`commit ${sha}`} retry={reload} />;
+  if (loading) return <Loading what={t("commit.loading", { sha })} />;
+  if (error && !data) return <ErrorState error={error} what={t("commit.loading", { sha })} retry={reload} />;
   if (!data) return null;
   const c = data.commit;
-  if (c.url)
-    return (
-      <p className="muted">
-        opening <a href={c.url}>{c.url}</a>…
-      </p>
-    );
+  if (c.url) return <p className="muted">{tx("commit.opening", { url: <a href={c.url}>{c.url}</a> })}</p>;
   return (
     <>
       <h1 className="mono">{c.sha.slice(0, 12)}</h1>
       <article className="card">
         <p className="c-subject">{c.subject}</p>
         <p className="c-meta">
-          <Avatar name={c.author} email={c.email} /> <b>{c.author}</b> committed {at(c.committed_at)} ·{" "}
-          <Link to={projectPath(c.project_slug)}>{c.project_slug}</Link>
+          <Avatar name={c.author} email={c.email} />{" "}
+          {tx("commit.committed", {
+            author: <b>{c.author}</b>,
+            at: at(c.committed_at),
+            project: <Link to={projectPath(c.project_slug)}>{c.project_slug}</Link>,
+          })}
         </p>
         <p className="mono muted">
-          {c.sha} · {data.project?.remote ?? "no remote"} — not on github.com, so no web link
+          {c.sha} · {t("commit.noLink", { remote: data.project?.remote ?? t("commit.noRemote") })}
         </p>
       </article>
     </>

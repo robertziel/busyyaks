@@ -8,7 +8,7 @@ import { ago, at } from "../lib/format";
 import {
   chipCard,
   elapsedText,
-  NEED_WORD,
+  needWord,
   needOf,
   nextChip,
   phaseParts,
@@ -30,6 +30,7 @@ import {
 } from "../lib/sessionLanes";
 import type { AgentSession } from "../types";
 import { AgentFace, moodOf } from "../vendor/agents_kanban";
+import { t } from "../i18n/project";
 
 export type ViewProps = {
   lanes: Lanes;
@@ -74,7 +75,7 @@ export function SessionLanesView({
   const strip = (lane: LaneSession["lane"]) =>
     sel && sel.lane === lane ? <DetailStrip l={sel} dispatch={dispatch} /> : null;
   return (
-    <div className={`lanes${old ? " stale" : ""}`} ref={root} aria-label="Agent sessions" tabIndex={-1}>
+    <div className={`lanes${old ? " stale" : ""}`} ref={root} aria-label={t("term.sessions")} tabIndex={-1}>
       {issue && (
         <p className="lanes-err" role="alert">
           <i className="dot bad" /> {issue.text}
@@ -83,7 +84,8 @@ export function SessionLanesView({
       {lanes.you.length > 0 && (
         <section className="lane you" aria-labelledby="lane-you">
           <h3 className="lane-label" id="lane-you">
-            Needs you <span>{lanes.you.length}</span>
+            {`${t("lanes.needsYou")} `}
+            <span>{lanes.you.length}</span>
           </h3>
           <div className="lane-body">
             {lanes.you.map((l) => (
@@ -96,7 +98,8 @@ export function SessionLanesView({
       {lanes.working.length > 0 && (
         <section className="lane" aria-labelledby="lane-working">
           <h3 className="lane-label" id="lane-working">
-            Working <span>{lanes.working.length}</span>
+            {`${t("lanes.working")} `}
+            <span>{lanes.working.length}</span>
           </h3>
           <div className="lane-body">
             {lanes.working.map((l) => (
@@ -108,7 +111,8 @@ export function SessionLanesView({
       )}
       <section className="lane quiet" aria-labelledby="lane-quiet">
         <h3 className="lane-label" id="lane-quiet">
-          Quiet <span>{lanes.quiet.length}</span>
+          {`${t("lanes.quiet")} `}
+          <span>{lanes.quiet.length}</span>
         </h3>
         <div className="lane-body">
           {quiet.shown.map((l) => (
@@ -120,12 +124,12 @@ export function SessionLanesView({
               className="lane-more"
               aria-expanded={quietOpen}
               onClick={() => onQuietOpen(!quietOpen)}
-              title={quietOpen ? "Fold the quiet sessions" : `Show ${quiet.hidden} more quiet sessions`}
+              title={quietOpen ? t("lanes.foldQuiet") : t("lanes.showMore", { count: quiet.hidden })}
             >
-              {quietOpen ? "fewer" : `+${quiet.hidden} quiet`}
+              {quietOpen ? t("lanes.fewer") : t("lanes.moreQuiet", { count: quiet.hidden })}
             </button>
           )}
-          {lanes.quiet.length === 0 && all.length === 0 && <span className="muted lane-none">no sessions</span>}
+          {lanes.quiet.length === 0 && all.length === 0 && <span className="muted lane-none">{t("lanes.none")}</span>}
           <span className="lane-launch">
             {launch}
             <SectionMenu names={all.map((l) => l.tmux.name)} busy={busy} stop={stop} />
@@ -152,7 +156,13 @@ function Face({ l, size }: { l: LaneSession; size: number }) {
   return (
     <span
       className={`lane-face${l.tmux.attached ? " attached" : ""}${a?.unread ? " unread" : ""}`}
-      title={`${l.tmux.attached ? "attached" : "detached"}${a?.unread ? " · unread: its turn ended since you last looked" : ""}`}
+      title={
+        a?.unread
+          ? t("lanes.unread", { state: l.tmux.attached ? t("lanes.attached") : t("lanes.detached") })
+          : l.tmux.attached
+            ? t("lanes.attached")
+            : t("lanes.detached")
+      }
     >
       <AgentFace
         // one source: the session's registration (not read → its tmux name and the neutral "unknown" type)
@@ -217,7 +227,12 @@ function CardRef({ a }: { a: AgentSession | null }) {
     </>
   );
   return c.path ? (
-    <Link className="lane-card" to={c.path} data-card-id={c.id} title={`card ${c.id}${c.title ? `: ${c.title}` : ""}`}>
+    <Link
+      className="lane-card"
+      to={c.path}
+      data-card-id={c.id}
+      title={c.title ? t("lanes.cardTipTitle", { id: c.id, title: c.title }) : t("lanes.cardTip", { id: c.id })}
+    >
       {body}
     </Link>
   ) : (
@@ -238,7 +253,7 @@ function NeedCard({ l, chip, dispatch, onKey, busy, stop, old }: ChipProps) {
           chip={chip}
           dispatch={dispatch}
           onKey={onKey}
-          label={`${l.tmux.name}: needs you — ${NEED_WORD[need.kind]}. Open terminal`}
+          label={t("lanes.needLabel", { name: l.tmux.name, need: needWord(need.kind) })}
         >
           <Face l={l} size={22} />
           <span className="lane-name mono" title={l.tmux.name}>
@@ -246,7 +261,7 @@ function NeedCard({ l, chip, dispatch, onKey, busy, stop, old }: ChipProps) {
           </span>
           <span className="lane-st you">
             <i aria-hidden="true" />
-            {NEED_WORD[need.kind]}
+            {needWord(need.kind)}
           </span>
         </MainButton>
         <span className="spacer" />
@@ -257,7 +272,7 @@ function NeedCard({ l, chip, dispatch, onKey, busy, stop, old }: ChipProps) {
   );
 }
 
-const STALE = "the live read is old: answer once it refreshes (or on the card / in the session)";
+const stale = () => t("lanes.stale");
 
 // the question / dialog / review and its answer buttons — each its own target (a click answers, nothing else)
 function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof needOf>; old: boolean }) {
@@ -292,8 +307,8 @@ function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof nee
         </p>
       )}
       {need.kind === "question" && <p className="need-q">{need.question}</p>}
-      {need.kind === "review" && <p className="need-q">PR to review: {need.card.title}</p>}
-      {need.kind === "waiting" && <p className="need-q">waiting: {need.text}</p>}
+      {need.kind === "review" && <p className="need-q">{t("lanes.prReview", { title: need.card.title })}</p>}
+      {need.kind === "waiting" && <p className="need-q">{t("lanes.waiting", { text: need.text })}</p>}
       <div className="need-foot">
         {need.kind === "question" || need.kind === "review" ? (
           <Link className="lane-card" to={need.card.path} data-card-id={need.card.id}>
@@ -305,14 +320,14 @@ function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof nee
         )}
         <span className="spacer" />
         {need.kind === "dialog" && (
-          <span className="need-opts" role="group" aria-label={`Answer ${a.name}'s dialog`}>
+          <span className="need-opts" role="group" aria-label={t("lanes.answerDialog", { name: a.name })}>
             {need.dialog.options.map((o, i) => (
               <button
                 key={o.key}
                 type="button"
                 className={`btn small${i === 0 ? " need-pri" : ""}`}
                 disabled={old || !need.dialog.answerable || o.free || busy !== null}
-                title={old ? STALE : o.free ? "free text: answer in the session" : `Press ${o.key} in ${a.name}`}
+                title={old ? stale() : o.free ? t("lanes.freeText") : t("lanes.press", { key: o.key, name: a.name })}
                 onClick={() => void press(o.key)}
               >
                 {o.key}. {o.label}
@@ -323,23 +338,23 @@ function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof nee
                 type="button"
                 className="btn small"
                 disabled={old || !need.dialog.answerable || busy !== null}
-                title={old ? STALE : `Press Esc in ${a.name}`}
+                title={old ? stale() : t("lanes.press", { key: "Esc", name: a.name })}
                 onClick={() => void press("esc")}
               >
-                Esc
+                {t("lanes.esc")}
               </button>
             )}
           </span>
         )}
         {need.kind === "question" && need.card.options.length > 0 && (
-          <span className="need-opts" role="group" aria-label={`Answer card ${need.card.id}`}>
+          <span className="need-opts" role="group" aria-label={t("lanes.answerCard", { id: need.card.id })}>
             {need.card.options.map((o, i) => (
               <button
                 key={o}
                 type="button"
                 className={`btn small${i === 0 ? " need-pri" : ""}`}
                 disabled={old || busy !== null}
-                title={old ? STALE : "Post this as your answer on the card"}
+                title={old ? stale() : t("lanes.postAnswer")}
                 onClick={() => void post(need.card.id, o)}
               >
                 {o}
@@ -349,13 +364,11 @@ function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof nee
         )}
         {need.kind === "review" && need.card.pr_url && (
           <a className="btn small" href={need.card.pr_url} target="_blank" rel="noreferrer">
-            PR ↗
+            {t("lanes.prLink")}
           </a>
         )}
       </div>
-      {need.kind === "dialog" && !need.dialog.answerable && (
-        <p className="muted need-note">not the default tmux server: answer in the session</p>
-      )}
+      {need.kind === "dialog" && !need.dialog.answerable && <p className="muted need-note">{t("lanes.notDefault")}</p>}
       {err && (
         <p className="lanes-err" role="alert">
           <i className="dot bad" /> {err}
@@ -378,7 +391,7 @@ function WorkChip({ l, chip, dispatch, onKey, old, busy, stop }: ChipProps) {
           chip={chip}
           dispatch={dispatch}
           onKey={onKey}
-          label={`${l.tmux.name}: ${phase}${old ? " (last snapshot)" : ""}. Open terminal`}
+          label={t(old ? "lanes.chipLabelOld" : "lanes.chipLabel", { name: l.tmux.name, phase })}
         >
           <Face l={l} size={22} />
           <span className="lane-name mono" title={l.tmux.name}>
@@ -395,7 +408,7 @@ function WorkChip({ l, chip, dispatch, onKey, old, busy, stop }: ChipProps) {
       <span className="lane-sub">
         <CardRef a={a} />
         {el && (
-          <span className="lane-el mono" title="the turn's elapsed time, as its status line shows it">
+          <span className="lane-el mono" title={t("lanes.elapsedTip")}>
             {el}
           </span>
         )}
@@ -414,7 +427,7 @@ function QuietPill({ l, chip, dispatch, onKey, busy, stop }: ChipProps) {
         chip={chip}
         dispatch={dispatch}
         onKey={onKey}
-        label={`${l.tmux.name}: ${w.word}. Open terminal`}
+        label={t("lanes.chipLabel", { name: l.tmux.name, phase: w.word })}
       >
         <Face l={l} size={18} />
         <span className="lane-name mono" title={l.tmux.name}>
@@ -444,7 +457,7 @@ function DetailStrip({ l, dispatch }: { l: LaneSession; dispatch: (e: ChipEvent)
   const el = a ? elapsedText(a.live.elapsed_s) : null;
   return (
     <div className="lane-strip" id="lane-strip">
-      <span className="mono muted" title={`started ${at(l.tmux.created)}`}>
+      <span className="mono muted" title={t("lanes.started", { at: at(l.tmux.created) })}>
         {l.tmux.name}
         {regText(l.reg)} · {ago(l.tmux.created)}
       </span>
@@ -457,11 +470,7 @@ function DetailStrip({ l, dispatch }: { l: LaneSession; dispatch: (e: ChipEvent)
           {a.state_by && <span className="muted lane-by">{a.state_by}</span>}
         </>
       ) : (
-        <span className="muted">
-          {l.liveRead
-            ? "no live state: the Agents read does not list this session — no terminal to attach"
-            : "live state unknown: the Agents read has not answered — no terminal to attach"}
-        </span>
+        <span className="muted">{l.liveRead ? t("lanes.noLive") : t("lanes.noLiveUnread")}</span>
       )}
       <span className="spacer" />
       {a && (
@@ -470,7 +479,7 @@ function DetailStrip({ l, dispatch }: { l: LaneSession; dispatch: (e: ChipEvent)
           className="btn small"
           onClick={() => dispatch({ type: "openTerminal", name: l.tmux.name })}
         >
-          Open terminal
+          {t("term.open")}
         </button>
       )}
     </div>
@@ -568,11 +577,11 @@ function Menu({ label, head, items }: { label: string; head?: string; items: Ite
     if (it.off) return;
     if (it.copy !== undefined) {
       const text = it.copy;
-      if (!navigator.clipboard) setNote("copy refused: no clipboard here");
+      if (!navigator.clipboard) setNote(t("lanes.copyNoClipboard"));
       else
         navigator.clipboard.writeText(text).then(
-          () => setNote("copied ✓"),
-          () => setNote("copy refused"),
+          () => setNote(t("lanes.copied")),
+          () => setNote(t("lanes.copyRefused")),
         );
       return;
     }
@@ -659,19 +668,19 @@ export function sessionMenuItems(l: LaneSession, busy: string | null, stop: (n: 
   const s = l.tmux;
   return [
     {
-      label: "Open in Claude app",
+      label: t("lanes.openClaude"),
       icon: "↗",
       href: s.claude_url ?? undefined,
-      off: s.claude_url ? undefined : "no Remote Control session (not started with --remote-control, or Hermes)",
+      off: s.claude_url ? undefined : t("lanes.noRemote"),
     },
-    { label: "Copy iTerm attach", icon: "⧉", copy: s.ssh_attach },
-    { label: "Open external terminal", icon: "↗", href: s.terminal_url },
-    { label: "Copy tmux attach", icon: "⧉", copy: `tmux attach -t ${s.name}` },
+    { label: t("lanes.copyIterm"), icon: "⧉", copy: s.ssh_attach },
+    { label: t("lanes.openExternal"), icon: "↗", href: s.terminal_url },
+    { label: t("lanes.copyTmux"), icon: "⧉", copy: `tmux attach -t ${s.name}` },
     {
-      label: busy === s.name ? "Stopping…" : "Stop session",
+      label: busy === s.name ? t("lanes.stopping") : t("lanes.stop"),
       icon: "■",
       danger: true,
-      off: busy !== null ? "a stop is running" : undefined,
+      off: busy !== null ? t("lanes.stopRunning") : undefined,
       run: () => stop([s.name], s.name),
     },
   ];
@@ -689,7 +698,7 @@ function SessionMenu({
   const s = l.tmux;
   return (
     <Menu
-      label={`${s.name} actions`}
+      label={t("lanes.actions", { name: s.name })}
       head={`${s.name}${regText(l.reg)} · ${ago(s.created)}`}
       items={sessionMenuItems(l, busy, stop)}
     />
@@ -708,13 +717,13 @@ function SectionMenu({
   if (names.length < 2) return null;
   return (
     <Menu
-      label="All sessions actions"
+      label={t("lanes.allActions")}
       items={[
         {
-          label: busy === "*" ? "Stopping…" : `Stop all (${names.length})`,
+          label: busy === "*" ? t("lanes.stopping") : t("lanes.stopAll", { count: names.length }),
           icon: "■",
           danger: true,
-          off: busy !== null ? "a stop is running" : undefined,
+          off: busy !== null ? t("lanes.stopRunning") : undefined,
           run: () => stop(names, "*"),
         },
       ]}

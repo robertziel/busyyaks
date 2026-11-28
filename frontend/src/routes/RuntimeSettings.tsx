@@ -9,6 +9,7 @@ import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { ago, at } from "../lib/format";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
 import {
   changedKeys,
   fieldRefusal,
@@ -36,40 +37,42 @@ function Watch({ fig, doc }: { fig: WatchFigure | null; doc: Draft }) {
   return (
     <section className={`card rt-watch ${state}`} aria-labelledby="rt-watch-h">
       <div className="rt-watch-head">
-        <h2 id="rt-watch-h">Watch pass · CI poll window</h2>
+        <h2 id="rt-watch-h">{t("runtime.watchHeading")}</h2>
         <b className="rt-verdict" id="rt-verdict" role="status">
           {fig
             ? fig.ok
-              ? `ok · ${pct(fig.period / fig.window)} · ${human(fig.spare)} spare`
+              ? t("runtime.verdictOk", { share: pct(fig.period / fig.window), spare: human(fig.spare) })
               : fig.spare === 0
-                ? `${fig.period} s = window · must be < ${fig.window} s`
-                : `over · +${human(-fig.spare)} · must be < ${fig.window} s`
+                ? t("runtime.verdictEqual", { period: fig.period, window: fig.window })
+                : t("runtime.verdictOver", { over: human(-fig.spare), window: fig.window })
             : "—"}
         </b>
       </div>
       <div
         className="rt-meter"
         role="img"
-        aria-label={fig ? `watch period ${fig.period} s, CI poll window ${fig.window} s` : "not computed"}
+        aria-label={fig ? t("runtime.meter", { period: fig.period, window: fig.window }) : t("runtime.notComputed")}
       >
         {fig && <i className="rt-fill" style={{ width: pct(fig.fill) }} />}
         {fig && fig.mark < 1 && <i className="rt-mark" style={{ left: pct(fig.mark) }} />}
       </div>
       <dl className="rt-terms">
         <div>
-          <dt>watch period</dt>
+          <dt>{t("runtime.watchPeriod")}</dt>
           <dd>
-            <b>{fig ? `${fig.period} s` : "—"}</b>
+            <b>{fig ? t("common.seconds", { n: fig.period }) : "—"}</b>
             <span className="mono">
-              {doc.notifier_watch_seconds || "—"} ÷ {doc.notifier_interval_seconds || "—"} rounded up ×{" "}
-              {doc.notifier_interval_seconds || "—"}
+              {t("runtime.roundedUp", {
+                watch: doc.notifier_watch_seconds || "—",
+                turn: doc.notifier_interval_seconds || "—",
+              })}
             </span>
           </dd>
         </div>
         <div>
-          <dt>CI poll window</dt>
+          <dt>{t("runtime.ciWindow")}</dt>
           <dd>
-            <b>{fig ? `${fig.window} s` : "—"}</b>
+            <b>{fig ? t("common.seconds", { n: fig.window }) : "—"}</b>
             <span className="mono">10 × {doc.github_ci_interval_seconds || "—"}</span>
           </dd>
         </div>
@@ -79,7 +82,7 @@ function Watch({ fig, doc }: { fig: WatchFigure | null; doc: Draft }) {
 }
 
 export function RuntimeSettings() {
-  useTitle("runtime settings");
+  useTitle(t("runtime.tabTitle"));
   const { data, error, loading, refreshing, reload } = useResource<RuntimeSettingsData>(KEY);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loadedFrom, setLoadedFrom] = useState<RuntimeSettingsData | null>(null);
@@ -102,7 +105,11 @@ export function RuntimeSettings() {
     setSaveError(null);
     setSavedId(null);
     setNotice(
-      kept ? `rev ${from.revision.id} → ${newest.revision.id} · ${kept} kept${n ? ` · ${n} in conflict` : ""}` : null,
+      kept
+        ? n
+          ? t("runtime.rebasedConflicts", { from: from.revision.id, to: newest.revision.id, n: kept, c: n })
+          : t("runtime.rebased", { from: from.revision.id, to: newest.revision.id, n: kept })
+        : null,
     );
   }, []);
 
@@ -123,8 +130,8 @@ export function RuntimeSettings() {
     } else if (wantRebase && !refreshing) setWantRebase(false);
   }, [data, draft, loadedFrom, wantRebase, refreshing, rebaseOnto]);
 
-  if (loading) return <Loading what="runtime settings" />;
-  if (error && !data) return <ErrorState error={error} what="runtime settings" retry={reload} />;
+  if (loading) return <Loading what={t("runtime.what")} />;
+  if (error && !data) return <ErrorState error={error} what={t("runtime.what")} retry={reload} />;
   if (!data || !draft || !loadedFrom) return null;
 
   const loaded = toDraft(loadedFrom);
@@ -183,22 +190,25 @@ export function RuntimeSettings() {
   return (
     <div className="rt">
       <h1>
-        Runtime <span className="tag mono">rev {base}</span>
+        {t("runtime.heading")} <span className="tag mono">{t("runtime.rev", { n: base })}</span>
       </h1>
       <p className="muted rt-meta">
-        {loadedFrom.revision.author} · {at(loadedFrom.revision.at)} · {data.revisions} kept ·{" "}
-        <span className="nowrap">
-          {data.min}–{data.max} s
-        </span>
+        {loadedFrom.revision.author} · {at(loadedFrom.revision.at)} · {t("common.kept", { n: data.revisions })} ·{" "}
+        <span className="nowrap">{t("common.secondsRange", { min: data.min, max: data.max })}</span>
       </p>
       {stale && (
         <div className="flash warn" role="status">
           <i className="dot" />
           <span>
-            editing rev {base} · rev {data.revision.id} saved by {data.revision.author} {at(data.revision.at)}
+            {t("runtime.stale", {
+              base,
+              id: data.revision.id,
+              author: data.revision.author,
+              at: at(data.revision.at),
+            })}
           </span>
           <button type="button" className="btn small" onClick={() => rebaseOnto(data, loadedFrom, draft)}>
-            Keep {changed.length} on rev {data.revision.id}
+            {t("runtime.keepOn", { n: changed.length, id: data.revision.id })}
           </button>
         </div>
       )}
@@ -233,7 +243,7 @@ export function RuntimeSettings() {
                       <div className="rt-name">
                         <label htmlFor={id}>{label}</label>
                         {WATCH_PARTS[key] && <span className="tag rt-part">{WATCH_PARTS[key]}</span>}
-                        <code className="rt-env" title={`was .env ${env}`}>
+                        <code className="rt-env" title={t("runtime.wasEnv", { env })}>
                           {env}
                         </code>
                       </div>
@@ -250,7 +260,7 @@ export function RuntimeSettings() {
                           aria-invalid={invalid || undefined}
                           aria-describedby={described.filter(Boolean).join(" ")}
                         />
-                        <span aria-hidden="true">s</span>
+                        <span aria-hidden="true">{t("runtime.unit")}</span>
                       </span>
                       <span className="rt-human" id={`${id}-h`}>
                         {bad ? "—" : human(Number(value))}
@@ -265,15 +275,15 @@ export function RuntimeSettings() {
                               edit(key, loaded[key]!);
                               document.getElementById(id)?.focus(); // this chip leaves with the change
                             }}
-                            aria-label={`was ${loaded[key]} s, revert ${label}`}
+                            aria-label={t("runtime.revert", { value: loaded[key] ?? "", label })}
                           >
-                            was {loaded[key]} s ↺
+                            {t("runtime.was", { value: loaded[key] ?? "" })}
                           </button>
                         )}
                       </span>
                       {conflict && (
                         <span className="rt-msg rt-warn" id={`${id}-c`} role="status">
-                          rev {base} set {conflict.theirs} s · yours {conflict.mine} s
+                          {t("runtime.conflict", { base, theirs: conflict.theirs, mine: conflict.mine })}
                         </span>
                       )}
                       {fromServer && (
@@ -297,23 +307,27 @@ export function RuntimeSettings() {
             aria-disabled={!!refusal || saving || undefined}
             aria-describedby="rt-status"
           >
-            {saving ? "Saving…" : dirty && !stale ? `Save ${changed.length} as rev ${base + 1}` : "Save"}
+            {saving
+              ? t("common.saving")
+              : dirty && !stale
+                ? t("runtime.saveAs", { n: changed.length, id: base + 1 })
+                : t("common.save")}
           </button>
           <button type="button" className="btn" aria-disabled={!dirty || saving || undefined} onClick={discard}>
-            Discard
+            {t("common.discard")}
           </button>
           <button type="button" className="btn" aria-disabled={saving || undefined} onClick={reloadNow}>
-            Reload
+            {t("common.reload")}
           </button>
           <span id="rt-status" className="rt-status" aria-live="polite">
-            {refusal && refusal !== "no changes" ? (
+            {refusal && refusal !== t("common.noChanges") ? (
               <span className="rt-bad">{refusal}</span>
             ) : savedId !== null && !dirty ? (
-              <span className="rt-ok">saved · rev {savedId}</span>
+              <span className="rt-ok">{t("runtime.saved", { id: savedId })}</span>
             ) : notice ? (
               <span className="rt-warn">{notice}</span>
             ) : (
-              <span className="muted">{refusal ?? `${changed.length} changed`}</span>
+              <span className="muted">{refusal ?? t("runtime.changed", { n: changed.length })}</span>
             )}
           </span>
         </div>
@@ -327,8 +341,8 @@ export function RuntimeSettings() {
 
       <section className="card rt-history" aria-labelledby="rt-history-h">
         <h2 id="rt-history-h">
-          History · {data.revisions}
-          {data.revisions > data.history.length && ` · newest ${data.history.length}`}
+          {t("common.history", { n: data.revisions })}
+          {data.revisions > data.history.length && t("common.historyNewest", { n: data.history.length })}
         </h2>
         <ol className="rt-revs">
           {data.history.map((h) => (

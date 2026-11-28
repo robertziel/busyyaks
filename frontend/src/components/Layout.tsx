@@ -11,6 +11,7 @@ import { PageBoundary } from "./PageBoundary";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { WaitingWidget } from "./Waiting";
+import { t } from "../i18n/shell";
 
 // a card's details on hover over any card mention on any page (data-card-id: chips, option buttons, the agents rail, the
 // waiting list) — the engine's CardPeek, reading GET /api/cards/:id
@@ -70,18 +71,18 @@ export function Layout() {
     <>
       <header className="top" ref={top}>
         <div className="in">
-          <Link className="brand" to="/" aria-label="busyyaks">
+          <Link className="brand" to="/" aria-label={t("brand")}>
             <img className="logo-light" src="/static/logo-light-animated.svg" alt="" />
             <img className="logo-dark" src="/static/logo-dark-animated.svg" alt="" />
           </Link>
           <nav>
             <NavLink to="/" end>
-              Today
+              {t("nav.today")}
             </NavLink>
-            <NavLink to="/projects">Projects</NavLink>
-            <NavLink to="/reports">Reports</NavLink>
-            <NavLink to="/github">GitHub</NavLink>
-            <NavLink to="/session-boards">Session boards</NavLink>
+            <NavLink to="/projects">{t("nav.projects")}</NavLink>
+            <NavLink to="/reports">{t("nav.reports")}</NavLink>
+            <NavLink to="/github">{t("nav.github")}</NavLink>
+            <NavLink to="/session-boards">{t("nav.sessionBoards")}</NavLink>
           </nav>
           <Search />
           <span className="spacer" />
@@ -93,14 +94,14 @@ export function Layout() {
             aria-controls="agents"
             onClick={() => setDrawer((d) => !d)}
           >
-            Agents <b>{totals?.busy ?? "·"}</b>
+            {t("layout.agents")} <b>{totals?.busy ?? "·"}</b>
             {totals && totals.blocked > 0 && (
-              <b className="ag-need" title="sessions stopped until you act">
+              <b className="ag-need" title={t("layout.blockedTitle")}>
                 {totals.blocked}
               </b>
             )}
             {totals && totals.review > 0 && (
-              <b className="ag-rev-n" title="sessions with a PR waiting for your review">
+              <b className="ag-rev-n" title={t("layout.reviewTitle")}>
                 {totals.review}
               </b>
             )}
@@ -117,7 +118,7 @@ export function Layout() {
             <Outlet />
           </PageBoundary>
         </main>
-        <aside className="agents" id="agents" aria-label="Agents" ref={asideRef}>
+        <aside className="agents" id="agents" aria-label={t("layout.agents")} ref={asideRef}>
           <Agents onTotals={setTotals} />
         </aside>
       </div>

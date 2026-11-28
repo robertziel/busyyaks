@@ -24,7 +24,7 @@ import { ApiError, apiPost, invalidate, useResource } from "../api";
 import { moodOf, AgentFace } from "../vendor/agents_kanban";
 import { fold, groupKey, finishedHideable, hideFinishedStored, storeHideFinished, type Filter } from "../lib/agentFold";
 import {
-  STATE_LABEL as LABEL,
+  stateLabel,
   cardFlags,
   engineNorm,
   engineTag,
@@ -37,13 +37,17 @@ import {
 import { ago, projectPath } from "../lib/format";
 import * as store from "../lib/store";
 import type { AgentDialog, AgentSession, AgentsData, TeamData } from "../types";
+import { t, tx } from "../i18n/shell";
 
-const FILTERS: [Filter, string][] = [
-  ["you", "Needs you"],
-  ["all", "All"],
-  ["busy", "Working"],
-  ["team", "Teams"],
-];
+const FILTERS: Filter[] = ["you", "all", "busy", "team"];
+const filterLabel = (f: Filter): string =>
+  f === "you"
+    ? t("agents.filter.you")
+    : f === "all"
+      ? t("agents.filter.all")
+      : f === "busy"
+        ? t("agents.filter.busy")
+        : t("agents.filter.team");
 export type AgentTotals = { busy: number; blocked: number; review: number; unread: number };
 
 export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void }) {
@@ -59,8 +63,8 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
   // the sessions whose live terminal is open here: connected only on Open terminal
   const [terms, setTerms] = useState<Set<string>>(() => new Set());
   const toggleTerm = (key: string) =>
-    setTerms((t) => {
-      const n = new Set(t);
+    setTerms((prev) => {
+      const n = new Set(prev);
       if (!n.delete(key)) n.add(key);
       return n;
     });
@@ -111,10 +115,10 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
     return (
       <>
         <div className="ag-head">
-          <b>Agents</b>
+          <b>{t("layout.agents")}</b>
           {loading && (
             <span className="ag-sum ag-loading" role="status">
-              <YakLoader small /> loading…
+              <YakLoader small /> {t("common.loading")}
             </span>
           )}
         </div>
@@ -127,26 +131,45 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
     );
   }
 
-  const t = data.totals;
+  const tot = data.totals;
   const norm = engineNorm(data.groups);
   const nFinished = finishedHideable(data.groups, open);
   const nothingShown = data.groups.every((g) => !fold(g, filter, open, true, hideFinished).shown);
   return (
     <>
       <div className="ag-head">
-        <b>Agents</b>
+        <b>{t("layout.agents")}</b>
         <span className="ag-sum">
-          <b>{t.sessions}</b> sessions · <b className={t.blocked > 0 ? "bad" : ""}>{t.blocked}</b> need input ·{" "}
-          <b className={t.review > 0 ? "rev" : ""}>{t.review}</b> PR review ·{" "}
-          <b className={t.unread > 0 ? "done" : ""}>{t.unread}</b> unread · <b>{t.finished}</b> finished ·{" "}
-          <b className={t.busy > 0 ? "ok" : ""}>{t.busy}</b> working · <b>{t.subagents}</b> subagents
+          <span className="ag-sum-i">
+            {tx("agents.sum.sessions", { n: tot.sessions, count: <b>{tot.sessions}</b> })}
+          </span>{" "}
+          ·{" "}
+          <span className="ag-sum-i">
+            {tx("agents.sum.blocked", { count: <b className={tot.blocked > 0 ? "bad" : ""}>{tot.blocked}</b> })}
+          </span>{" "}
+          ·{" "}
+          <span className="ag-sum-i">
+            {tx("agents.sum.review", { count: <b className={tot.review > 0 ? "rev" : ""}>{tot.review}</b> })}
+          </span>{" "}
+          ·{" "}
+          <span className="ag-sum-i">
+            {tx("agents.sum.unread", { count: <b className={tot.unread > 0 ? "done" : ""}>{tot.unread}</b> })}
+          </span>{" "}
+          · <span className="ag-sum-i">{tx("agents.sum.finished", { count: <b>{tot.finished}</b> })}</span> ·{" "}
+          <span className="ag-sum-i">
+            {tx("agents.sum.working", { count: <b className={tot.busy > 0 ? "ok" : ""}>{tot.busy}</b> })}
+          </span>{" "}
+          ·{" "}
+          <span className="ag-sum-i">
+            {tx("agents.sum.subagents", { n: tot.subagents, count: <b>{tot.subagents}</b> })}
+          </span>
         </span>
       </div>
-      <div className="ag-filter" role="group" aria-label="Agent filter">
-        {FILTERS.map(([k, label]) => (
+      <div className="ag-filter" role="group" aria-label={t("agents.filterLabel")}>
+        {FILTERS.map((k) => (
           <button key={k} type="button" className="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>
-            {label}
-            {k === "you" && t.you > 0 && <b className="ag-n">{t.you}</b>}
+            {filterLabel(k)}
+            {k === "you" && tot.you > 0 && <b className="ag-n">{tot.you}</b>}
           </button>
         ))}
         <span className="spacer" />
@@ -154,23 +177,26 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
           type="button"
           className="chip ag-hidefin"
           aria-pressed={hideFinished}
-          title={hideFinished ? "Show the finished sessions" : "Hide the sessions whose cards are all done"}
+          title={hideFinished ? t("agents.showFinished") : t("agents.hideFinishedTitle")}
           onClick={toggleHideFinished}
         >
-          Hide finished
+          {t("agents.hideFinished")}
           {nFinished > 0 && <b className="ag-n ag-nfin">{nFinished}</b>}
         </button>
         <ReapButton />
       </div>
       {error && (
         <p className="ag-err">
-          <i className="dot bad" /> refresh failed: {error.message} · showing the last snapshot
+          <i className="dot bad" /> {t("agents.refreshFailed", { error: error.message })}
         </p>
       )}
       {(data.stale || data.collector_error) && (
         <p className="ag-err">
-          <i className="dot bad" /> collector {data.stale ? `snapshot ${Math.round(data.age_s)}s old` : ""}{" "}
-          {data.collector_error ?? ""}
+          <i className="dot bad" />{" "}
+          {t("agents.collector", {
+            stale: data.stale ? t("agents.snapshotOld", { s: Math.round(data.age_s) }) : "",
+            error: data.collector_error ?? "",
+          })}
         </p>
       )}
       <div className="ag-groups">
@@ -182,7 +208,7 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
             <section className={`ag-group${f.activeCount === 0 ? " ag-quiet" : ""}`} key={k}>
               <h5 className={`st-${g.state}`}>
                 <span className="ag-gl">
-                  <i className="ag-gdot" title={LABEL[g.state]} />
+                  <i className="ag-gdot" title={stateLabel(g.state)} />
                   {g.slug ? (
                     <Link to={projectPath(g.slug)} className="pname">
                       <ProjectIcon slug={g.slug} icon={g.icon} size={14} />
@@ -198,7 +224,7 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                     className="ag-more"
                     aria-expanded={f.unfolded}
                     title={
-                      f.unfolded ? `Hide the ${f.idleCount} idle sessions` : `Show the ${f.idleCount} idle sessions`
+                      f.unfolded ? t("agents.idleHide", { n: f.idleCount }) : t("agents.idleShow", { n: f.idleCount })
                     }
                     onClick={() => unfold(k)}
                   >
@@ -208,7 +234,7 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                           <b>{f.activeCount}</b> ·{" "}
                         </>
                       )}
-                      {f.idleCount} idle
+                      {t("agents.idleCount", { n: f.idleCount })}
                     </span>
                     <i className="ag-chev" aria-hidden />
                   </button>
@@ -246,35 +272,35 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                         ))}
                         {s.asks.map((a) => (
                           <Link key={a.id} className="ag-ask" to={a.path} data-card-id={a.id}>
-                            <b>card #{a.id}</b> {a.title}
+                            <b>{t("agents.cardRef", { id: a.id })}</b> {a.title}
                             {a.question && <span>{a.question}</span>}
                           </Link>
                         ))}
                         {s.reviews.map((r) => (
                           <span key={r.id} className="ag-rev">
                             <Link to={r.path} data-card-id={r.id}>
-                              <b>card #{r.id}</b> {r.title}
+                              <b>{t("agents.cardRef", { id: r.id })}</b> {r.title}
                             </Link>
                             {r.pr_url && (
                               <a href={r.pr_url} target="_blank" rel="noreferrer">
-                                PR ↗
+                                {t("agents.prLink")}
                               </a>
                             )}
                           </span>
                         ))}
                         {s.waiting_for.map((w, i) => (
                           <p className="ag-wait" key={i}>
-                            waiting: {w}
+                            {t("agents.waiting", { what: w })}
                           </p>
                         ))}
                         {s.screen_errors.map((e, i) => (
                           <p className="ag-err" key={i}>
-                            <i className="dot bad" /> screen: {e}
+                            <i className="dot bad" /> {t("agents.screen", { error: e })}
                           </p>
                         ))}
                         {s.state_by && (
                           <p className="ag-facts">
-                            {LABEL[s.state]} · {s.state_by}
+                            {stateLabel(s.state)} · {s.state_by}
                           </p>
                         )}
                         {fullLines(s).length > 0 && (
@@ -299,7 +325,7 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                         ) : (
                           <p className="ag-facts">
                             <button type="button" className="btn small" onClick={() => toggleTerm(s.key)}>
-                              Open terminal
+                              {t("agents.openTerminal")}
                             </button>
                           </p>
                         )}
@@ -317,12 +343,13 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
       </div>
       {nothingShown && (
         <p className="ag-empty muted">
-          {filter === "you" ? "Nothing needs you" : "No session matches"} · <b>{t.busy}</b> working
+          {filter === "you" ? t("agents.nothingNeedsYou") : t("agents.noMatch")} ·{" "}
+          <span className="ag-sum-i">{tx("agents.sum.working", { count: <b>{tot.busy}</b> })}</span>
           {filter !== "all" ? (
             <>
               {" · "}
               <button type="button" className="ag-link" onClick={() => setFilter("all")}>
-                All {t.sessions}
+                {t("agents.allN", { n: tot.sessions })}
               </button>
             </>
           ) : (
@@ -331,14 +358,14 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
               <>
                 {" · "}
                 <button type="button" className="ag-link" onClick={toggleHideFinished}>
-                  Show {nFinished} finished
+                  {t("agents.showNFinished", { n: nFinished })}
                 </button>
               </>
             )
           )}
         </p>
       )}
-      <p className="ag-foot muted">agent_engines · snapshot {Math.round(data.age_s)}s</p>
+      <p className="ag-foot muted">{t("agents.foot", { s: Math.round(data.age_s) })}</p>
     </>
   );
 }
@@ -361,7 +388,7 @@ export function Row({ s, norm }: { s: AgentSession; norm: string | null }) {
           {s.attached && (
             <>
               {" "}
-              <i className="ag-att" title="attached">
+              <i className="ag-att" title={t("agents.attached")}>
                 ●
               </i>
             </>
@@ -371,7 +398,7 @@ export function Row({ s, norm }: { s: AgentSession; norm: string | null }) {
       </span>
       <span className="ag-l2">
         {tag && <span className={`ag-tag st-${tag.tone}`}>{tag.word}</span>}
-        {s.unread && <span className="ag-tag ag-new">unread</span>}
+        {s.unread && <span className="ag-tag ag-new">{t("agents.unread")}</span>}
         <span className={`ag-detail${lines.waits ? " ag-why" : ""}`}>
           <CardText text={lines.detail} ids={ids} />
         </span>
@@ -458,7 +485,7 @@ function DialogBox({ s, d }: { s: AgentSession; d: AgentDialog }) {
             type="button"
             className="btn small"
             disabled={!d.answerable || o.free || busy !== null}
-            title={o.free ? "free text: answer in the session" : undefined}
+            title={o.free ? t("agents.freeText") : undefined}
             onClick={() => void press(o.key)}
           >
             {o.key}. {o.label}
@@ -471,11 +498,11 @@ function DialogBox({ s, d }: { s: AgentSession; d: AgentDialog }) {
             disabled={!d.answerable || busy !== null}
             onClick={() => void press("esc")}
           >
-            Esc
+            {t("agents.esc")}
           </button>
         )}
       </div>
-      {!d.answerable && <p className="muted">not the default tmux server: answer in the session</p>}
+      {!d.answerable && <p className="muted">{t("agents.notDefaultServer")}</p>}
       {err && (
         <p className="ag-err">
           <i className="dot bad" /> {err}
@@ -491,7 +518,7 @@ function Team({ session, socket }: { session: string; socket: string }) {
   if (error && !data)
     return (
       <p className="ag-err">
-        <i className="dot bad" /> team: {error.message}
+        <i className="dot bad" /> {t("agents.team", { error: error.message })}
       </p>
     );
   if (!data) return <span className="muted">…</span>;
@@ -499,10 +526,10 @@ function Team({ session, socket }: { session: string; socket: string }) {
   const none = !data.agents.length && !data.workflows.length && !data.tasks.length;
   return (
     <>
-      {none && <p className="muted">0 subagents · 0 workflows · 0 tasks</p>}
+      {none && <p className="muted">{t("agents.teamNone")}</p>}
       {data.workflows.length > 0 && (
         <>
-          <p className="ag-sub">Workflows · {data.workflows.length}</p>
+          <p className="ag-sub">{t("agents.workflows", { n: data.workflows.length })}</p>
           <ul className="ag-list">
             {data.workflows.slice(0, 6).map((w, i) => (
               <li key={i} className={w.state === "running" ? "st-busy" : "st-idle"}>
@@ -510,7 +537,7 @@ function Team({ session, socket }: { session: string; socket: string }) {
                 <span>{w.label}</span>
                 <em>
                   {w.state}
-                  {w.agents != null && ` · ${w.agents} agents`}
+                  {w.agents != null && ` · ${t("agents.workflowAgents", { n: w.agents })}`}
                 </em>
               </li>
             ))}
@@ -519,9 +546,7 @@ function Team({ session, socket }: { session: string; socket: string }) {
       )}
       {data.agents.length > 0 && (
         <>
-          <p className="ag-sub">
-            Subagents · {running} running / {data.agents.length}
-          </p>
+          <p className="ag-sub">{t("agents.subagents", { running, total: data.agents.length })}</p>
           <ul className="ag-list">
             {data.agents.slice(0, 12).map((a, i) => (
               <li key={i} className={a.state === "running" ? "st-busy" : "st-idle"}>
@@ -533,18 +558,18 @@ function Team({ session, socket }: { session: string; socket: string }) {
               </li>
             ))}
           </ul>
-          {data.agents.length > 12 && <p className="muted">+{data.agents.length - 12} more</p>}
+          {data.agents.length > 12 && <p className="muted">{t("agents.more", { n: data.agents.length - 12 })}</p>}
         </>
       )}
       {data.tasks.length > 0 && (
         <>
-          <p className="ag-sub">Background tasks · {data.tasks.length}</p>
+          <p className="ag-sub">{t("agents.tasks", { n: data.tasks.length })}</p>
           <ul className="ag-list">
-            {data.tasks.slice(0, 6).map((t, i) => (
-              <li key={i} className={t.state === "running" ? "st-busy" : "st-idle"}>
+            {data.tasks.slice(0, 6).map((task, i) => (
+              <li key={i} className={task.state === "running" ? "st-busy" : "st-idle"}>
                 <i className="ag-dot" />
-                <span>{t.label.slice(0, 90)}</span>
-                <em>{t.state}</em>
+                <span>{task.label.slice(0, 90)}</span>
+                <em>{task.state}</em>
               </li>
             ))}
           </ul>

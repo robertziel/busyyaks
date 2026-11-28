@@ -2,6 +2,7 @@
 // provider's card state, the collector's line, why Connect is off, a refusal as shown, the Summary's line and the
 // "not connected" sentence split around its link. The server validates the token (GitHub's /user); its refusal is
 // shown verbatim. Pure: tested by gitHosts.test.ts.
+import { t } from "../i18n/settings";
 import { ago } from "./format";
 
 export const GIT_HOSTS_KEY = "/api/settings/git-hosts";
@@ -28,10 +29,8 @@ export type GitHostsData = {
 // POST /api/settings/git-hosts/test: the stored token asked again; same = its login is still the connected one
 export type GitHostTest = { ok: boolean; login: string; same: boolean };
 
-export const testedLine = (t: GitHostTest): string =>
-  t.same
-    ? `Token works: GitHub answers as ${t.login}`
-    : `Token works, but GitHub answers as ${t.login}, not the connected login: connect it again`;
+export const testedLine = (r: GitHostTest): string =>
+  r.same ? t("gitHosts.testedSame", { login: r.login }) : t("gitHosts.testedOther", { login: r.login });
 
 export type CardState = "connected" | "open" | "soon";
 export function cardState(p: GitHostProvider, current: GitHostConnection | null): CardState {
@@ -41,9 +40,12 @@ export function cardState(p: GitHostProvider, current: GitHostConnection | null)
 
 // the collector's last run as one line + its tone; null run = none yet (a fresh connection)
 export function collectorLine(c: GitHostCollector | null, at?: number): { tone: "ok" | "bad" | "muted"; text: string } {
-  if (!c || c.at == null) return { tone: "muted", text: "collector: no run yet" };
-  if (c.ok) return { tone: "ok", text: `collector ok · ${ago(c.at, at)} ago` };
-  return { tone: "bad", text: `collector failed ${ago(c.at, at)} ago: ${c.error ?? "no reason recorded"}` };
+  if (!c || c.at == null) return { tone: "muted", text: t("gitHosts.collectorNone") };
+  if (c.ok) return { tone: "ok", text: t("gitHosts.collectorOk", { ago: ago(c.at, at) }) };
+  return {
+    tone: "bad",
+    text: t("gitHosts.collectorFailed", { ago: ago(c.at, at), error: c.error ?? t("gitHosts.noReason") }),
+  };
 }
 
 // why Connect is off, or null
@@ -53,9 +55,9 @@ export function connectRefusal(
   other: GitHostConnection | null,
   key: string,
 ): string | null {
-  if (busy) return "connecting…";
-  if (other && other.provider !== key) return `${other.label} is connected: disconnect it first`;
-  if (token.trim() === "") return "paste a token";
+  if (busy) return t("gitHosts.connectingLine");
+  if (other && other.provider !== key) return t("gitHosts.otherConnected", { host: other.label });
+  if (token.trim() === "") return t("gitHosts.pasteToken");
   return null;
 }
 
@@ -66,11 +68,11 @@ export function failure(status: number, message: string): { text: string; mayApp
 
 // Summary's line for the wizard
 export const summaryLine = (current: GitHostConnection | null): string =>
-  current ? `${current.label} · ${current.login}` : "not connected (optional)";
+  current ? `${current.label} · ${current.login}` : t("gitHosts.summaryNone");
 
 // "GitHub not connected — Settings → Git hosts" → the lead and the part that links to the page
 export function offParts(text: string): { lead: string; link: string } {
   const i = text.lastIndexOf(" — ");
-  if (i < 0) return { lead: `${text} — `, link: "Settings → Git hosts" };
+  if (i < 0) return { lead: `${text} — `, link: t("gitHosts.offLink") };
   return { lead: text.slice(0, i + 3), link: text.slice(i + 3) };
 }

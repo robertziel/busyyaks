@@ -31,6 +31,15 @@ describe("SettingsView", () => {
         get: () => "dark",
         set: () => {},
       },
+      busyyaksLang: {
+        locales: ["en"],
+        get: () => "en",
+        error: null,
+        storage: true,
+        auto: true,
+        browser: "en",
+        set: () => {},
+      },
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -52,7 +61,12 @@ describe("SettingsView", () => {
     expect(html).toMatch(/<a class="settings-link" href="\/settings\/git-hosts"[^>]*>Git hosts<\/a>/);
     expect(html).toMatch(/<a class="settings-link" href="\/settings\/shortcuts"[^>]*>Shortcuts<\/a>/);
     expect(html).toMatch(/<a class="settings-link" href="\/hello"[^>]*>Setup<\/a>/);
-    expect(html.match(/role="radio"/g)).toHaveLength(4);
+    const skins = html.slice(html.indexOf("skin-switch"), html.indexOf("lang-switch"));
+    expect(skins.match(/role="radio"/g)).toHaveLength(4);
+    // the language row (card 683): every locale by its own name, the current one checked
+    expect(html).toMatch(/<span class="settings-label">Language<\/span><div class="seg lang-switch"/);
+    expect(html.slice(html.indexOf("lang-switch")).match(/role="radio"/g)).toHaveLength(8); // Auto (the browser's, named) + the 7 languages
+    expect(html).toContain(">Auto (English)</button>");
     expect(html).toMatch(/aria-checked="false">Dusk &lt;1&gt;</);
     expect(html).toMatch(/aria-checked="true" class="on">Dark</);
     expect(html).toMatch(/aria-checked="false">Light</);

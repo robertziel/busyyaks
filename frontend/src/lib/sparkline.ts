@@ -2,6 +2,7 @@
 // Glass tiles): one sample per slot, oldest first. A null is a sample we could NOT take — the
 // line BREAKS there (drawing it as 0 would claim we measured nothing), and a sample with a gap on both sides is a
 // dot, so no measurement goes undrawn. The axis runs from 0 to `max` (else the window's peak, at least 1).
+import { t } from "../i18n/today";
 
 export const SPARK_W = 100;
 export const SPARK_H = 24;
@@ -67,7 +68,7 @@ export function spark(series: Series, max?: number): Spark {
 // The quiet reference label: "max 262" at the peak's level. None for a graph with nothing above 0.
 export function markOf(s: Spark): { text: string; level: number } | null {
   if (!(s.peak > 0)) return null;
-  return { text: `max ${Math.round(s.peak)}`, level: 1 - Math.min(s.peak, s.top) / s.top };
+  return { text: t("graph.max", { n: Math.round(s.peak) }), level: 1 - Math.min(s.peak, s.top) / s.top };
 }
 
 // THE LABEL KEEPS OFF THE LINE (`placeMarks`, in the graph's own pixels): just under the level it names at

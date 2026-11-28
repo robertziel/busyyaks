@@ -5,6 +5,10 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard and its board in seven languages: English, Polish, Japanese, German, Spanish, French and Korean. It starts in your browser's language (English when it is none of these) and can be changed in the settings menu or on the setup wizard's Skin step (Auto goes back to the browser's); dates, durations and numbers follow it. Text the server writes — card titles, comments, column names, refusals — is shown as written.
+
 ### Changed
 
 - Faster on a slow connection: the web app sends its scripts, styles and every JSON answer gzipped (the board's data about 14× smaller, the app's code about 3×), the terminal's code loads only when a terminal opens, and the page shows the loading yak instead of a blank screen while the app downloads. Measured on a throttled "Slow 3G" link: a page is ready in 11 s instead of 32 s, first paint at 6 s instead of 15 s.

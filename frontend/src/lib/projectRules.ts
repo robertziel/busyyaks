@@ -7,6 +7,7 @@
 // projectRules.test.ts.
 
 import type { AgentTypeInfo, GlobalFile, Source } from "./agentRules";
+import { t } from "../i18n/project";
 
 export type AgentType = AgentTypeInfo;
 // the global layers each file adds to or replaces (Settings → Agent rules' view), or null + global_error
@@ -142,7 +143,7 @@ export function withMode(text: string, mode: Mode): string {
 // a SKILL.md's frontmatter: its name and description (both required, one line each), or why not
 export function skillFront(text: string): { name: string; description: string } | string {
   const m = FRONT.exec(text);
-  if (!m) return "SKILL.md needs its frontmatter (--- name, description ---)";
+  if (!m) return t("rules.skillNoFront");
   const kv = Object.fromEntries(
     (m[1] ?? "")
       .split("\n")
@@ -152,7 +153,7 @@ export function skillFront(text: string): { name: string; description: string } 
         return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
       }),
   );
-  if (!kv.name || !kv.description) return "SKILL.md's frontmatter needs name and description";
+  if (!kv.name || !kv.description) return t("rules.skillFrontKeys");
   return { name: kv.name, description: kv.description };
 }
 
@@ -171,30 +172,31 @@ export function fieldRefusal(path: string, text: string | null, draft: Draft, da
   const k = kindOf(path);
   if (k.kind === "agent") {
     const mode = modeOf(text);
-    if (mode === null) return "an agents file's frontmatter is exactly `mode: add` or `mode: replace` (or none)";
+    if (mode === null) return t("rules.frontmatterMode");
     if (mode === "add" && blank(afterFront(text))) return null; // = no file
-    if (bytes(text) > data.max_bytes) return `${bytes(text)} bytes · over ${data.max_bytes}`;
+    if (bytes(text) > data.max_bytes) return t("rules.overBytes", { bytes: bytes(text), max: data.max_bytes });
     const max = limit(data, k.type ?? "", mode);
     const n = bytes(afterFront(text));
     if (n > max.bytes)
       return max.launch
-        ? `${n} bytes · over ${max.bytes}: a ${k.type} launch would be refused`
-        : `${n} bytes · over ${max.bytes}`;
+        ? t("rules.overLaunch", { bytes: n, max: max.bytes, type: k.type ?? "" })
+        : t("rules.overBytes", { bytes: n, max: max.bytes });
   } else {
-    if (blank(text)) return "a skill file holds text: Remove it instead";
+    if (blank(text)) return t("rules.skillBlank");
     if (k.kind === "skill") {
       const front = skillFront(text);
       if (typeof front === "string") return front;
-      if (front.name !== k.skill) return `name ${front.name} must be its dir's ${k.skill}`;
+      if (front.name !== k.skill) return t("rules.nameDir", { name: front.name, dir: k.skill ?? "" });
     }
     const dir = `${k.skill}/`;
     const total = Object.entries(draft)
       .filter(([p, t]) => p.startsWith(dir) && t !== null)
       .reduce((n, [, t]) => n + bytes(t ?? ""), 0);
-    if (total > data.max_bytes) return `the ${k.skill} skill is ${total} bytes · over ${data.max_bytes}`;
+    if (total > data.max_bytes)
+      return t("rules.skillOver", { skill: k.skill ?? "", bytes: total, max: data.max_bytes });
   }
   const line = shellLine(text);
-  if (line !== null) return `line ${line}: !\`…\` runs as a shell command`;
+  if (line !== null) return t("rules.shell", { line });
   return null;
 }
 
@@ -205,7 +207,7 @@ function orphanRefusal(draft: Draft): string | null {
       .filter(([p, t]) => kindOf(p).kind === "skill_ref" && t !== null && !blank(t))
       .map(([p]) => p.split("/")[0]!),
   );
-  for (const d of dirs) if (blank(draft[`${d}/SKILL.md`])) return `${d}: a skill needs its SKILL.md`;
+  for (const d of dirs) if (blank(draft[`${d}/SKILL.md`])) return t("rules.orphan", { dir: d });
   return null;
 }
 
@@ -214,11 +216,11 @@ export function saveRefusal(draft: Draft, data: ProjectRulesData): string | null
   const changed = changedPaths(draft, data);
   for (const p of changed) {
     const why = fieldRefusal(p, draft[p] ?? null, draft, data);
-    if (why) return `${p}: ${why}`;
+    if (why) return t("rules.pathWhy", { path: p, why });
   }
   const orphan = orphanRefusal(draft);
   if (orphan) return orphan;
-  if (changed.length === 0) return "nothing changed";
+  if (changed.length === 0) return t("common.nothingChanged");
   return null;
 }
 
@@ -247,9 +249,9 @@ export const projectSkills = (draft: Draft): string[] =>
 
 // why a new skill name is refused (null = fine)
 export function newSkillRefusal(name: string, draft: Draft): string | null {
-  if (!SKILL_NAME.test(name)) return "a skill name is a-z, 0-9 and -, at most 64";
-  if (RESERVED.includes(name)) return `${name} is busyyaks's own (core is edited on Settings → Agent rules)`;
-  if (projectSkills(draft).includes(name)) return `${name} is a skill of this project already`;
+  if (!SKILL_NAME.test(name)) return t("rules.skillName");
+  if (RESERVED.includes(name)) return t("rules.reserved", { name });
+  if (projectSkills(draft).includes(name)) return t("rules.skillExists", { name });
   return null;
 }
 
@@ -257,12 +259,12 @@ export function newSkillRefusal(name: string, draft: Draft): string | null {
 export function newSkillText(name: string, data: ProjectRulesData): string {
   const g = globalSkills(data).find((s) => s.name === name);
   if (g?.body) return g.body;
-  return `---\nname: ${name}\ndescription: what this skill is for, and when a session loads it\n---\n# ${name}\n\n`;
+  return `---\nname: ${name}\ndescription: ${t("rules.newSkillDescription")}\n---\n# ${name}\n\n`;
 }
 
 export function newRefRefusal(skill: string, file: string, draft: Draft): string | null {
-  if (!REF_NAME.test(file) || file === "SKILL.md") return "a reference file is <name>.md (letters, digits, . _ -)";
-  if (`${skill}/${file}` in draft) return `${skill}/${file} exists`;
+  if (!REF_NAME.test(file) || file === "SKILL.md") return t("rules.refName");
+  if (`${skill}/${file}` in draft) return t("rules.refExists", { path: `${skill}/${file}` });
   return null;
 }
 
@@ -275,10 +277,15 @@ export function newRefRefusal(skill: string, file: string, draft: Draft): string
 export type SaveError = { status: number; text: string }; // status 0 = no answer (network)
 export type SaveStatus = { tone: "bad" | "ok" | "muted"; text: string; reload: boolean };
 export function saveStatus(error: SaveError | null, saved: string[] | null, refusal: string | null): SaveStatus {
-  if (error?.status === 409) return { tone: "bad", text: `conflict · ${error.text}`, reload: true };
-  if (error?.status === 422) return { tone: "bad", text: `refused · ${error.text}`, reload: false };
-  if (error) return { tone: "bad", text: `${error.status || "no answer"} · ${error.text}`, reload: false };
-  if (saved) return { tone: "ok", text: `written · ${saved.join(", ")} · read at the next launch`, reload: false };
+  if (error?.status === 409) return { tone: "bad", text: t("rules.conflict", { text: error.text }), reload: true };
+  if (error?.status === 422) return { tone: "bad", text: t("rules.refused", { text: error.text }), reload: false };
+  if (error)
+    return {
+      tone: "bad",
+      text: t("rules.failed", { status: error.status || t("common.noAnswer"), text: error.text }),
+      reload: false,
+    };
+  if (saved) return { tone: "ok", text: t("rules.writtenFiles", { files: saved.join(", ") }), reload: false };
   return { tone: "muted", text: refusal ?? "", reload: false };
 }
 
@@ -287,18 +294,18 @@ export function saveStatus(error: SaveError | null, saved: string[] | null, refu
 // invalid (the launch is refused). `unknown` = the launcher did not answer: said, never guessed.
 export type LaunchLine = { tone: "ok" | "warn" | "bad" | "muted"; text: string };
 export function launchLine(launches: Launches): LaunchLine {
-  const why = launches.reason ? ` · ${launches.reason}` : "";
+  const why = (text: string) => (launches.reason ? t("rules.withReason", { text, reason: launches.reason }) : text);
   switch (launches.state) {
     case "loaded":
-      return { tone: "ok", text: "read at launch · busyyaks-launched sessions only" };
+      return { tone: "ok", text: t("rules.launchLoaded") };
     case "none":
-      return { tone: "muted", text: "no files yet · busyyaks-launched sessions only" };
+      return { tone: "muted", text: t("rules.launchNone") };
     case "left":
-      return { tone: "warn", text: `left out of launches${why}` };
+      return { tone: "warn", text: why(t("rules.launchLeft")) };
     case "refused":
-      return { tone: "bad", text: `launches refused${why}` };
+      return { tone: "bad", text: why(t("rules.launchRefused")) };
     case "unknown":
-      return { tone: "bad", text: `launch state unknown${why}` };
+      return { tone: "bad", text: why(t("rules.launchUnknown")) };
   }
 }
 
@@ -307,7 +314,7 @@ export function launchLine(launches: Launches): LaunchLine {
 export type TypeLayer = { path: string; source: Source; state: "added" | "replaced"; by: Source | null };
 export function typeLayers(data: ProjectRulesData, type: string): TypeLayer[] | string {
   const comp = data.launches.layers?.[type];
-  if (!comp) return `launch view unknown · ${data.launches.reason ?? "no answer from the launcher"}`;
+  if (!comp) return t("rules.viewUnknown", { reason: data.launches.reason ?? t("rules.noLauncherAnswer") });
   return comp.start.map((f) => ({
     path: f.path,
     source: f.source,
@@ -344,18 +351,18 @@ export function gitTag(state: GitState | undefined, changed: boolean): GitTag | 
   switch (state) {
     case "committed":
       return changed
-        ? { tone: "warn", text: "tracked by git · Save leaves an uncommitted change" }
-        : { tone: "muted", text: "tracked by git · committed" };
+        ? { tone: "warn", text: t("rules.gitCommittedChanged") }
+        : { tone: "muted", text: t("rules.gitCommitted") };
     case "modified":
-      return { tone: "warn", text: "tracked by git · uncommitted change" };
+      return { tone: "warn", text: t("rules.gitModified") };
     case "added":
-      return { tone: "warn", text: "staged · not committed" };
+      return { tone: "warn", text: t("rules.gitAdded") };
     case "untracked":
-      return { tone: "warn", text: "not in git yet · commit it with the repo" };
+      return { tone: "warn", text: t("rules.gitUntracked") };
     case "ignored":
-      return { tone: "warn", text: "ignored by git · never committed with the repo" };
+      return { tone: "warn", text: t("rules.gitIgnored") };
     case "deleted":
-      return { tone: "warn", text: "tracked by git · removed, uncommitted" };
+      return { tone: "warn", text: t("rules.gitDeleted") };
     case undefined:
       return null;
   }
@@ -371,7 +378,7 @@ export const deletedInGit = (data: ProjectRulesData): string[] =>
 // Leaving the Settings tab with unsaved editors would drop them without a word: refused, said (null = go).
 export function leaveRefusal(from: string, to: string, unsaved: number): string | null {
   if (from !== "settings" || to === "settings" || unsaved === 0) return null;
-  return `${unsaved} unsaved rule ${unsaved === 1 ? "file" : "files"} · Save or Discard first`;
+  return t("rules.leave", { n: unsaved });
 }
 
 // busyyaks's own checkout as a project: `yaks update` refuses a checkout whose tracked files are uncommitted — the
@@ -382,7 +389,5 @@ export function checkoutLine(data: ProjectRulesData): string | null {
     .filter(([, s]) => ["modified", "added", "deleted"].includes(s))
     .map(([p]) => p)
     .sort();
-  return dirty.length
-    ? `busyyaks's own checkout · yaks update is refused until ${dirty.join(", ")} is committed`
-    : "busyyaks's own checkout · yaks update refuses it while a tracked file here is uncommitted";
+  return dirty.length ? t("rules.checkoutDirty", { files: dirty.join(", ") }) : t("rules.checkoutClean");
 }

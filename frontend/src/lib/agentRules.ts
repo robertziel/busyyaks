@@ -3,6 +3,8 @@
 // types both this page and a project's Settings tab show. The server (bin/launcher's skills_layers = the launch's own
 // selection; the writer's SkillFiles = the launch's own checks) is the source and the validator: the checks here only
 // turn Save off with a reason before a round trip. Pure: tested by agentRules.test.ts.
+import { t } from "../i18n/settings";
+import { locale } from "../vendor/agents_kanban";
 import { getJSON, set } from "./store";
 
 // an agent type as the agent settings define it; start / on_demand / start_bytes / budget come with the layers view
@@ -75,71 +77,80 @@ export function typeByKey(all: AgentTypeInfo[], key: string | null | undefined):
 }
 
 // one line: what a session of the type does on the board, derived from under / takes / standalone
-export function purpose(t: AgentTypeInfo, all: AgentTypeInfo[]): string {
-  switch (role(t, all)) {
+export function purpose(ty: AgentTypeInfo, all: AgentTypeInfo[]): string {
+  const columns = ty.takes.join(" · ");
+  switch (role(ty, all)) {
     case "lead": {
-      const team = underIt(t, all).map((o) => o.label);
-      const takes = t.takes.length ? `adopts every ownerless card in ${t.takes.join(" · ")} columns` : "adopts no card";
-      return `owns the board · ${takes}${team.length ? ` · starts ${team.join(", ")}` : ""}`;
+      const team = underIt(ty, all).map((o) => o.label);
+      const takes = ty.takes.length ? t("rules.adoptsEvery", { columns }) : t("rules.adoptsNone");
+      return team.length
+        ? t("rules.purposeLeadTeam", { takes, team: team.join(", ") })
+        : t("rules.purposeLead", { takes });
     }
     case "under": {
-      const lead = typeByKey(all, t.under);
-      return `runs only while the ${lead?.label ?? t.under} runs, on its launcher · ${
-        t.takes.length ? `adopts ${t.takes.join(" · ")}` : "adopts no card on its own"
-      }`;
+      const lead = typeByKey(all, ty.under);
+      return t("rules.purposeUnder", {
+        lead: lead?.label ?? ty.under ?? "",
+        takes: ty.takes.length ? t("rules.adopts", { columns }) : t("rules.adoptsNoneOwn"),
+      });
     }
     case "standalone":
-      return "a plain session · no lead needed, adopts nothing, no board role";
+      return t("rules.purposeStandalone");
     case "other":
-      return t.takes.length ? `adopts ${t.takes.join(" · ")}` : "adopts no card";
+      return ty.takes.length ? t("rules.adopts", { columns }) : t("rules.adoptsNone");
   }
 }
 
+// read when shown (getters: the locale is set at boot, after this module loads)
 export const SOURCE_LABEL: Record<Source, string> = {
   busyyaks: "busyyaks",
-  deployment: "this deployment",
-  project: "this project",
+  get deployment() {
+    return t("rules.sourceDeployment");
+  },
+  get project() {
+    return t("rules.sourceProject");
+  },
 };
 
 // what a file is, in words
 export function what(f: GlobalFile, all: AgentTypeInfo[]): string {
   switch (f.kind) {
     case "core":
-      return "core skill · the board workflow";
+      return t("rules.whatCore");
     case "core_ref":
-      return "core skill · reference file";
+      return t("rules.whatCoreRef");
     case "agent": {
-      const t = typeByKey(all, f.type);
-      return `${t ? typeTitle(t) : f.type} rules`;
+      const ty = typeByKey(all, f.type);
+      return t("rules.whatAgent", { type: ty ? typeTitle(ty) : (f.type ?? "") });
     }
     case "skill":
-      return `on-demand skill · ${f.skill}`;
+      return t("rules.whatSkill", { skill: f.skill ?? "" });
     case "skill_ref":
-      return `on-demand skill ${f.skill} · reference file`;
+      return t("rules.whatSkillRef", { skill: f.skill ?? "" });
   }
 }
 
 // who gets it: every session · the types whose entry skill holds it · on demand (types that may load it)
 export function whoGets(f: GlobalFile, all: AgentTypeInfo[]): string {
-  if (f.replaced_by) return `replaced by ${SOURCE_LABEL[f.replaced_by]}'s file of the same name · in no launch`;
-  if (f.dispatch) return `dispatched by ${f.dispatch}`;
+  if (f.replaced_by) return t("rules.replacedBy", { source: SOURCE_LABEL[f.replaced_by] });
+  if (f.dispatch) return t("rules.dispatchedBy", { dispatch: f.dispatch });
   if (f.load === "on_demand") {
-    const may = all.filter((t) => t.on_demand?.includes(f.skill ?? ""));
-    return may.length === all.length ? "on demand · any session loads it when the work needs it" : "on demand";
+    const may = all.filter((o) => o.on_demand?.includes(f.skill ?? ""));
+    return may.length === all.length ? t("rules.onDemandAny") : t("rules.onDemandSome");
   }
   if (!f.exists) {
-    const t = typeByKey(all, f.type);
-    return `no file yet · Save makes it for every ${t ? typeTitle(t) : f.type} session`;
+    const ty = typeByKey(all, f.type);
+    return t("rules.noFileYet", { type: ty ? typeTitle(ty) : (f.type ?? "") });
   }
-  const at = all.filter((t) => t.start?.includes(f.path));
-  if (at.length === all.length && all.length > 1) return "every busyyaks session, at start";
-  return `every ${at.map(typeTitle).join(", ")} session, at start`;
+  const at = all.filter((o) => o.start?.includes(f.path));
+  if (at.length === all.length && all.length > 1) return t("rules.everySession");
+  return t("rules.everyTypeSession", { types: at.map(typeTitle).join(", ") });
 }
 
 // where a file is edited, said on its card: here (the writer writes the checkout) and in git (it is tracked there)
 export function editedWhere(f: GlobalFile): string {
-  const repo = f.source === "deployment" ? "this deployment's layer of the busyyaks checkout" : "the busyyaks repo";
-  return `committed in ${repo}: ${f.path} — read at every launch`;
+  const repo = f.source === "deployment" ? t("rules.repoDeployment") : t("rules.repoBusyyaks");
+  return t("rules.editedWhere", { repo, path: f.path });
 }
 
 // --- groups: one card per file, grouped by who gets it ------------------------------------------------------------
@@ -152,20 +163,20 @@ export function groups(data: AgentRulesData): Group[] {
   const out: Group[] = [
     {
       key: "every",
-      title: "Every session",
-      note: "the core skill: the first part of every entry skill busyyaks stages",
+      title: t("rules.groupEvery"),
+      note: t("rules.groupEveryNote"),
       files: own.filter((f) => f.kind === "core" || f.kind === "core_ref"),
     },
     {
       key: "types",
-      title: "Per agent type",
-      note: "agents/<type>.md: after the core, in each session of that type",
+      title: t("rules.groupTypes"),
+      note: t("rules.groupTypesNote"),
       files: agentFiles(own),
     },
     {
       key: "on_demand",
-      title: "On demand",
-      note: "listed in every entry skill; a session loads one when its work needs it",
+      title: t("rules.groupOnDemand"),
+      note: t("rules.groupOnDemandNote"),
       files: own.filter((f) => f.kind === "skill" || f.kind === "skill_ref"),
     },
   ];
@@ -173,8 +184,8 @@ export function groups(data: AgentRulesData): Group[] {
   if (data.limits.local_dir)
     out.push({
       key: "deployment",
-      title: "This deployment",
-      note: `config/busyyaks.yml skills.local_dir = ${data.limits.local_dir}: after busyyaks's own, in every launch`,
+      title: t("rules.groupDeployment"),
+      note: t("rules.groupDeploymentNote", { dir: data.limits.local_dir }),
       files: [...agentFiles(dep), ...dep.filter((f) => f.kind !== "agent")],
     });
   return out.filter((g) => g.files.length > 0);
@@ -199,7 +210,7 @@ export type Budget = { max: number; tip: string };
 // skill's file by max_bytes less its skill's other files (Skills: one skill dir's size).
 export function budget(f: GlobalFile, data: AgentRulesData): Budget {
   const { max_bytes: maxB, max_start_bytes: maxS } = data.limits;
-  const fmt = (n: number) => n.toLocaleString("en-US");
+  const fmt = (n: number) => n.toLocaleString(locale());
   if (f.load === "on_demand") {
     const others = data.files
       .filter((o) => o.skill === f.skill && o.source === f.source && o.path !== f.path)
@@ -207,21 +218,21 @@ export function budget(f: GlobalFile, data: AgentRulesData): Budget {
     const room = Math.max(0, maxB - others);
     return {
       max: room,
-      tip: `skills.max_bytes ${fmt(maxB)} for the ${f.skill} skill − its other files ${fmt(others)}`,
+      tip: t("rules.tipSkill", { max: fmt(maxB), skill: f.skill ?? "", others: fmt(others) }),
     };
   }
-  if (f.kind === "core_ref") return { max: maxB, tip: `skills.max_bytes ${fmt(maxB)} (not in the entry skill)` };
+  if (f.kind === "core_ref") return { max: maxB, tip: t("rules.tipCoreRef", { max: fmt(maxB) }) };
   const mine = f.body !== null ? counted(f, f.body) : 0;
-  const types = data.agent_types.filter((t) => (f.exists ? t.start?.includes(f.path) : t.key === f.type));
-  let tightest: { room: number; t: AgentTypeInfo | null } = { room: maxB, t: null };
-  for (const t of types) {
-    const room = maxS - ((t.start_bytes ?? 0) - mine);
-    if (room < tightest.room) tightest = { room, t };
+  const types = data.agent_types.filter((o) => (f.exists ? o.start?.includes(f.path) : o.key === f.type));
+  let tightest: { room: number; ty: AgentTypeInfo | null } = { room: maxB, ty: null };
+  for (const ty of types) {
+    const room = maxS - ((ty.start_bytes ?? 0) - mine);
+    if (room < tightest.room) tightest = { room, ty };
   }
-  const t = tightest.t;
-  const tip = t
-    ? `skills.max_start_bytes ${fmt(maxS)} − the rest of the ${typeTitle(t)} entry skill ${fmt((t.start_bytes ?? 0) - mine)}`
-    : `skills.max_bytes ${fmt(maxB)}`;
+  const ty = tightest.ty;
+  const tip = ty
+    ? t("rules.tipStart", { max: fmt(maxS), type: typeTitle(ty), rest: fmt((ty.start_bytes ?? 0) - mine) })
+    : t("rules.tipMax", { max: fmt(maxB) });
   return { max: Math.max(0, tightest.room), tip };
 }
 
@@ -255,28 +266,26 @@ export function shellLine(text: string): number | null {
 
 // one card's refusal (null = fine)
 export function fieldRefusal(f: GlobalFile, text: string, data: AgentRulesData): string | null {
-  if (text.trim() === "") return f.kind === "agent" ? null : "a skill file holds text: it cannot be blank";
-  if ((f.kind === "core" || f.kind === "skill") && !FRONT.test(text))
-    return "SKILL.md needs its frontmatter (--- name, description ---)";
+  if (text.trim() === "") return f.kind === "agent" ? null : t("rules.blank");
+  if ((f.kind === "core" || f.kind === "skill") && !FRONT.test(text)) return t("rules.frontmatter");
   const max = budget(f, data).max;
   const n = f.kind === "core" ? bytes(stripFront(text)) : bytes(text);
-  if (n > max)
-    return `${n.toLocaleString("en-US")} bytes · over ${max.toLocaleString("en-US")}: a launch would be refused`;
+  if (n > max) return t("rules.overBudget", { n: n.toLocaleString(locale()), max: max.toLocaleString(locale()) });
   const line = shellLine(text);
-  if (line !== null) return `line ${line}: !\`…\` runs as a shell command`;
+  if (line !== null) return t("rules.shellLine", { line });
   return null;
 }
 
 export function saveRefusal(draft: Draft, data: AgentRulesData): string | null {
   if (!data.checkout.mount)
-    return `not writable here · ${data.checkout.error ?? "the writer cannot reach the checkout"}`;
+    return t("rules.notWritable", { error: data.checkout.error ?? t("rules.writerNoCheckout") });
   const changed = changedPaths(draft, data);
   for (const p of changed) {
     const f = data.files.find((x) => x.path === p)!;
     const why = fieldRefusal(f, draft[p] ?? "", data);
     if (why) return `${p}: ${why}`;
   }
-  return changed.length ? null : "nothing changed";
+  return changed.length ? null : t("rules.nothingChanged");
 }
 
 // --- git: the files are tracked in the busyyaks repo; a save never commits -----------------------------------------
@@ -286,25 +295,25 @@ const UNCOMMITTED: GitState[] = ["modified", "added", "deleted", "untracked"];
 export function uncommitted(data: AgentRulesData): { paths: string[]; text: string } | null {
   const paths = data.files.filter((f) => f.git && UNCOMMITTED.includes(f.git)).map((f) => f.path);
   if (!paths.length) return null;
-  return { paths, text: "uncommitted change in the busyyaks repo — `yaks update` refuses until it is committed" };
+  return { paths, text: t("rules.uncommitted") };
 }
 
 export function gitTag(state: GitState | undefined, changed: boolean): { tone: "muted" | "warn"; text: string } | null {
   switch (state) {
     case "committed":
       return changed
-        ? { tone: "warn", text: "Save leaves an uncommitted change" }
-        : { tone: "muted", text: "committed" };
+        ? { tone: "warn", text: t("rules.gitSaveLeaves") }
+        : { tone: "muted", text: t("rules.gitCommitted") };
     case "modified":
-      return { tone: "warn", text: "uncommitted change" };
+      return { tone: "warn", text: t("rules.gitModified") };
     case "added":
-      return { tone: "warn", text: "staged · not committed" };
+      return { tone: "warn", text: t("rules.gitAdded") };
     case "untracked":
-      return { tone: "warn", text: "not in git yet" };
+      return { tone: "warn", text: t("rules.gitUntracked") };
     case "ignored":
-      return { tone: "warn", text: "ignored by git" };
+      return { tone: "warn", text: t("rules.gitIgnored") };
     case "deleted":
-      return { tone: "warn", text: "removed · uncommitted" };
+      return { tone: "warn", text: t("rules.gitDeleted") };
     case undefined:
       return null;
   }

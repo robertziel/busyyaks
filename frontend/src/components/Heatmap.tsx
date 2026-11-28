@@ -1,13 +1,14 @@
 // GitHub-style contribution graph: 53 weeks × 7 days ending today, five levels by quartile (lib/busyyaks/heatmap.rb, ported).
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { DailyCounts } from "../types";
+import { t } from "../i18n/today";
+import { locale } from "../vendor/agents_kanban";
 
 const CELL = 11;
 const GAP = 3;
 const STEP = CELL + GAP;
 const LABEL_W = 28;
 const MONTH_H = 14;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -28,31 +29,25 @@ export function Heatmap({ counts, today = new Date() }: { counts: DailyCounts; t
   const max = Math.max(0, ...Object.values(counts));
   const w = LABEL_W + weeks.length * STEP;
   const h = MONTH_H + 7 * STEP;
+  const month = new Intl.DateTimeFormat(locale(), { month: "short" });
+  const weekday = new Intl.DateTimeFormat(locale(), { weekday: "short" });
+  const date = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", year: "numeric" });
+  // the row labels: Monday, Wednesday, Friday of the first week (any week: only the weekday's name is read)
+  const rowLabels = [1, 3, 5].map((i) => [i, weekday.format(addDays(start, i))] as const);
   return (
-    <svg
-      className="heatmap"
-      viewBox={`0 0 ${w} ${h}`}
-      width={w}
-      height={h}
-      role="img"
-      aria-label="Commits per day, last year"
-    >
+    <svg className="heatmap" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={t("heat.label")}>
       {weeks.map((week, wi) => {
         const first = week.find((d) => d.getDate() === 1);
         if (!first || wi >= weeks.length - 2) return null;
         return (
           <text key={`m${wi}`} x={LABEL_W + wi * STEP} y={10}>
-            {MONTHS[first.getMonth()]}
+            {month.format(first)}
           </text>
         );
       })}
-      {[
-        [1, "Mon"],
-        [3, "Wed"],
-        [5, "Fri"],
-      ].map(([i, t]) => (
-        <text key={t} x={0} y={MONTH_H + Number(i) * STEP + 9}>
-          {t}
+      {rowLabels.map(([i, label]) => (
+        <text key={i} x={0} y={MONTH_H + i * STEP + 9}>
+          {label}
         </text>
       ))}
       {weeks.map((week, wi) =>
@@ -69,9 +64,7 @@ export function Heatmap({ counts, today = new Date() }: { counts: DailyCounts; t
               rx={2.5}
               className={`l${lvl}`}
             >
-              <title>
-                {n} commit{n === 1 ? "" : "s"} on {MONTHS[d.getMonth()]} {d.getDate()}, {d.getFullYear()}
-              </title>
+              <title>{t("heat.cellTitle", { n, date: date.format(d) })}</title>
             </rect>
           );
         }),
@@ -94,11 +87,11 @@ export function ContribCard({ counts, caption, facts }: ContribProps) {
       <header>
         <b>{yearTotal(counts)}</b> <span className="muted">{caption}</span>
         <span className="legend muted">
-          Less <i className="l0" />
+          {t("heat.less")} <i className="l0" />
           <i className="l1" />
           <i className="l2" />
           <i className="l3" />
-          <i className="l4" /> More
+          <i className="l4" /> {t("heat.more")}
         </span>
       </header>
       <div className="contrib-body">

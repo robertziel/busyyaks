@@ -98,6 +98,8 @@ beforeEach(async () => {
   document.head.innerHTML = '<link rel="icon" href="/static/icon.svg">';
   document.documentElement.style.setProperty("--vivid-purple", "#bf5af2");
   document.title = "busyyaks";
+  // the fresh module graph has its own i18n state: English, as the test setup sets it for the first one
+  (await import("../vendor/agents_kanban")).setLocale("en");
   mod = await import("./tabAlert");
   host = document.createElement("div");
   document.body.appendChild(host);

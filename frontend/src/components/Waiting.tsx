@@ -17,7 +17,9 @@ import {
   approvedLine,
   byKind,
   cardHref,
-  KIND_LABEL,
+  kindCount,
+  kindEmpty,
+  kindLabel,
   KINDS,
   nextKind,
   nextRow,
@@ -28,26 +30,21 @@ import {
   type Waiting,
 } from "../lib/waiting";
 import type { AgentsData, AgentState } from "../types";
-import { why } from "../lib/agentRow";
+import { stateLabel, why } from "../lib/agentRow";
 import { ProjectIcon } from "./ProjectIcon";
 import { LaunchFailureAlert } from "../vendor/agents_kanban";
+import { t } from "../i18n/shell";
 
 // the owner agent of a waiting card, as /api/agents sees it right now; the reason it is blocked is the sidebar's own
-const AGENT_LABEL: Record<AgentState, string> = {
-  blocked: "blocked",
-  review: "PR review",
-  working: "working",
-  finished: "finished",
-  idle: "idle",
-  unknown: "unknown",
-};
+// (the sidebar's state words, but "blocked" where the sidebar says "needs input": the reason is on the line below)
+const agentLabel = (s: AgentState): string => (s === "blocked" ? t("waiting.agentBlocked") : stateLabel(s));
 function agentLine(owner: string | null, agents: AgentsView): { cls: string; text: string; why: string | null } {
-  if (!owner) return { cls: "none", text: "no agent", why: null };
-  if (agents.error) return { cls: "err", text: `${owner} · agents: ${agents.error}`, why: null };
+  if (!owner) return { cls: "none", text: t("waiting.noAgent"), why: null };
+  if (agents.error) return { cls: "err", text: t("waiting.agentsError", { owner, error: agents.error }), why: null };
   if (!agents.data) return { cls: "none", text: `${owner} · …`, why: null };
   const s = agents.data.groups.flatMap((g) => g.sessions).find((x) => x.name === owner);
-  if (!s) return { cls: "gone", text: `${owner} · not running`, why: null };
-  return { cls: s.state, text: `${owner} · ${AGENT_LABEL[s.state]}`, why: s.state === "blocked" ? why(s) : null };
+  if (!s) return { cls: "gone", text: t("waiting.notRunning", { owner }), why: null };
+  return { cls: s.state, text: `${owner} · ${agentLabel(s.state)}`, why: s.state === "blocked" ? why(s) : null };
 }
 export type AgentsView = { data: AgentsData | null; error: string | null };
 
@@ -123,10 +120,11 @@ function Stack({ g }: { g: KindGroup }) {
 // carries its handoff text, which is not why it waits), else the question or what the agent says to check
 function rowLine(r: KindRow, kind: Kind): string | null {
   const c = r.card;
-  if (kind === "external") return c.blocked_first_line ?? (c.gate_hold ? `held: ${c.gate_hold}` : null);
+  if (kind === "external")
+    return c.blocked_first_line ?? (c.gate_hold ? t("waiting.held", { hold: c.gate_hold }) : null);
   if (kind === "approved") return approvedLine(c);
   // approved, but no session owns it to carry it on: it waits for you — say why first
-  if (c.approved && !c.carried_on && !c.needs_operator) return "approved · no agent";
+  if (c.approved && !c.carried_on && !c.needs_operator) return t("waiting.approvedNoAgent");
   return c.question_first_line ?? c.progress_stale ?? c.handoff_first_line ?? null;
 }
 
@@ -203,20 +201,20 @@ export function WaitingView({
   const rows = groups ? groups[kind].rows : [];
   return (
     <>
-      <div className={`ww-plate ww-${state}`} role="group" aria-label="Waiting for you">
+      <div className={`ww-plate ww-${state}`} role="group" aria-label={t("waiting.label")}>
         {state === "error" && (
           <span className="ww-err" role="status" title={error ?? undefined}>
-            <i className="ww-dot" aria-hidden="true" /> live · error <small>{error}</small>
+            <i className="ww-dot" aria-hidden="true" /> {t("waiting.liveError")} <small>{error}</small>
           </span>
         )}
         {state === "loading" && (
           <span className="ww-note ww-loading" role="status">
-            <i className="ww-dot" aria-hidden="true" /> loading…
+            <i className="ww-dot" aria-hidden="true" /> {t("common.loading")}
           </span>
         )}
         {state === "zero" && (
           <span className="ww-note ww-none" role="status">
-            0 waiting for you
+            {t("waiting.zero")}
           </span>
         )}
         {groups &&
@@ -238,24 +236,24 @@ export function WaitingView({
               >
                 <KindGlyph kind={k} />
                 <span className="ww-num">{g.count}</span>
-                <span className="ww-lab">{KIND_LABEL[k]}</span>
+                <span className="ww-lab">{kindLabel(k)}</span>
                 <Stack g={g} />
               </button>
             );
           })}
       </div>
       {mode === "error" && (
-        <div className="ww-panel" id="ww-panel" role="region" aria-label="Cards waiting">
+        <div className="ww-panel" id="ww-panel" role="region" aria-label={t("waiting.cards")}>
           <div className="ww-sheet">
             <p className="ww-failed" role="alert">
-              read failed: {error}
+              {t("waiting.readFailed", { error: error ?? "" })}
             </p>
           </div>
         </div>
       )}
       {mode === "list" && groups && (
-        <div className="ww-panel" id="ww-panel" role="region" aria-label="Cards waiting">
-          <div className="ww-tabs" role="tablist" aria-label="Kind">
+        <div className="ww-panel" id="ww-panel" role="region" aria-label={t("waiting.cards")}>
+          <div className="ww-tabs" role="tablist" aria-label={t("waiting.kindTabs")}>
             {KINDS.map((k) => (
               <button
                 key={k}
@@ -265,20 +263,20 @@ export function WaitingView({
                 data-kind={k}
                 className={`ww-tab ww-tab-${k}`}
                 aria-selected={k === kind}
-                aria-label={`${groups[k].count} ${KIND_LABEL[k]}`}
+                aria-label={kindCount(groups[k].count, k)}
                 aria-controls="ww-list"
                 tabIndex={k === kind ? 0 : -1}
                 onClick={() => onTab?.(k)}
                 onKeyDown={tabKey}
               >
                 <KindGlyph kind={k} />
-                <span className="ww-tab-n">{groups[k].count}</span> <span className="ww-tab-lab">{KIND_LABEL[k]}</span>
+                <span className="ww-tab-n">{groups[k].count}</span> <span className="ww-tab-lab">{kindLabel(k)}</span>
               </button>
             ))}
           </div>
           <div className="ww-sheet" role="tabpanel" id="ww-list" aria-labelledby={`ww-tab-${kind}`}>
             {rows.length === 0 ? (
-              <p className="ww-empty">Nothing {KIND_LABEL[kind]}</p>
+              <p className="ww-empty">{kindEmpty(kind)}</p>
             ) : (
               <ul onKeyDown={rowKey}>
                 {rows.map((r) => {

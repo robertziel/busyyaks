@@ -4,6 +4,7 @@
 // so far; a refused combination shakes it, a saved one settles in.
 import { Fragment, useEffect, useState } from "react";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
 import {
   cancelLabel,
   CHANGED,
@@ -29,7 +30,7 @@ function Caps({ combo, mac }: { combo: KeyCombo; mac: boolean }) {
 }
 
 export function ShortcutsSettings() {
-  useTitle("shortcuts");
+  useTitle(t("shortcuts.tabTitle"));
   const mac = isMac(navigator.platform);
   const [touch] = useState(touchScreen);
   const [state, setState] = useState<ShortcutState>(readShortcut);
@@ -61,13 +62,15 @@ export function ShortcutsSettings() {
       }
       const why = comboRefusal(c);
       if (why) {
-        setMsg({ bad: true, text: `${comboLabel(c, mac)} — ${why}` });
+        setMsg({ bad: true, text: t("shortcuts.refused", { combo: comboLabel(c, mac), why }) });
         setRefusals((n) => n + 1);
         return;
       }
       const err = writeShortcut(c);
       setRecording(false);
-      setMsg(err ? { bad: true, text: err } : { bad: false, text: `saved: ${comboLabel(c, mac)}` });
+      setMsg(
+        err ? { bad: true, text: err } : { bad: false, text: t("shortcuts.saved", { combo: comboLabel(c, mac) }) },
+      );
     };
     const onUp = (e: KeyboardEvent) => setHeld(heldOf(e));
     window.addEventListener("keydown", onKey, true);
@@ -86,16 +89,16 @@ export function ShortcutsSettings() {
 
   return (
     <>
-      <h1>Shortcuts</h1>
-      <p className="muted as-meta">kept in this browser</p>
+      <h1>{t("shortcuts.heading")}</h1>
+      <p className="muted as-meta">{t("shortcuts.meta")}</p>
       <section className="card as-section shortcuts">
-        <h2>Hold to dictate a comment</h2>
-        <p className="muted">In an open card: hold the keys to talk into the comment box, release them to stop.</p>
+        <h2>{t("shortcuts.holdHeading")}</h2>
+        <p className="muted">{t("shortcuts.holdAbout")}</p>
         <div className="sc-row">
           <kbd
             key={refusals}
             className={`sc-key${recording ? " rec" : ""}${recording && refusals > 0 ? " refused" : ""}${msg && !msg.bad ? " saved" : ""}`}
-            aria-label="Current shortcut"
+            aria-label={t("shortcuts.current")}
           >
             {recording ? (
               held ? (
@@ -104,12 +107,12 @@ export function ShortcutsSettings() {
                   <span className="sc-hint">…</span>
                 </>
               ) : (
-                <span className="sc-hint">press keys…</span>
+                <span className="sc-hint">{t("shortcuts.pressKeys")}</span>
               )
             ) : state.combo ? (
               <Caps combo={state.combo} mac={mac} />
             ) : (
-              <span className="sc-hint">none</span>
+              <span className="sc-hint">{t("shortcuts.none")}</span>
             )}
           </kbd>
           <button
@@ -122,29 +125,29 @@ export function ShortcutsSettings() {
               setRecording((r) => !r);
             }}
           >
-            {recording ? cancelLabel(touch) : "Record"}
+            {recording ? cancelLabel(touch) : t("shortcuts.record")}
           </button>
           <button
             type="button"
             className="btn"
             disabled={recording || (!state.stored && !state.error)}
-            onClick={() => set("default", `reset: ${comboLabel(DEFAULT_SHORTCUT, mac)}`)}
+            onClick={() => set("default", t("shortcuts.reset", { combo: comboLabel(DEFAULT_SHORTCUT, mac) }))}
           >
-            Reset to {comboLabel(DEFAULT_SHORTCUT, mac)}
+            {t("shortcuts.resetTo", { combo: comboLabel(DEFAULT_SHORTCUT, mac) })}
           </button>
           <button
             type="button"
             className="btn"
             disabled={recording || (state.stored && state.combo === null && !state.error)}
-            onClick={() => set(null, "no shortcut: the mic button only")}
+            onClick={() => set(null, t("shortcuts.noShortcut"))}
           >
-            None
+            {t("shortcuts.noneButton")}
           </button>
         </div>
         {state.error && (
           <div className="flash bad" role="alert">
             <i className="dot bad" />
-            {state.error} — record a new one or reset
+            {t("shortcuts.errorFix", { error: state.error })}
           </div>
         )}
         {msg && (

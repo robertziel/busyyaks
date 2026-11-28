@@ -1,6 +1,8 @@
 // Settings → Updates (card 536): the launcher's `update` status (GET /api/settings/update) turned into what the page
 // and the settings cog show. Nothing is guessed: no check yet → no notice, a failed check is said with its time.
 
+import { t } from "../i18n/settings";
+
 export type Target = {
   name?: string;
   sha?: string;
@@ -55,15 +57,26 @@ export type UpdateStatus = {
 };
 
 export const STEPS = ["check", "checkout", "setup", "build", "backup", "up", "launcher", "status"] as const;
+// (getters: read when shown, in the page's language; the commands stay as written)
 export const STEP_LABEL: Record<(typeof STEPS)[number], string> = {
-  check: "check",
-  backup: "back up DB",
-  checkout: "checkout",
+  get check() {
+    return t("updates.stepCheck");
+  },
+  get backup() {
+    return t("updates.stepBackup");
+  },
+  get checkout() {
+    return t("updates.stepCheckout");
+  },
   setup: "bin/setup",
   build: "docker build",
   up: "compose up",
-  launcher: "launcher",
-  status: "status",
+  get launcher() {
+    return t("updates.stepLauncher");
+  },
+  get status() {
+    return t("updates.stepStatus");
+  },
 };
 
 export const short = (sha: string | undefined) => (sha ? sha.slice(0, 7) : "—");
@@ -72,8 +85,8 @@ export const short = (sha: string | undefined) => (sha ? sha.slice(0, 7) : "—"
 export function notice(s: UpdateStatus | undefined): string | null {
   const c = s?.check;
   if (!c?.available) return null;
-  if (c.channel === "tags") return `${c.tag.name ?? "tag"} available`;
-  return `${c.branch.name ?? "branch"} +${c.branch.behind ?? 0}`;
+  if (c.channel === "tags") return t("updates.tagAvailable", { name: c.tag.name ?? t("updates.tag") });
+  return `${c.branch.name ?? t("updates.branch")} +${c.branch.behind ?? 0}`;
 }
 
 export type Row = {
@@ -87,39 +100,47 @@ export type Row = {
   blocked: string | null;
 };
 
-const STATE_TEXT: Record<Target["state"], string> = {
-  current: "current",
-  available: "available",
-  ahead: "checkout is ahead",
-  diverged: "diverged",
-  none: "no version tag",
-};
+function stateText(s: Target["state"]): string {
+  switch (s) {
+    case "current":
+      return t("updates.stateCurrent");
+    case "available":
+      return t("updates.stateAvailable");
+    case "ahead":
+      return t("updates.stateAhead");
+    case "diverged":
+      return t("updates.stateDiverged");
+    case "none":
+      return t("updates.stateNone");
+  }
+}
 
 // one row per target, with the reason its Update button is off
 export function rows(s: UpdateStatus): Row[] {
   const c = s.check;
   if (!c) return [];
   const onOther = c.head.branch && c.head.branch !== s.settings.branch ? c.head.branch : null;
-  const make = (mode: "tags" | "branch", t: Target, label: string): Row => {
-    const behind = t.state === "available" || t.state === "diverged" ? ` · ${t.behind ?? 0} commits` : "";
+  const make = (mode: "tags" | "branch", tg: Target, label: string): Row => {
+    const state = stateText(tg.state);
     let blocked: string | null = null;
     if (s.running)
-      blocked = "an update is running"; // the lock's word, never a record left behind
-    else if (t.state !== "available") blocked = STATE_TEXT[t.state];
-    else if (c.dirty.length) blocked = `${c.dirty.length} tracked file${c.dirty.length === 1 ? "" : "s"} changed`;
-    else if (onOther) blocked = `checkout on ${onOther}, updates follow ${s.settings.branch}`;
+      blocked = t("updates.isRunning"); // the lock's word, never a record left behind
+    else if (tg.state !== "available") blocked = state;
+    else if (c.dirty.length) blocked = t("updates.dirty", { n: c.dirty.length });
+    else if (onOther) blocked = t("updates.onOther", { other: onOther, branch: s.settings.branch });
     return {
       mode,
       label,
-      name: t.name ?? "—",
-      sha: t.sha,
-      state: t.state,
-      detail: `${STATE_TEXT[t.state]}${behind}`,
+      name: tg.name ?? "—",
+      sha: tg.sha,
+      state: tg.state,
+      detail:
+        tg.state === "available" || tg.state === "diverged" ? t("updates.behind", { state, n: tg.behind ?? 0 }) : state,
       blocked,
     };
   };
   return [
-    make("tags", c.tag, `newest ${s.settings.tags}`),
+    make("tags", c.tag, t("updates.newest", { tags: s.settings.tags })),
     make("branch", c.branch, `${c.remote}/${s.settings.branch}`),
   ];
 }

@@ -9,6 +9,7 @@ import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { ago, at } from "../lib/format";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
 import {
   adopts,
   changedKeys,
@@ -34,15 +35,17 @@ import {
 } from "../lib/dictationSettings";
 
 const KEY = "/api/settings/dictation";
-const SECONDS = [
-  ["timeout_seconds", LABELS.timeout_seconds, "per transcription request"],
-  ["max_seconds", LABELS.max_seconds, "longer recordings are refused"],
-] as const;
+// the two limits: key, label, what it bounds (read when shown: the page's language)
+const seconds = () =>
+  [
+    ["timeout_seconds", LABELS.timeout_seconds, t("dictation.timeoutAbout")],
+    ["max_seconds", LABELS.max_seconds, t("dictation.maxAbout")],
+  ] as const;
 
 const errText = (err: unknown) => (err instanceof ApiError ? `${err.status} · ${err.message}` : String(err));
 
 export function DictationSettings() {
-  useTitle("dictation settings");
+  useTitle(t("dictation.tabTitle"));
   const { data, error, loading, reload } = useResource<DictationData>(KEY);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loadedFrom, setLoadedFrom] = useState<DictationData | null>(null);
@@ -62,8 +65,8 @@ export function DictationSettings() {
     }
   }, [data, draft, loadedFrom]);
 
-  if (loading) return <Loading what="dictation settings" />;
-  if (error && !data) return <ErrorState error={error} what="dictation settings" retry={reload} />;
+  if (loading) return <Loading what={t("dictation.what")} />;
+  if (error && !data) return <ErrorState error={error} what={t("dictation.what")} retry={reload} />;
   if (!data || !draft || !loadedFrom) return null;
 
   const loaded = toDraft(loadedFrom);
@@ -146,34 +149,42 @@ export function DictationSettings() {
     `dic-row${changed.includes(key) ? " changed" : ""}${bad ? " bad" : ""}`;
   const was = (key: keyof Draft) =>
     changed.includes(key) && key !== "token" && loaded[key] !== "" ? (
-      <span className="dic-was">was {String(loaded[key])}</span>
+      <span className="dic-was">{t("dictation.was", { value: String(loaded[key]) })}</span>
     ) : null;
   return (
     <div className="dic">
       <div className="dic-head">
-        <h1>Dictation</h1>
-        <b className={`dic-pill${mic ? " ok" : ""}`}>{mic ? `on · ${loadedFrom.doc?.model}` : "off"}</b>
+        <h1>{t("dictation.heading")}</h1>
+        <b className={`dic-pill${mic ? " ok" : ""}`}>
+          {mic ? t("dictation.pillOn", { model: loadedFrom.doc?.model ?? "" }) : t("dictation.pillOff")}
+        </b>
       </div>
       <p className="muted dic-meta">
         {loadedFrom.revision
-          ? `rev ${loadedFrom.revision.id} · ${loadedFrom.revision.author} · ${ago(loadedFrom.revision.at)} ago`
-          : "never saved · the mic is off"}
+          ? t("dictation.meta", {
+              id: loadedFrom.revision.id,
+              author: loadedFrom.revision.author,
+              ago: ago(loadedFrom.revision.at),
+            })
+          : t("dictation.neverSaved")}
       </p>
       {!loadedFrom.revision && (
-        <ol className="card dic-steps" aria-label="first setup">
-          <li>type the speech server&apos;s URL (and its token, if it needs one), press Connect</li>
-          <li>pick a model, press Test</li>
-          <li>set both limits, switch the mic on, Save</li>
+        <ol className="card dic-steps" aria-label={t("dictation.firstSetup")}>
+          <li>{t("dictation.step1")}</li>
+          <li>{t("dictation.step2")}</li>
+          <li>{t("dictation.step3")}</li>
         </ol>
       )}
       {stale && (
         <div className="flash warn" role="status">
           <i className="dot" />
           <span>
-            rev {newest} saved by {data.revision?.author} while you edit {base === null ? "no revision" : `rev ${base}`}
+            {base === null
+              ? t("dictation.staleNone", { newest: newest ?? "", author: data.revision?.author ?? "" })
+              : t("dictation.staleRev", { newest: newest ?? "", author: data.revision?.author ?? "", base })}
           </span>
           <button type="button" className="btn small" onClick={() => (setDraft(toDraft(data)), setLoadedFrom(data))}>
-            Load rev {newest}
+            {t("dictation.loadRev", { n: newest ?? "" })}
           </button>
         </div>
       )}
@@ -182,10 +193,10 @@ export function DictationSettings() {
         <section className={`card dic-switch-card${changed.includes("enabled") ? " changed" : ""}`}>
           <label className="dic-switch-row" htmlFor="dic-enabled">
             <span className="dic-switch-text">
-              <b>Mic in card comments</b>
-              <small>speech typed into a card&apos;s comment box, transcribed by the server below</small>
+              <b>{t("dictation.micTitle")}</b>
+              <small>{t("dictation.micAbout")}</small>
             </span>
-            <span className="dic-switch-state">{draft.enabled ? "On" : "Off"}</span>
+            <span className="dic-switch-state">{draft.enabled ? t("dictation.on") : t("dictation.off")}</span>
             <input
               id="dic-enabled"
               type="checkbox"
@@ -199,9 +210,9 @@ export function DictationSettings() {
         </section>
 
         <section className="card dic-sec" aria-labelledby="dic-server-h">
-          <h2 id="dic-server-h">Speech server</h2>
+          <h2 id="dic-server-h">{t("dictation.server")}</h2>
           <div className={cls("url")}>
-            <label htmlFor="dic-url">URL</label>
+            <label htmlFor="dic-url">{t("dictation.url")}</label>
             <div className="dic-field">
               <div className="dic-inline">
                 <input
@@ -210,7 +221,7 @@ export function DictationSettings() {
                   className="dic-wide"
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="http://host:8000"
+                  placeholder={t("dictation.urlPlaceholder")}
                   value={draft.url}
                   readOnly={saving}
                   aria-describedby="dic-url-n dic-models-n"
@@ -220,17 +231,19 @@ export function DictationSettings() {
                   type="button"
                   className="btn"
                   aria-disabled={!!connectOff || connecting || undefined}
-                  title={connectOff ?? "read the models this server lists · nothing is saved"}
+                  title={connectOff ?? t("dictation.connectTitle")}
                   onClick={() => void connect()}
                 >
-                  {connecting ? "Connecting…" : "Connect"}
+                  {connecting ? t("dictation.connecting") : t("dictation.connect")}
                 </button>
               </div>
-              <small id="dic-url-n">any OpenAI-compatible speech-to-text server {was("url")}</small>
+              <small id="dic-url-n">
+                {t("dictation.urlNote")} {was("url")}
+              </small>
             </div>
           </div>
           <div className={cls("token")}>
-            <label htmlFor="dic-token">Token</label>
+            <label htmlFor="dic-token">{t("dictation.token")}</label>
             <div className="dic-field">
               <div className="dic-inline">
                 <input
@@ -249,19 +262,19 @@ export function DictationSettings() {
                 />
                 {draft.token !== "" && !!(loadedFrom.doc?.token_set || draft.token) && (
                   <button type="button" className="btn" disabled={saving} onClick={() => edit({ token: "" })}>
-                    No token
+                    {t("dictation.noToken")}
                   </button>
                 )}
                 {draft.token !== null && loadedFrom.doc?.token_set && (
                   <button type="button" className="btn" disabled={saving} onClick={() => edit({ token: null })}>
-                    Keep saved
+                    {t("dictation.keepSaved")}
                   </button>
                 )}
               </div>
               <small id="dic-token-n">
                 {tokenLine(draft, loadedFrom.doc)}
                 {draft.token !== null && loadedFrom.doc?.token_set && (
-                  <span className="dic-warn"> · the old token stays in History: revoke it on the server</span>
+                  <span className="dic-warn">{t("dictation.oldToken")}</span>
                 )}
               </small>
             </div>
@@ -273,9 +286,9 @@ export function DictationSettings() {
         </section>
 
         <section className="card dic-sec" aria-labelledby="dic-model-h">
-          <h2 id="dic-model-h">Model</h2>
+          <h2 id="dic-model-h">{t("dictation.model")}</h2>
           <div className={cls("model", notServed)}>
-            <label htmlFor="dic-model">Model</label>
+            <label htmlFor="dic-model">{t("dictation.model")}</label>
             <div className="dic-field">
               <div className="dic-inline">
                 <select
@@ -286,10 +299,14 @@ export function DictationSettings() {
                   aria-describedby="dic-check"
                   onChange={(e) => edit({ model: e.target.value })}
                 >
-                  <option value="">{options.length ? "pick a model" : "connect to list models"}</option>
+                  <option value="">{options.length ? t("dictation.pickModel") : t("dictation.connectToList")}</option>
                   {options.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.served ? o.id : o.served === null ? `${o.id} · connect to check` : `${o.id} · not served`}
+                      {o.served
+                        ? o.id
+                        : o.served === null
+                          ? t("dictation.connectToCheck", { id: o.id })
+                          : t("dictation.notServedOption", { id: o.id })}
                     </option>
                   ))}
                 </select>
@@ -297,10 +314,10 @@ export function DictationSettings() {
                   type="button"
                   className="btn"
                   aria-disabled={!!testOff || checking || undefined}
-                  title={testOff ?? "send 1 s of silence through this model · nothing is saved"}
+                  title={testOff ?? t("dictation.testTitle")}
                   onClick={() => void runCheck()}
                 >
-                  {checking ? "Testing…" : "Test"}
+                  {checking ? t("dictation.testing") : t("dictation.test")}
                 </button>
               </div>
               <small id="dic-check" aria-live="polite">
@@ -310,15 +327,15 @@ export function DictationSettings() {
                     {check.line}
                   </span>
                 ) : testOff ? (
-                  <>Test · {testOff}</>
+                  t("dictation.testOff", { why: testOff })
                 ) : (
-                  <>Test sends 1 s of silence through the model · nothing is saved</>
+                  t("dictation.testAbout")
                 )}{" "}
                 {was("model")}
               </small>
             </div>
           </div>
-          {SECONDS.map(([key, label, about]) => {
+          {seconds().map(([key, label, about]) => {
             // an empty field is not red before anything is typed (first setup): the Save bar still says what is missing
             const bad = draft[key].trim() === "" ? null : fieldRefusal(draft[key], data.limits[key]);
             const [min, max] = data.limits[key];
@@ -340,10 +357,11 @@ export function DictationSettings() {
                       aria-describedby={`dic-${key}-n`}
                       onChange={(e) => edit({ [key]: e.target.value })}
                     />
-                    <span className="dic-unit">seconds</span>
+                    <span className="dic-unit">{t("dictation.seconds")}</span>
                   </div>
                   <small id={`dic-${key}-n`}>
-                    {bad ? <span className="dic-bad">{bad}</span> : `${about} · ${min}–${max}`} {was(key)}
+                    {bad ? <span className="dic-bad">{bad}</span> : t("dictation.limitNote", { about, min, max })}{" "}
+                    {was(key)}
                   </small>
                 </div>
               </div>
@@ -359,21 +377,25 @@ export function DictationSettings() {
             aria-disabled={!!refusal || saving || undefined}
             aria-describedby="dic-status"
           >
-            {saving ? "Saving…" : dirty && !stale && !refusal ? `Save as rev ${(newest ?? 0) + 1}` : "Save"}
+            {saving
+              ? t("common.saving")
+              : dirty && !stale && !refusal
+                ? t("dictation.saveAs", { n: (newest ?? 0) + 1 })
+                : t("common.save")}
           </button>
           <button type="button" className="btn" aria-disabled={!dirty || saving || undefined} onClick={discard}>
-            Discard
+            {t("common.discard")}
           </button>
           <span id="dic-status" className="dic-status" aria-live="polite">
             {saveError ? (
               <span className="dic-bad">{saveError}</span>
-            ) : refusal && refusal !== "no changes" ? (
+            ) : refusal && refusal !== t("common.noChanges") ? (
               <span className="dic-bad">{refusal}</span>
             ) : savedId !== null && !dirty ? (
-              <span className="dic-ok">✓ saved as rev {savedId} · the next recording uses it</span>
+              <span className="dic-ok">{t("dictation.savedAs", { n: savedId })}</span>
             ) : (
               <span className="muted">
-                {dirty ? `${changed.length} unsaved change${changed.length === 1 ? "" : "s"}` : "no changes"}
+                {dirty ? t("dictation.unsavedN", { n: changed.length }) : t("common.noChanges")}
               </span>
             )}
           </span>
@@ -382,8 +404,8 @@ export function DictationSettings() {
 
       <details className="card dic-history">
         <summary>
-          History · {data.revisions} revision{data.revisions === 1 ? "" : "s"}
-          {data.revisions > data.history.length && ` · newest ${data.history.length}`}
+          {t("dictation.historySummary", { n: data.revisions })}
+          {data.revisions > data.history.length && t("common.historyNewest", { n: data.history.length })}
         </summary>
         {data.history.length ? (
           <ol className="dic-revs">
@@ -403,7 +425,7 @@ export function DictationSettings() {
             ))}
           </ol>
         ) : (
-          <span className="muted">none saved yet</span>
+          <span className="muted">{t("dictation.noneSaved")}</span>
         )}
       </details>
     </div>

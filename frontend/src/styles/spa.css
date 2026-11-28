@@ -405,8 +405,9 @@ a.termbadge:hover {
 .settings-menu form .btn {
   width: 100%;
 }
-/* the skin choice inside it: a segmented control like the nav */
-.seg.skin-switch {
+/* the skin and language choices inside it: a segmented control like the nav (wraps: seven languages) */
+.seg.skin-switch,
+.seg.lang-switch {
   display: inline-flex;
   flex-wrap: wrap;
   max-width: 100%;
@@ -415,7 +416,8 @@ a.termbadge:hover {
   border-radius: var(--radius-ctl);
   background: var(--mat-fill);
 }
-.seg.skin-switch button {
+.seg.skin-switch button,
+.seg.lang-switch button {
   font: inherit;
   border: 0;
   background: none;
@@ -425,19 +427,31 @@ a.termbadge:hover {
   font-weight: 500;
   color: var(--ink-dim);
 }
-.seg.skin-switch button:hover {
+.seg.skin-switch button:hover,
+.seg.lang-switch button:hover {
   color: var(--ink);
   background: var(--mat-fill-2);
 }
-.seg.skin-switch button.on {
+.seg.skin-switch button.on,
+.seg.lang-switch button.on {
   background: var(--mat-thumb);
   color: var(--ink);
   font-weight: 600;
   box-shadow: var(--shadow-thumb);
 }
+.seg.lang-switch button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.lang-refusal {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
 
 /* home: per-day figures + merged PRs */
 table.daily th {
+  /* card 683: a CJK header broke one glyph per line */
+  white-space: nowrap;
   font-size: 12px;
   color: var(--ink-faint);
   font-weight: 500;

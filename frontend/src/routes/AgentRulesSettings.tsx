@@ -37,6 +37,8 @@ import {
   type Draft,
 } from "../lib/agentRules";
 import { useTitle } from "../lib/title";
+import { t, tx } from "../i18n/settings";
+import { locale } from "../vendor/agents_kanban";
 
 type Form = { loaded: AgentRulesData; draft: Draft };
 
@@ -45,20 +47,23 @@ export function TypesTable({ data }: { data: AgentRulesData }) {
   const all = data.agent_types;
   return (
     <section className="card ar-types" aria-labelledby="ar-types-h">
-      <h2 id="ar-types-h">What each session gets, in launch order</h2>
+      <h2 id="ar-types-h">{t("rules.typesHeading")}</h2>
       <ol className="ar-type-list">
-        {all.map((t) => (
-          <li key={t.key} className={`ar-type ${role(t, all)}`}>
+        {all.map((ty) => (
+          <li key={ty.key} className={`ar-type ${role(ty, all)}`}>
             <div className="ar-type-head">
-              <b className="ar-type-name">{typeTitle(t)}</b>
-              <code className="ar-type-key">{t.key}</code>
-              <span className="ar-type-purpose">{purpose(t, all)}</span>
-              <span className="ar-type-bytes mono" title="core + agents files: the entry skill busyyaks stages">
-                {(t.start_bytes ?? 0).toLocaleString("en-US")} / {data.limits.max_start_bytes.toLocaleString("en-US")} B
+              <b className="ar-type-name">{typeTitle(ty)}</b>
+              <code className="ar-type-key">{ty.key}</code>
+              <span className="ar-type-purpose">{purpose(ty, all)}</span>
+              <span className="ar-type-bytes mono" title={t("rules.bytesTitle")}>
+                {t("rules.bytes", {
+                  n: (ty.start_bytes ?? 0).toLocaleString(locale()),
+                  max: data.limits.max_start_bytes.toLocaleString(locale()),
+                })}
               </span>
             </div>
             <ol className="ar-order">
-              {(t.start ?? []).map((p) => (
+              {(ty.start ?? []).map((p) => (
                 <li key={p}>
                   <a href={`#${anchor(p)}`} className="mono">
                     {p}
@@ -66,20 +71,22 @@ export function TypesTable({ data }: { data: AgentRulesData }) {
                 </li>
               ))}
               <li className="muted">
-                + this project&apos;s <code>.busyyaks/skills/agents/{t.key}.md</code> — adds, or with{" "}
-                <code>mode: replace</code> replaces the agents files above; a project skill of a name here replaces it
-                (project page → Settings)
+                {tx("rules.projectAdds", {
+                  file: <code>.busyyaks/skills/agents/{ty.key}.md</code>,
+                  mode: <code>mode: replace</code>,
+                })}
               </li>
             </ol>
-            {(t.on_demand ?? []).length > 0 && (
+            {(ty.on_demand ?? []).length > 0 && (
               <p className="ar-ondemand muted">
-                on demand, when the work needs it:{" "}
-                {(t.on_demand ?? []).map((s, i) => (
-                  <span key={s}>
-                    {i > 0 && ", "}
-                    <code>{s}</code>
-                  </span>
-                ))}
+                {tx("rules.onDemand", {
+                  skills: (ty.on_demand ?? []).map((s, i) => (
+                    <span key={s}>
+                      {i > 0 && ", "}
+                      <code>{s}</code>
+                    </span>
+                  )),
+                })}
               </p>
             )}
           </li>
@@ -114,16 +121,16 @@ export function AgentRulesView({
   return (
     <>
       <div className="ar-bar">
-        <h1>Agent rules</h1>
+        <h1>{t("rules.heading")}</h1>
         <span className="ar-checkout mono" title={data.checkout.host}>
           {data.checkout.host}
         </span>
-        <span className="muted ar-scope">busyyaks-launched sessions only · read at every launch</span>
+        <span className="muted ar-scope">{t("rules.scope")}</span>
       </div>
       {!data.checkout.mount && (
         <div className="flash bad" role="status">
           <i className="dot" />
-          <span>read-only here · {data.checkout.error}</span>
+          <span>{t("rules.readOnly", { error: data.checkout.error ?? "" })}</span>
         </div>
       )}
       {dirty && (
@@ -137,7 +144,7 @@ export function AgentRulesView({
       {data.git_error && data.checkout.mount && (
         <div className="flash bad" role="status">
           <i className="dot" />
-          <span>git state unknown · {data.git_error}</span>
+          <span>{t("rules.gitUnknown", { error: data.git_error })}</span>
         </div>
       )}
       <TypesTable data={data} />
@@ -179,27 +186,29 @@ export function AgentRulesView({
       ))}
       <div className="ar-actions">
         <button className="btn primary" disabled={!!saveRefusal(draft, loaded) || saving} aria-describedby="ar-why">
-          {saving ? "Saving…" : changed.length ? `Save ${changed.length}` : "Save"}
+          {saving ? t("common.saving") : changed.length ? t("rules.saveN", { n: changed.length }) : t("common.save")}
         </button>
         <span id="ar-why" className={`ar-status ${status.tone}`} role="status">
           {status.text}
         </span>
         {onLoadNewest && (
           <button type="button" className="btn small" onClick={onLoadNewest}>
-            Load newest (drops edits)
+            {t("rules.loadNewest")}
           </button>
         )}
       </div>
       <p className="muted ar-foot">
-        A project adds its own <code>.busyyaks/skills/agents/&lt;type&gt;.md</code> on its page →{" "}
-        <Link to="/projects">Projects</Link> → Settings.
+        {tx("rules.foot", {
+          file: <code>.busyyaks/skills/agents/&lt;type&gt;.md</code>,
+          projects: <Link to="/projects">{t("rules.projects")}</Link>,
+        })}
       </p>
     </>
   );
 }
 
 export function AgentRulesSettings() {
-  useTitle("agent rules");
+  useTitle(t("rules.tabTitle"));
   const { data, error, loading, reload } = useResource<AgentRulesData>(RULES_PATH);
   const [form, setForm] = useState<Form | null>(null);
   const [open, setOpen] = useState<string[]>(() => openSet());
@@ -218,8 +227,8 @@ export function AgentRulesSettings() {
     if (id.startsWith("rule-")) setOpen((o) => (o.includes(id) ? o : [...o, id]));
   }, []);
 
-  if (loading) return <Loading what="agent rules" />;
-  if (error && !data) return <ErrorState error={error} what="agent rules" retry={reload} />;
+  if (loading) return <Loading what={t("rules.what")} />;
+  if (error && !data) return <ErrorState error={error} what={t("rules.what")} retry={reload} />;
   if (!data || !form) return null;
 
   const refusal = saveRefusal(form.draft, form.loaded);
@@ -228,13 +237,13 @@ export function AgentRulesSettings() {
         tone: "bad",
         text:
           saveError.status === 409
-            ? `conflict · ${saveError.text}`
+            ? t("rules.conflict", { text: saveError.text })
             : saveError.status === 422
-              ? `refused · ${saveError.text}`
-              : `${saveError.status || "no answer"} · ${saveError.text}`,
+              ? t("rules.refused", { text: saveError.text })
+              : t("rules.failed", { status: saveError.status || t("rules.noAnswer"), text: saveError.text }),
       }
     : saved
-      ? { tone: "ok", text: `written · ${saved.join(", ")} · read at the next launch · not committed` }
+      ? { tone: "ok", text: t("rules.written", { paths: saved.join(", ") }) }
       : { tone: "muted", text: refusal ?? "" };
   const save = async (e: FormEvent) => {
     e.preventDefault();

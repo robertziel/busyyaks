@@ -48,21 +48,22 @@ import {
 import { Html } from "./Html";
 import { RuleCard } from "./RuleCard";
 import { ErrorState, Loading } from "./States";
+import { t, tx } from "../i18n/project";
+import { locale } from "../vendor/agents_kanban";
 
 // a type's launch, as the launcher composes it: each global file added to or replaced, then this file
 function Layers({ data, typeKey, title }: { data: ProjectRulesData; typeKey: string; title: string }) {
   const layers = typeLayers(data, typeKey);
   const skills = typeSkills(data, typeKey);
-  if (data.global_error) return <p className="rc-bad">global layers unknown · {data.global_error}</p>;
+  if (data.global_error) return <p className="rc-bad">{t("rules.globalUnknown", { error: data.global_error })}</p>;
   if (typeof layers === "string") return <p className="rc-bad">{layers}</p>;
   const others = layers.filter((l) => l.source !== "project");
   const replaced = others.filter((l) => l.state === "replaced").length;
   return (
     <details className="rc-inherits">
       <summary>
-        every {title} session starts with {others.length - replaced} global{" "}
-        {others.length - replaced === 1 ? "file" : "files"}
-        {replaced > 0 && ` · ${replaced} replaced`}
+        {t("rules.startsWith", { type: title, n: others.length - replaced })}
+        {replaced > 0 && ` · ${t("rules.replacedCount", { count: replaced })}`}
       </summary>
       <ol>
         {others.map((l) => {
@@ -72,10 +73,14 @@ function Layers({ data, typeKey, title }: { data: ProjectRulesData; typeKey: str
               <details>
                 <summary>
                   <span className="mono">{l.path}</span> · {SOURCE_LABEL[l.source]} ·{" "}
-                  {l.state === "replaced" ? <b>replaced by {SOURCE_LABEL[l.by ?? "project"]}</b> : "added to"}
-                  {g && ` · ${g.bytes.toLocaleString("en-US")} B`}
+                  {l.state === "replaced" ? (
+                    <b>{t("rules.replacedBy", { source: SOURCE_LABEL[l.by ?? "project"] })}</b>
+                  ) : (
+                    t("rules.addedTo")
+                  )}
+                  {g && ` · ${t("common.bytes", { size: g.bytes.toLocaleString(locale()) })}`}
                   {" · "}
-                  <Link to={`${PAGE}#${anchor(l.path)}`}>edit globally</Link>
+                  <Link to={`${PAGE}#${anchor(l.path)}`}>{t("rules.editGlobally")}</Link>
                 </summary>
                 {g?.html && <Html html={g.html} />}
               </details>
@@ -83,17 +88,23 @@ function Layers({ data, typeKey, title }: { data: ProjectRulesData; typeKey: str
           );
         })}
         <li>
-          <b>this project&apos;s file</b> · {layers.some((l) => l.source === "project") ? "staged" : "none yet"}
+          <b>{t("rules.thisProjectFile")}</b> ·{" "}
+          {layers.some((l) => l.source === "project") ? t("rules.staged") : t("rules.noneYet")}
         </li>
       </ol>
       {skills.length > 0 && (
         <p className="rc-ondemand">
-          on demand:{" "}
+          {t("rules.onDemand")}{" "}
           {skills.map((s, i) => (
             <span key={`${s.source}-${s.dir}`} className={s.replaced_by ? "rc-replaced" : undefined}>
               {i > 0 && " · "}
-              {s.name} ({SOURCE_LABEL[s.source]}
-              {s.replaced_by ? `, replaced by ${SOURCE_LABEL[s.replaced_by]}` : ""})
+              {s.replaced_by
+                ? t("rules.skillFromReplaced", {
+                    name: s.name,
+                    source: SOURCE_LABEL[s.source],
+                    by: SOURCE_LABEL[s.replaced_by],
+                  })
+                : t("rules.skillFrom", { name: s.name, source: SOURCE_LABEL[s.source] })}
             </span>
           ))}
         </p>
@@ -134,8 +145,8 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
     };
   }, [unsaved, onUnsaved]);
 
-  if (loading) return <Loading what="project settings" />;
-  if (error && !data) return <ErrorState error={error} what="project settings" retry={reload} />;
+  if (loading) return <Loading what={t("rules.loading")} />;
+  if (error && !data) return <ErrorState error={error} what={t("rules.loading")} retry={reload} />;
   if (!data || !form) return null;
   const { loaded, draft } = form;
 
@@ -201,16 +212,25 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
         key={path}
         id={id}
         path={fileName(loaded, path)}
-        what={removed ? `${what} · removed on Save` : what}
+        what={removed ? t("rules.removedOnSave", { what }) : what}
         who={who}
         source={SOURCE_LABEL.project}
-        where={`committed in this repo: ${fileName(loaded, path)} — read at every launch`}
+        where={t("rules.where", { file: fileName(loaded, path) })}
         size={{
           n: bytes(value ?? ""),
           max: max.bytes,
           tip: max.launch
-            ? `the ${k.type} launch budget (${mode === "replace" ? "replacing" : "adding"}): skills.max_start_bytes less what the launch holds before this file · one file ≤ ${loaded.max_bytes.toLocaleString("en-US")} B`
-            : `one file ≤ ${loaded.max_bytes.toLocaleString("en-US")} B${k.kind === "agent" ? ` · launch budget unknown (${data.launches.reason ?? "no answer"})` : " · the whole skill too"}`,
+            ? t("rules.tipLaunch", {
+                type: k.type ?? "",
+                mode: mode === "replace" ? t("rules.modeReplacing") : t("rules.modeAdding"),
+                max: loaded.max_bytes.toLocaleString(locale()),
+              })
+            : k.kind === "agent"
+              ? t("rules.tipAgent", {
+                  max: loaded.max_bytes.toLocaleString(locale()),
+                  reason: data.launches.reason ?? t("common.noAnswer"),
+                })
+              : t("rules.tipSkill", { max: loaded.max_bytes.toLocaleString(locale()) }),
         }}
         git={gitTag(loaded.git[path], isChanged)}
         value={value ?? ""}
@@ -232,7 +252,7 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
                 className="btn small"
                 onClick={() => edit({ ...draft, [path]: loaded.files[path]?.body ?? "" })}
               >
-                Undo remove
+                {t("rules.undoRemove")}
               </button>
             ) : (
               <button
@@ -247,7 +267,7 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
                   edit(next);
                 }}
               >
-                {exists ? "Remove file" : "Drop new file"}
+                {exists ? t("rules.removeFile") : t("rules.dropNewFile")}
               </button>
             )}
           </p>
@@ -269,7 +289,7 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
   return (
     <form className="pr" onSubmit={(e) => void save(e)} noValidate>
       <div className="pr-bar">
-        <h2>Agent rules</h2>
+        <h2>{t("rules.title")}</h2>
         <code className="pr-dir mono" title={loaded.path}>
           {loaded.dir}/
         </code>
@@ -277,15 +297,11 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
           {launch.text}
         </span>
       </div>
-      <p className="pr-global">
-        Every agent markdown of this project. An agents file adds to the global rules of its type, or replaces them
-        (mode); a skill named like a global one replaces it for this project —{" "}
-        <Link to={PAGE}>Settings → Agent rules</Link>.
-      </p>
+      <p className="pr-global">{tx("rules.intro", { link: <Link to={PAGE}>{t("rules.introLink")}</Link> })}</p>
       {moved.length > 0 && (
         <div className="flash warn" role="status">
           <i className="dot" />
-          <span>changed on disk · {moved.map((p) => fileName(data, p)).join(" · ")}</span>
+          <span>{t("rules.changedOnDisk", { files: moved.map((p) => fileName(data, p)).join(" · ") })}</span>
         </div>
       )}
       {own && (
@@ -297,13 +313,13 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
       {data.git_error && (
         <div className="flash bad" role="status">
           <i className="dot" />
-          <span>git state unknown · {data.git_error}</span>
+          <span>{t("rules.gitUnknown", { error: data.git_error })}</span>
         </div>
       )}
       {gone.length > 0 && (
         <div className="flash warn" role="status">
           <i className="dot" />
-          <span>removed, not committed · {gone.map((p) => fileName(loaded, p)).join(" · ")}</span>
+          <span>{t("rules.removedNotCommitted", { files: gone.map((p) => fileName(loaded, p)).join(" · ") })}</span>
         </div>
       )}
       {Object.entries(loaded.errors)
@@ -311,33 +327,27 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
         .map(([p, why]) => (
           <div className="flash bad" role="status" key={p || "dir"}>
             <i className="dot" />
-            <span>not editable here · {why}</span>
+            <span>{t("common.notEditable", { why })}</span>
           </div>
         ))}
 
-      {loaded.roles.length > 0 && <h3 className="pr-group">Per role · .busyyaks/agents.yml</h3>}
-      {loaded.roles.map((r) =>
-        card(
-          agentPath(r),
-          `${r} role brief · this project · follows its type's rules`,
-          `every session the lead starts with role ${r}`,
-        ),
-      )}
+      {loaded.roles.length > 0 && <h3 className="pr-group">{t("rules.perRole", { file: ".busyyaks/agents.yml" })}</h3>}
+      {loaded.roles.map((r) => card(agentPath(r), t("rules.roleWhat", { role: r }), t("rules.roleWho", { role: r })))}
 
-      <h3 className="pr-group">Per agent type</h3>
-      {loaded.types.map((t) => {
-        const path = agentPath(t.key);
-        const title = typeTitle(t);
+      <h3 className="pr-group">{t("rules.perType")}</h3>
+      {loaded.types.map((ty) => {
+        const path = agentPath(ty.key);
+        const title = typeTitle(ty);
         const value = draft[path];
         const mode = value === null || value === undefined ? "add" : modeOf(value);
         return card(
           path,
-          `${title} rules · this project · ${mode === "replace" ? "replaces the global rules" : "adds to the global rules"}`,
-          `every ${title} session of this project · ${purpose(t, loaded.types)}`,
+          t(mode === "replace" ? "rules.typeWhatReplace" : "rules.typeWhatAdd", { type: title }),
+          t("rules.typeWho", { type: title, purpose: purpose(ty, loaded.types) }),
           <>
             <p className="pr-mode">
               <label>
-                this file{" "}
+                {t("rules.thisFile")}{" "}
                 <select
                   value={mode ?? "add"}
                   disabled={saving || value === null || mode === null}
@@ -345,18 +355,18 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
                     edit({ ...draft, [path]: withMode(value ?? "", e.target.value as "add" | "replace") })
                   }
                 >
-                  <option value="add">adds to the global {title} rules</option>
-                  <option value="replace">replaces the global {title} rules</option>
+                  <option value="add">{t("rules.optAdd", { type: title })}</option>
+                  <option value="replace">{t("rules.optReplace", { type: title })}</option>
                 </select>
               </label>
             </p>
-            <Layers data={data} typeKey={t.key} title={title} />
+            <Layers data={data} typeKey={ty.key} title={title} />
           </>,
         );
       })}
 
-      <h3 className="pr-group">On-demand skills</h3>
-      {mine.length === 0 && <p className="muted">none in this project</p>}
+      <h3 className="pr-group">{t("rules.onDemandHead")}</h3>
+      {mine.length === 0 && <p className="muted">{t("rules.noneInProject")}</p>}
       {mine.map((name) => {
         const over = globals.find((g) => g.name === name);
         const files = Object.keys(draft)
@@ -365,23 +375,23 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
         const ref = refName[name] ?? "";
         const refWhy = ref ? newRefRefusal(name, ref, draft) : null;
         return (
-          <section key={name} className="pr-skill" aria-label={`skill ${name}`}>
+          <section key={name} className="pr-skill" aria-label={t("rules.skillAria", { name })}>
             <p className="pr-skill-head">
               <b className="mono">{name}</b>{" "}
-              {over ? `replaces ${SOURCE_LABEL[over.source]}'s ${name} for this project` : "this project's own skill"}
+              {over ? t("rules.overrides", { source: SOURCE_LABEL[over.source], name }) : t("rules.ownSkill")}
             </p>
             {files.map((p) =>
               card(
                 p,
-                p.endsWith("/SKILL.md") ? `on-demand skill · ${name}` : `on-demand skill ${name} · reference file`,
-                "on demand · every busyyaks session of this project may load it",
+                p.endsWith("/SKILL.md") ? t("rules.skillFile", { name }) : t("rules.refFile", { name }),
+                t("rules.skillWho"),
               ),
             )}
             <p className="pr-new">
               <input
                 value={ref}
-                placeholder="new reference file, e.g. checklist.md"
-                aria-label={`new reference file of ${name}`}
+                placeholder={t("rules.newRefPlaceholder")}
+                aria-label={t("rules.newRefAria", { name })}
                 onChange={(e) => setRefName({ ...refName, [name]: e.target.value })}
               />
               <button
@@ -395,7 +405,7 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
                   setRefName({ ...refName, [name]: "" });
                 }}
               >
-                Add file
+                {t("rules.addFile")}
               </button>
               {refWhy && <span className="rc-bad">{refWhy}</span>}
             </p>
@@ -405,8 +415,8 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
       <div className="pr-new">
         <input
           value={skillName}
-          placeholder="new skill name"
-          aria-label="new skill name"
+          placeholder={t("rules.newSkillName")}
+          aria-label={t("rules.newSkillName")}
           spellCheck={false}
           onChange={(e) => setSkillName(e.target.value.trim())}
         />
@@ -416,7 +426,7 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
           disabled={!skillName || !!skillWhy || saving}
           onClick={() => addSkill(skillName)}
         >
-          New skill
+          {t("rules.newSkill")}
         </button>
         {skillWhy && <span className="rc-bad">{skillWhy}</span>}
         {globals
@@ -427,17 +437,21 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
               type="button"
               className="btn small"
               disabled={saving}
-              title={`a copy of ${SOURCE_LABEL[g.source]}'s ${g.name} as this project's: it replaces it for this project's launches`}
+              title={t("rules.overrideTip", { source: SOURCE_LABEL[g.source], name: g.name })}
               onClick={() => addSkill(g.name)}
             >
-              Override {g.name}
+              {t("rules.override", { name: g.name })}
             </button>
           ))}
       </div>
 
       <div className="pr-actions">
         <button className="btn primary" disabled={!!refusal || saving} aria-describedby="pr-why">
-          {saving ? "Saving…" : changed.length ? `Save ${changed.length}` : "Save"}
+          {saving
+            ? t("common.saving")
+            : changed.length
+              ? t("rules.saveN", { count: changed.length })
+              : t("common.save")}
         </button>
         <button
           type="button"
@@ -449,14 +463,14 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
             setSaved(null);
           }}
         >
-          Discard
+          {t("common.discard")}
         </button>
         <span id="pr-why" className={`pr-status ${status.tone}`} role="status">
           {status.text}
         </span>
         {status.reload && (
           <button type="button" className="btn small" onClick={() => void loadNewest()}>
-            Load newest (drops edits)
+            {t("common.loadNewest")}
           </button>
         )}
       </div>

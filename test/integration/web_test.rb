@@ -96,7 +96,12 @@ class WebTest < Minitest::Test
     # the root holds only the loader the bundle's first render replaces (card 694)
     assert_match(%r{<div id="root"><p class="state loading shell-loading" role="status"[^>]*>.*?</p></div>}, last_response.body)
     # after 20 s (the bundle failed) it offers a reload of this page, no script needed
-    assert_match(%r{<span class="shell-slow">[^<]*<a href="">Reload the page</a></span>}, last_response.body)
+    assert_match(
+      %r{<span class="shell-slow"><span data-shell-text="1">[^<]*</span> <a href="" data-shell-text="2">Reload the page</a>},
+      last_response.body,
+    )
+    # card 683: lang.js (render-blocking, after skin.js) puts the operator's language on <html lang> and the loading line
+    assert_operator last_response.body.index("/static/skin.js"), :<, last_response.body.index("/static/lang.js")
 
     j = api(:get, "/api/today")
     assert_equal 200, last_response.status

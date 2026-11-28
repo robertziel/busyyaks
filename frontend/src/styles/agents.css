@@ -75,6 +75,10 @@
   font-size: 12px;
   color: var(--ink-faint);
 }
+/* one count + its word never split across lines (card 683: ja broke 完了 in two) */
+.ag-sum-i {
+  white-space: nowrap;
+}
 .ag-sum b {
   color: var(--ink-dim);
   font-variant-numeric: tabular-nums;

@@ -5,6 +5,8 @@
 // page never gets it back, only whether one is set; a draft token null = keep the saved one (only for the saved URL).
 // Pure: tested by dictationSettings.test.ts.
 
+import { t } from "../i18n/settings";
+
 export type Revision = { id: number; author: string; at: number };
 export type DictationDoc = {
   enabled: boolean;
@@ -40,7 +42,15 @@ export type Probe = Models & { url: string; token: string | null };
 
 const NUMS = ["timeout_seconds", "max_seconds"] as const;
 // the page's names of the two limits: a refusal names the field as the page shows it, never the document key
-export const LABELS = { timeout_seconds: "Request timeout", max_seconds: "Longest recording" } as const;
+// (getters: read when shown, in the page's language)
+export const LABELS: Record<(typeof NUMS)[number], string> = {
+  get timeout_seconds() {
+    return t("dictation.labelTimeout");
+  },
+  get max_seconds() {
+    return t("dictation.labelMax");
+  },
+};
 
 // Does a read become the form? The first one, and a newer read while nothing is edited — never the read the form
 // already holds: re-adopting it makes a new draft object each time, the effect runs again, and that loop overwrote the
@@ -89,52 +99,52 @@ export function modelsFor(d: Draft, loaded: Draft, data: DictationData, probe: P
   const s = server(d);
   if (probe && probe.url === s.url && probe.token === s.token) return probe;
   if (savedServer(d, loaded)) return data;
-  if (!s.url) return { models: null, models_error: "type the server's URL", hint: true };
-  return { models: null, models_error: "press Connect to read its models", hint: true };
+  if (!s.url) return { models: null, models_error: t("dictation.typeUrl"), hint: true };
+  return { models: null, models_error: t("dictation.pressConnect"), hint: true };
 }
 
 // why Connect (read the form's server's models) is off, or null
 export function connectRefusal(d: Draft, loaded: Draft): string | null {
-  if (!d.url.trim()) return "type the server's URL";
-  if (!/^https?:\/\/[^/?#\s]+/.test(d.url.trim())) return "URL: http(s)://host[:port][/path]";
-  if (d.token === null && !savedServer(d, loaded)) return "Token: type the new server's token (or No token)";
+  if (!d.url.trim()) return t("dictation.typeUrl");
+  if (!/^https?:\/\/[^/?#\s]+/.test(d.url.trim())) return t("dictation.urlShape");
+  if (d.token === null && !savedServer(d, loaded)) return t("dictation.tokenNeeded");
   return null;
 }
 
 // a seconds field's refusal, or null
 export function fieldRefusal(value: string, [min, max]: [number, number]): string | null {
-  if (!/^\d+$/.test(value.trim())) return `whole seconds, ${min}–${max}`;
+  if (!/^\d+$/.test(value.trim())) return t("dictation.wholeSeconds", { min, max });
   const n = Number(value.trim());
-  return n < min || n > max ? `${min}–${max} s` : null;
+  return n < min || n > max ? t("common.secondsRange", { min, max }) : null;
 }
 
 // why Test is off (the form's server + model, on or off), or null
 export function checkRefusal(d: Draft, loaded: Draft, list: Models, limits: DictationData["limits"]): string | null {
   const off = connectRefusal(d, loaded);
   if (off) return off;
-  if (!list.models) return `models not read: ${list.models_error ?? "unknown"}`;
-  if (!d.model) return "pick a model";
-  if (!list.models.includes(d.model)) return `${d.model} is not served`;
+  if (!list.models) return t("dictation.modelsNotRead", { error: list.models_error ?? t("dictation.unknown") });
+  if (!d.model) return t("dictation.pickModel");
+  if (!list.models.includes(d.model)) return t("dictation.notServed", { model: d.model });
   for (const k of NUMS) {
     const bad = fieldRefusal(d[k], limits[k]);
-    if (bad) return `${LABELS[k]}: ${bad}`;
+    if (bad) return t("dictation.fieldBad", { label: LABELS[k], why: bad });
   }
   return null;
 }
 
 // why Save is off, or null; `newer` = a revision saved since the form loaded
 export function saveRefusal(d: Draft, loaded: Draft, data: DictationData, list: Models, newer?: number): string | null {
-  if (newer !== undefined) return `rev ${newer} saved since: reload`;
-  if (!changedKeys(d, loaded).length) return "no changes";
+  if (newer !== undefined) return t("dictation.revSince", { n: newer });
+  if (!changedKeys(d, loaded).length) return t("common.noChanges");
   if (d.enabled) return checkRefusal(d, loaded, list, data.limits);
   if (d.url.trim()) {
     const off = connectRefusal(d, loaded);
     if (off) return off;
-  } else if (d.token) return "token is set but url is empty";
-  if (!d.model.trim()) return "pick a model"; // kept while off: on again keeps it
+  } else if (d.token) return t("dictation.tokenNoUrl");
+  if (!d.model.trim()) return t("dictation.pickModel"); // kept while off: on again keeps it
   for (const k of NUMS) {
     const bad = fieldRefusal(d[k], data.limits[k]);
-    if (bad) return `${LABELS[k]}: ${bad}`;
+    if (bad) return t("dictation.fieldBad", { label: LABELS[k], why: bad });
   }
   return null;
 }
@@ -142,13 +152,15 @@ export function saveRefusal(d: Draft, loaded: Draft, data: DictationData, list: 
 // what the token field says: the saved one kept, replaced, or none — never a character of a short token
 export function tokenLine(d: Draft, doc: DictationDoc | null): string {
   if (d.token === null)
-    return doc?.token_set ? `saved (${doc.token_hint ?? "hidden"}) · leave empty to keep it` : "none saved";
-  return d.token === "" ? "none · no Authorization header is sent" : `new token · ${d.token.length} characters`;
+    return doc?.token_set
+      ? t("dictation.tokenSaved", { hint: doc.token_hint ?? t("dictation.hidden") })
+      : t("dictation.tokenNoneSaved");
+  return d.token === "" ? t("dictation.tokenNone") : t("dictation.tokenNew", { n: d.token.length });
 }
 
 // the token field's placeholder
 export const tokenPlaceholder = (d: Draft, doc: DictationDoc | null): string =>
-  d.token === null ? (doc?.token_set ? "•••••••• saved" : "none · type one to set") : "optional";
+  d.token === null ? (doc?.token_set ? t("dictation.phSaved") : t("dictation.phNone")) : t("dictation.phOptional");
 
 // the speech server's one status line: what Connect / the saved server answered, or what to do first
 // (`connectOff` = why Connect is off: said instead of the page's own "press Connect" hint)
@@ -157,13 +169,13 @@ export function modelsLine(
   connecting: boolean,
   connectOff: string | null = null,
 ): { tone: "ok" | "bad" | "muted"; text: string } {
-  if (connecting) return { tone: "muted", text: "connecting…" };
+  if (connecting) return { tone: "muted", text: t("dictation.connectingLine") };
   if (list.hint && connectOff) return { tone: "muted", text: connectOff };
   if (list.models) {
     const n = list.models.length;
-    return { tone: "ok", text: `connected · ${n} model${n === 1 ? "" : "s"} listed` };
+    return { tone: "ok", text: t("dictation.connected", { n }) };
   }
-  return { tone: list.hint ? "muted" : "bad", text: list.models_error ?? "not read" };
+  return { tone: list.hint ? "muted" : "bad", text: list.models_error ?? t("dictation.notRead") };
 }
 
 // the model list the select offers: the served ones, plus the draft's model when the server does not list it
@@ -178,5 +190,5 @@ export function modelOptions(d: Draft, list: Models): ModelOption[] {
 // a Test answer in one line: "250 ms · no speech (silence sent)" / "9 ms · 1 word · “hi”"
 export const checkLine = (r: CheckResult): string =>
   r.text.trim() === "" && !r.words.length
-    ? `${r.ms} ms · no speech (silence sent)`
-    : `${r.ms} ms · ${r.words.length} word${r.words.length === 1 ? "" : "s"} · “${r.text.trim()}”`;
+    ? t("dictation.checkSilence", { ms: r.ms })
+    : t("dictation.checkWords", { ms: r.ms, n: r.words.length, text: r.text.trim() });

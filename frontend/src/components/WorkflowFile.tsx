@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api";
 import { ago } from "../lib/format";
+import { t } from "../i18n/project";
 
 export type WorkflowFileState = {
   file: string;
@@ -22,10 +23,15 @@ export function workflowFileLines(s: WorkflowFileState): string[] {
   const out: string[] = [];
   if (s.error && s.error_at)
     out.push(
-      `${s.file} refused ${ago(secs(s.error_at))} ago: ${s.error} · board = last applied ${ago(secs(s.applied_at))} ago`,
+      t("wf.refused", {
+        file: s.file,
+        when: ago(secs(s.error_at)),
+        error: s.error,
+        applied: ago(secs(s.applied_at)),
+      }),
     );
-  else if (s.error) out.push(`${s.file}: ${s.error}`);
-  if (s.stale && s.checked_at) out.push(`writer down · last look ${ago(secs(s.checked_at))} ago`);
+  else if (s.error) out.push(t("wf.error", { file: s.file, error: s.error }));
+  if (s.stale && s.checked_at) out.push(t("wf.writerDown", { when: ago(secs(s.checked_at)) }));
   return out;
 }
 
@@ -51,7 +57,7 @@ export function WorkflowFile({ slug, enc }: { slug: string; enc: (slug: string) 
   }, [slug, enc]);
   const lines = [
     ...(state ? workflowFileLines(state) : []),
-    ...(readError ? [`workflow file state unread: ${readError}`] : []),
+    ...(readError ? [t("wf.unread", { error: readError })] : []),
   ];
   if (!lines.length) return null;
   return (

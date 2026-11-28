@@ -6,10 +6,12 @@ import { useEffect, useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
+import { locale } from "../vendor/agents_kanban";
 import { pollEvery, progress, rows, short, STEP_LABEL, STEPS, type Row, type UpdateStatus } from "../lib/updates";
 
 const KEY = "/api/settings/update";
-const when = (iso: string | undefined) => (iso ? new Date(iso).toLocaleString() : "—");
+const when = (iso: string | undefined) => (iso ? new Date(iso).toLocaleString(locale()) : "—");
 
 function TargetRow({ row, busy, onUpdate }: { row: Row; busy: boolean; onUpdate: (r: Row) => void }) {
   return (
@@ -26,10 +28,10 @@ function TargetRow({ row, busy, onUpdate }: { row: Row; busy: boolean; onUpdate:
           type="button"
           className="btn small primary"
           disabled={!!row.blocked || busy}
-          title={row.blocked ?? `update to ${row.name}`}
+          title={row.blocked ?? t("updates.updateToTitle", { name: row.name })}
           onClick={() => onUpdate(row)}
         >
-          Update to {row.name}
+          {t("updates.updateTo", { name: row.name })}
         </button>
         {row.blocked && row.state === "available" && <span className="up-why">{row.blocked}</span>}
       </td>
@@ -46,12 +48,12 @@ function Steps({ s }: { s: UpdateStatus }) {
       <div className="up-run-head">
         <h2 id="up-run-h">
           {r.state === "running" || r.state === "starting"
-            ? "Updating"
+            ? t("updates.running")
             : r.state === "done"
-              ? "Last update"
+              ? t("updates.last")
               : r.state === "interrupted"
-                ? "Last update interrupted"
-                : "Last update failed"}
+                ? t("updates.interrupted")
+                : t("updates.failed")}
         </h2>
         <b role="status">
           {short(r.from)} → {r.name ?? "—"} {short(r.to)} · {p.index}/{p.total}
@@ -77,22 +79,22 @@ function Steps({ s }: { s: UpdateStatus }) {
       {r.error && <p className="flash bad up-error">{r.error}</p>}
       <dl className="up-facts">
         <div>
-          <dt>started</dt>
+          <dt>{t("updates.started")}</dt>
           <dd>{when(r.started_at)}</dd>
         </div>
         <div>
-          <dt>ended</dt>
+          <dt>{t("updates.ended")}</dt>
           <dd>{when(r.done_at)}</dd>
         </div>
         {r.backup && (
           <div>
-            <dt>backup</dt>
+            <dt>{t("updates.backup")}</dt>
             <dd className="mono">{r.backup}</dd>
           </div>
         )}
         {r.log && (
           <div>
-            <dt>log</dt>
+            <dt>{t("updates.log")}</dt>
             <dd className="mono">{r.log}</dd>
           </div>
         )}
@@ -102,7 +104,7 @@ function Steps({ s }: { s: UpdateStatus }) {
 }
 
 export function UpdateSettings() {
-  useTitle("updates");
+  useTitle(t("updates.tabTitle"));
   const [down, setDown] = useState(false);
   const [every, setEvery] = useState(pollEvery(undefined, false));
   const { data, error, loading, reload } = useResource<UpdateStatus>(KEY, {
@@ -136,26 +138,31 @@ export function UpdateSettings() {
   };
   const onUpdate = (r: Row) => {
     if (!r.sha) return;
-    if (!window.confirm(`Update this checkout to ${r.name} (${short(r.sha)}) and restart the stack?`)) return;
+    if (!window.confirm(t("updates.confirm", { name: r.name, sha: short(r.sha) }))) return;
     void post({ step: "apply", mode: r.mode, sha: r.sha }, "apply");
   };
 
-  if (loading) return <Loading what="updates" />;
-  if (!data && error) return <ErrorState error={error} what="updates" retry={reload} />;
+  if (loading) return <Loading what={t("updates.what")} />;
+  if (!data && error) return <ErrorState error={error} what={t("updates.what")} retry={reload} />;
   if (!data) return null;
   const c = data.check;
   const busy = !!action || data.running;
 
   return (
     <div className="up">
-      <h1>Updates</h1>
+      <h1>{t("updates.heading")}</h1>
       <p className="muted up-meta mono">
-        {data.settings.remote} · tags {data.settings.tags} · branch {data.settings.branch} · channel{" "}
-        {data.settings.channel} · every {data.settings.check_minutes} min
+        {t("updates.meta", {
+          remote: data.settings.remote,
+          tags: data.settings.tags,
+          branch: data.settings.branch,
+          channel: data.settings.channel,
+          n: data.settings.check_minutes,
+        })}
       </p>
       {reconnecting && (
         <p className="flash warn" role="status">
-          <i className="dot" /> reconnecting · the stack is restarting
+          <i className="dot" /> {t("updates.reconnecting")}
         </p>
       )}
       {refusal && (
@@ -165,57 +172,59 @@ export function UpdateSettings() {
       )}
       {data.check_error && (
         <p className="flash bad" role="alert">
-          <i className="dot bad" /> check {when(data.check_error.at)}: {data.check_error.error}
+          <i className="dot bad" />{" "}
+          {t("updates.checkError", { at: when(data.check_error.at), error: data.check_error.error })}
         </p>
       )}
       <section className="card up-now" aria-labelledby="up-now-h">
         <div className="up-run-head">
-          <h2 id="up-now-h">Checkout</h2>
+          <h2 id="up-now-h">{t("updates.checkout")}</h2>
           <button
             type="button"
             className="btn small"
             disabled={busy || data.checking}
             onClick={() => void post({ step: "check" }, "check")}
           >
-            {data.checking || action === "check" ? "Checking…" : "Check now"}
+            {data.checking || action === "check" ? t("updates.checking") : t("updates.checkNow")}
           </button>
         </div>
         {c ? (
           <dl className="up-facts">
             <div>
-              <dt>HEAD</dt>
+              <dt>{t("updates.head")}</dt>
               <dd>
-                <b className="mono">{short(c.head.sha)}</b> {c.head.branch ? `on ${c.head.branch}` : "detached"} ·{" "}
+                <b className="mono">{short(c.head.sha)}</b>{" "}
+                {c.head.branch ? t("updates.onBranch", { branch: c.head.branch }) : t("updates.detached")} ·{" "}
                 <span className="mono">{c.head.describe}</span>
               </dd>
             </div>
             <div>
-              <dt>from</dt>
+              <dt>{t("updates.from")}</dt>
               <dd className="mono">{c.url}</dd>
             </div>
             <div>
-              <dt>checked</dt>
+              <dt>{t("updates.checked")}</dt>
               <dd>{when(c.checked_at)}</dd>
             </div>
             {c.dirty.length > 0 && (
               <div>
-                <dt>changed</dt>
+                <dt>{t("updates.changed")}</dt>
                 <dd className="mono">{c.dirty.join(" · ")}</dd>
               </div>
             )}
             {c.ignored_tags.length > 0 && (
               <div>
-                <dt>not versions</dt>
+                <dt>{t("updates.notVersions")}</dt>
                 <dd className="mono">{c.ignored_tags.join(" · ")}</dd>
               </div>
             )}
           </dl>
         ) : (
-          <p className="muted">{data.checking ? "checking…" : "not checked yet"}</p>
+          <p className="muted">{data.checking ? t("updates.checkingLine") : t("updates.notChecked")}</p>
         )}
       </section>
       {c && (
-        <section className="card up-targets" aria-label="Update targets">
+        <section className="card up-targets" aria-label={t("updates.targets")}>
           <div className="up-scroll">
             <table className="up-table">
               <tbody>

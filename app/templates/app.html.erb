@@ -14,6 +14,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="skins" content="<%= h.e(skins_meta) %>">
 <script src="<%= h.asset("/static/skin.js") %>"></script>
+<script src="<%= h.asset("/static/lang.js") %>"></script>
 <link rel="stylesheet" href="<%= h.asset("/static/app.css") %>">
 <style id="skins-css"><%= skins_css %></style>
 <style><%= theme_css %></style>
@@ -29,7 +30,7 @@
 <%# the yak while the bundle downloads (card 694: on a slow link a blank page for seconds); React's first render
     replaces it. Styled by the bundle's own stylesheet (spa.css .shell-loading), which the page waits for anyway. After 20 s
     (the bundle failed or is crawling) a line offers a reload: href="" is this page, no script needed. -%>
-<div id="root"><p class="state loading shell-loading" role="status" aria-live="polite"><i class="shell-yak"></i> loading busyyaks…<span class="shell-slow">Still loading — a slow or dropped connection? <a href="">Reload the page</a></span></p></div>
+<div id="root"><p class="state loading shell-loading" role="status" aria-live="polite"><i class="shell-yak"></i> <span data-shell-text="0">loading busyyaks…</span><span class="shell-slow"><span data-shell-text="1">Still loading — a slow or dropped connection?</span> <a href="" data-shell-text="2">Reload the page</a></span></p></div>
 <%= h.repo_link %>
 </body>
 </html>

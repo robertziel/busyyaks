@@ -12,38 +12,22 @@ import { ago } from "../lib/format";
 import { get as storeGet, set as storeSet } from "../lib/store";
 import { ProjectIcon } from "./ProjectIcon";
 import type { SearchData, SearchGroup, SearchItem, SearchKind } from "../types";
+import { t } from "../i18n/shell";
 
-const PAGES: SearchItem[] = [
-  { kind: "page", title: "Today", subtitle: "stats · today's report · commits · active projects", href: "/" },
+// the app's own pages, in the current locale (a function: never read at import)
+const pages = (): SearchItem[] => [
+  { kind: "page", title: t("nav.today"), subtitle: t("search.page.todaySub"), href: "/" },
+  { kind: "page", title: t("nav.projects"), subtitle: t("search.page.projectsSub"), href: "/projects" },
+  { kind: "page", title: t("nav.reports"), subtitle: t("search.page.reportsSub"), href: "/reports" },
   {
     kind: "page",
-    title: "Projects",
-    subtitle: "every repo · tree · filters · launch · new project",
-    href: "/projects",
-  },
-  { kind: "page", title: "Reports", subtitle: "daily and team reports", href: "/reports" },
-  {
-    kind: "page",
-    title: "Report components",
-    subtitle: "tl:* blocks the reports are built from",
+    title: t("search.page.components"),
+    subtitle: t("search.page.componentsSub"),
     href: "/reports/components",
   },
-  {
-    kind: "page",
-    title: "GitHub",
-    subtitle: "network feed · repos starred and people followed by who you follow",
-    href: "/github",
-  },
+  { kind: "page", title: t("nav.github"), subtitle: t("search.page.githubSub"), href: "/github" },
 ];
-const KIND_LABEL: Record<SearchKind, string> = {
-  page: "Page",
-  project: "Project",
-  card: "Card",
-  commit: "Commit",
-  report: "Report",
-  note: "Note",
-  agent: "Agent",
-};
+const kindLabel = (k: SearchKind): string => t(`search.kind.${k}`);
 const RECENT_KEY = "busyyaks.search.recent-items";
 const RECENT_MAX = 8;
 
@@ -95,8 +79,8 @@ export function mark(text: string | undefined, q: string): ReactNode {
 
 function pageHits(q: string): SearchItem[] {
   const s = q.trim().toLowerCase();
-  if (!s) return PAGES;
-  return PAGES.filter((p) => p.title.toLowerCase().includes(s) || (p.subtitle || "").toLowerCase().includes(s));
+  if (!s) return pages();
+  return pages().filter((p) => p.title.toLowerCase().includes(s) || (p.subtitle || "").toLowerCase().includes(s));
 }
 
 export function Search() {
@@ -149,7 +133,7 @@ export function Search() {
     }
     const ctl = new AbortController();
     setBusy(true);
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       apiGet<SearchData>(`/api/search?q=${encodeURIComponent(s)}`, ctl.signal).then(
         (d) => {
           setData(d);
@@ -165,7 +149,7 @@ export function Search() {
     }, 120);
     return () => {
       ctl.abort();
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
   }, [q, open]);
 
@@ -177,17 +161,20 @@ export function Search() {
     if (!s) {
       const rec = recentItems;
       return [
-        ...(rec.length ? [{ key: "recent", label: "Recent", items: rec }] : []),
-        { key: "pages", label: "Pages", items: pages },
+        ...(rec.length ? [{ key: "recent", label: t("search.recent"), items: rec }] : []),
+        { key: "pages", label: t("search.pages"), items: pages },
       ];
     }
     const server = data && data.q === s ? data.groups : [];
-    const all: SearchGroup[] = [...(pages.length ? [{ key: "pages", label: "Pages", items: pages }] : []), ...server];
+    const all: SearchGroup[] = [
+      ...(pages.length ? [{ key: "pages", label: t("search.pages"), items: pages }] : []),
+      ...server,
+    ];
     const firstPage = pages.find((p) => p.title.toLowerCase().startsWith(s.toLowerCase()));
     const top = firstPage ?? all.find((g) => g.items.length)?.items[0];
     if (!top) return all;
     return [
-      { key: "top", label: "Top hit", items: [top] },
+      { key: "top", label: t("search.top"), items: [top] },
       ...all.map((g) => ({ ...g, items: g.items.filter((i) => i !== top) })).filter((g) => g.items.length || g.error),
     ];
   }, [q, data, recentItems]);
@@ -268,7 +255,7 @@ export function Search() {
     <>
       <button type="button" className="search-trigger" onClick={show} aria-haspopup="dialog" aria-expanded={open}>
         <span className="search-glass" aria-hidden="true" />
-        <span className="search-ph">Search everything</span>
+        <span className="search-ph">{t("search.trigger")}</span>
         <kbd>⌘K</kbd>
       </button>
       {open &&
@@ -277,7 +264,7 @@ export function Search() {
             className="spotlight"
             role="dialog"
             aria-modal="true"
-            aria-label="Search"
+            aria-label={t("search.label")}
             onMouseDown={(e) => e.target === e.currentTarget && close()}
           >
             <div className="sp-panel">
@@ -291,7 +278,7 @@ export function Search() {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   onKeyDown={onKey}
-                  placeholder="Projects, cards, commits, reports, notes, agents…"
+                  placeholder={t("search.placeholder")}
                   role="combobox"
                   aria-expanded="true"
                   aria-controls="sp-list"
@@ -304,16 +291,14 @@ export function Search() {
                 <kbd>esc</kbd>
               </div>
               <div className="sp-body">
-                <div className="sp-list" id="sp-list" role="listbox" ref={list} aria-label="Results">
-                  {err && <p className="sp-err">search failed: {err}</p>}
+                <div className="sp-list" id="sp-list" role="listbox" ref={list} aria-label={t("search.results")}>
+                  {err && <p className="sp-err">{t("search.failed", { error: err })}</p>}
                   {groups.map((g) => (
                     <Fragment key={g.key}>
                       <div className="sp-group" role="presentation">
                         {g.label}
                         {g.total != null && g.total > g.items.length && (
-                          <span>
-                            {g.items.length} of {g.total}
-                          </span>
+                          <span>{t("search.shownOf", { shown: g.items.length, total: g.total })}</span>
                         )}
                       </div>
                       {g.error && (
@@ -346,14 +331,14 @@ export function Search() {
                               <span className="sp-title">{mark(item.title, q)}</span>
                               {item.subtitle && <span className="sp-sub">{mark(item.subtitle, q)}</span>}
                             </span>
-                            <span className="sp-kind">{KIND_LABEL[item.kind]}</span>
+                            <span className="sp-kind">{kindLabel(item.kind)}</span>
                           </div>
                         );
                       })}
                     </Fragment>
                   ))}
                   {q.trim() && !busy && !err && data && data.q === q.trim() && total === 0 && (
-                    <p className="sp-none">0 results for “{q.trim()}”</p>
+                    <p className="sp-none">{t("search.none", { q: q.trim() })}</p>
                   )}
                 </div>
                 <Preview item={cur?.item} q={q} />
@@ -361,20 +346,20 @@ export function Search() {
               <div className="sp-keys" aria-hidden="true">
                 <span>
                   <kbd>↑</kbd>
-                  <kbd>↓</kbd> move
+                  <kbd>↓</kbd> {t("search.key.move")}
                 </span>
                 <span>
-                  <kbd>tab</kbd> group
+                  <kbd>tab</kbd> {t("search.key.group")}
                 </span>
                 <span>
-                  <kbd>↵</kbd> open
+                  <kbd>↵</kbd> {t("search.key.open")}
                 </span>
                 <span>
                   <kbd>⌘</kbd>
-                  <kbd>↵</kbd> new tab
+                  <kbd>↵</kbd> {t("search.key.newTab")}
                 </span>
                 <span>
-                  <kbd>esc</kbd> {q ? "clear" : "close"}
+                  <kbd>esc</kbd> {q ? t("search.key.clear") : t("search.key.close")}
                 </span>
               </div>
             </div>
@@ -389,7 +374,7 @@ function Preview({ item, q }: { item: SearchItem | undefined; q: string }) {
   if (!item)
     return (
       <aside className="sp-preview empty">
-        <p className="muted">↑ ↓ to preview</p>
+        <p className="muted">{t("search.toPreview")}</p>
       </aside>
     );
   const meta = Object.entries(item.meta || {}).filter(([, v]) => v !== null && v !== undefined && v !== "");
@@ -400,7 +385,7 @@ function Preview({ item, q }: { item: SearchItem | undefined; q: string }) {
       ) : (
         <span className={`sp-ico big ico-${item.kind}`} aria-hidden="true" />
       )}
-      <p className="sp-pkind">{KIND_LABEL[item.kind]}</p>
+      <p className="sp-pkind">{kindLabel(item.kind)}</p>
       <h3>{mark(item.title, q)}</h3>
       {item.subtitle && <p className="sp-psub">{mark(item.subtitle, q)}</p>}
       {item.snippet && <p className="sp-snip">{mark(item.snippet, q)}</p>}
@@ -408,14 +393,14 @@ function Preview({ item, q }: { item: SearchItem | undefined; q: string }) {
         <dl>
           {item.at ? (
             <>
-              <dt>updated</dt>
-              <dd>{ago(item.at)} ago</dd>
+              <dt>{t("search.updated")}</dt>
+              <dd>{t("common.ago", { ago: ago(item.at) })}</dd>
             </>
           ) : null}
           {meta.map(([k, v]) => (
             <Fragment key={k}>
               <dt>{k.replace(/_/g, " ")}</dt>
-              <dd>{typeof v === "boolean" ? (v ? "yes" : "no") : String(v)}</dd>
+              <dd>{typeof v === "boolean" ? (v ? t("common.yes") : t("common.no")) : String(v)}</dd>
             </Fragment>
           ))}
         </dl>

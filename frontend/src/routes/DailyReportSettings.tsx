@@ -7,9 +7,11 @@ import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { at } from "../lib/format";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
 import {
   FIELDS,
   entryLine,
+  fieldHint,
   fromDraft,
   hasRunner,
   pickRunner,
@@ -22,7 +24,7 @@ import {
 const KEY = "/api/settings/daily-report";
 
 export function DailyReportSettings() {
-  useTitle("daily report settings");
+  useTitle(t("daily.tabTitle"));
   const { data, error, loading, reload } = useResource<DailyReportSettingsData>(KEY);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [base, setBase] = useState<number | null | undefined>(undefined); // undefined = not loaded; null = none saved
@@ -46,8 +48,8 @@ export function DailyReportSettings() {
     }
   }, [data, draft, base, dirty]);
 
-  if (loading) return <Loading what="daily report settings" />;
-  if (error && !data) return <ErrorState error={error} what="daily report settings" retry={reload} />;
+  if (loading) return <Loading what={t("daily.what")} />;
+  if (error && !data) return <ErrorState error={error} what={t("daily.what")} retry={reload} />;
   if (!data || !draft || base === undefined || !loadedFrom) return null;
 
   const stale = (data.revision?.id ?? 0) > (base ?? 0);
@@ -79,19 +81,18 @@ export function DailyReportSettings() {
 
   return (
     <>
-      <h1>Daily report</h1>
+      <h1>{t("daily.heading")}</h1>
       <p className="muted as-meta">
         {data.revision
-          ? `revision ${data.revision.id} · ${data.revision.author} · ${at(data.revision.at)} · ${data.revisions} kept`
-          : "never saved"}{" "}
-        · allowlist {data.runners.length} runner
-        {data.runners.length === 1 ? "" : "s"}
-        {stale && <b className="as-stale"> · editing revision {base}: a newer one was saved</b>}
+          ? `${t("common.revisionMeta", { id: data.revision.id, author: data.revision.author, at: at(data.revision.at) })} · ${t("common.kept", { n: data.revisions })}`
+          : t("daily.neverSaved")}{" "}
+        · {t("daily.allowlist", { n: data.runners.length })}
+        {stale && <b className="as-stale"> · {t("common.editingStale", { base: base ?? "" })}</b>}
       </p>
       {data.error && (
         <div className="flash bad" role="alert">
           <i className="dot bad" />
-          <span>not configured: {data.error}</span>
+          <span>{t("daily.notConfigured", { error: data.error })}</span>
         </div>
       )}
       <div className="as-bar">
@@ -101,15 +102,15 @@ export function DailyReportSettings() {
           disabled={(!dirty && base !== null) || !hasRunner(draft) || saving}
           onClick={() => void save()}
         >
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("common.saving") : t("common.save")}
         </button>
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>
-          Discard
+          {t("common.discard")}
         </button>
         <button type="button" className="btn" disabled={saving} onClick={() => void reload()}>
-          Reload
+          {t("common.reload")}
         </button>
-        {dirty && <span className="muted">unsaved changes</span>}
+        {dirty && <span className="muted">{t("common.unsaved")}</span>}
       </div>
       {saveError && (
         <div className="flash bad" role="alert">
@@ -119,17 +120,17 @@ export function DailyReportSettings() {
       )}
 
       <section className="card as-section">
-        <h2>Run</h2>
+        <h2>{t("daily.run")}</h2>
         <fieldset className="as-item">
-          <legend>schedule · gateway · models</legend>
-          {FIELDS.map(([k, hint]) => (
-            <label key={k} className="as-wide" title={hint}>
+          <legend>{t("daily.legendRun")}</legend>
+          {FIELDS.map((k) => (
+            <label key={k} className="as-wide" title={fieldHint(k)}>
               {k}{" "}
               <input
                 value={draft.fields[k]}
                 onChange={(e) => field(k, e.target.value)}
                 spellCheck={false}
-                placeholder={hint}
+                placeholder={fieldHint(k)}
                 inputMode={k === "probe_timeout" || k === "context_length" ? "numeric" : undefined}
               />
             </label>
@@ -138,11 +139,13 @@ export function DailyReportSettings() {
       </section>
 
       <section className="card as-section">
-        <h2>Runner</h2>
+        <h2>{t("daily.runner")}</h2>
         <fieldset className="as-item">
-          <legend>{draft.runner >= 0 ? data.runners[draft.runner]!.type : (draft.saved?.type ?? "none")}</legend>
+          <legend>
+            {draft.runner >= 0 ? data.runners[draft.runner]!.type : (draft.saved?.type ?? t("daily.none"))}
+          </legend>
           <label className="as-wide">
-            runs (config/busyyaks.yml daily_report_runners){" "}
+            {t("daily.runs")}{" "}
             <select
               value={draft.runner < 0 ? "off" : String(draft.runner)}
               onChange={(e) => setDraft(pickRunner(data, draft, Number(e.target.value)))}
@@ -150,10 +153,10 @@ export function DailyReportSettings() {
               {draft.runner < 0 && (
                 <option value="off" disabled>
                   {draft.saved
-                    ? `${String(draft.saved.type)} — not on this host's allowlist`
+                    ? t("common.notAllowlisted", { line: String(draft.saved.type) })
                     : data.runners.length
-                      ? "pick a runner"
-                      : "no runner on this host's allowlist"}
+                      ? t("daily.pickRunner")
+                      : t("daily.noRunner")}
                 </option>
               )}
               {data.runners.map((r, i) => (
@@ -185,15 +188,15 @@ export function DailyReportSettings() {
       {data.history.length > 0 && (
         <section className="card as-section">
           <h2>
-            History · {data.revisions}
-            {data.revisions > data.history.length && ` · newest ${data.history.length}`}
+            {t("common.history", { n: data.revisions })}
+            {data.revisions > data.history.length && t("common.historyNewest", { n: data.history.length })}
           </h2>
           <table className="as-preview">
             <thead>
               <tr>
-                <th>revision</th>
-                <th>author</th>
-                <th>saved</th>
+                <th>{t("common.colRevision")}</th>
+                <th>{t("common.colAuthor")}</th>
+                <th>{t("common.colSaved")}</th>
               </tr>
             </thead>
             <tbody>

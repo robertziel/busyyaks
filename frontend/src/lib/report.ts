@@ -1,5 +1,17 @@
 // Report digest helpers: the author line, the figure changes and the counters shown on report cards and the report header.
+import { t } from "../i18n/today";
+import { locale } from "../vendor/agents_kanban";
 import type { ReportDigest, ReportFigure } from "../types";
+
+// a report's day in words ("Saturday, Nov 28, 2026"); not a YYYY-MM-DD → as given
+export function reportDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Intl.DateTimeFormat(locale(), { weekday: "long", month: "short", day: "numeric", year: "numeric" }).format(
+    d,
+  );
+}
 
 // "busyyaks-daily (sonnet + one sonnet agent per repo)" → name + detail; no parenthesis → detail null
 export function authorParts(author: string): { name: string; detail: string | null } {
@@ -25,12 +37,12 @@ export type Counter = { key: string; n: number; label: string; tone: "bad" | "wa
 export function digestCounters(d: ReportDigest): Counter[] {
   const total = d.actions.high + d.actions.med + d.actions.low;
   const all: Counter[] = [
-    { key: "broken", n: d.broken, label: d.broken === 1 ? "broken block" : "broken blocks", tone: "bad" },
-    { key: "needs", n: d.needs, label: "need you", tone: "warn" },
-    { key: "high", n: d.actions.high, label: "high", tone: "bad" },
-    { key: "actions", n: total, label: total === 1 ? "action" : "actions", tone: "neutral" },
-    { key: "flags", n: d.flags, label: d.flags === 1 ? "flag" : "flags", tone: "neutral" },
-    { key: "repos", n: d.repos, label: d.repos === 1 ? "repo" : "repos", tone: "neutral" },
+    { key: "broken", n: d.broken, label: t("digest.broken", { n: d.broken }), tone: "bad" },
+    { key: "needs", n: d.needs, label: t("digest.needs"), tone: "warn" },
+    { key: "high", n: d.actions.high, label: t("digest.high"), tone: "bad" },
+    { key: "actions", n: total, label: t("digest.actions", { n: total }), tone: "neutral" },
+    { key: "flags", n: d.flags, label: t("digest.flags", { n: d.flags }), tone: "neutral" },
+    { key: "repos", n: d.repos, label: t("digest.repos", { n: d.repos }), tone: "neutral" },
   ];
   return all.filter((c) => c.n > 0);
 }

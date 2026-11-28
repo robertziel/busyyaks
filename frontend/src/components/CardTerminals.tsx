@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useResource } from "../api";
 import type { CardFull } from "../vendor/agents_kanban";
 import { LiveTerminal } from "./LazyTerminal";
+import { t } from "../i18n/project";
 
 export type CardSession = {
   session: string;
@@ -30,18 +31,18 @@ export function CardTerminals({ id }: { id: number }) {
   const [tab, setTab] = useState<string | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
 
-  if (loading) return <p className="muted">reading the card's sessions…</p>;
-  if (error && !data) return <p className="lt-note">sessions unreadable: {error.message}</p>;
+  if (loading) return <p className="muted">{t("term.reading")}</p>;
+  if (error && !data) return <p className="lt-note">{t("term.unreadable", { error: error.message })}</p>;
   if (!data) return null;
   const rows = data.sessions;
-  if (rows.length === 0) return <p className="muted">no registered agent session works on this card</p>;
+  if (rows.length === 0) return <p className="muted">{t("term.none")}</p>;
   const current = rows.find((r) => keyOf(r) === tab) ?? rows[0]!;
   const k = keyOf(current);
 
   return (
     <div className="lt-tabs">
-      {data.sessions_error && <p className="lt-note">live state unknown: {data.sessions_error}</p>}
-      <div className="lt-tablist" role="tablist" aria-label="Agent sessions">
+      {data.sessions_error && <p className="lt-note">{t("common.liveUnknown", { error: data.sessions_error })}</p>}
+      <div className="lt-tablist" role="tablist" aria-label={t("term.sessions")}>
         {rows.map((r) => (
           <button
             key={keyOf(r)}
@@ -50,10 +51,16 @@ export function CardTerminals({ id }: { id: number }) {
             className="chip"
             aria-selected={keyOf(r) === k}
             onClick={() => setTab(keyOf(r))}
-            title={`${r.owner ? "owner session" : "assignee's session"}${r.type ? ` · ${r.type}` : ""}`}
+            title={
+              r.type
+                ? t("term.tabTip", { who: r.owner ? t("term.ownerSession") : t("term.assigneeSession"), type: r.type })
+                : r.owner
+                  ? t("term.ownerSession")
+                  : t("term.assigneeSession")
+            }
           >
             <i className={`dot ${r.live === true ? "ok" : r.live === false ? "bad" : ""}`} /> {r.session}
-            {r.owner && <span className="muted"> · owner</span>}
+            {r.owner && <span className="muted"> · {t("term.owner")}</span>}
           </button>
         ))}
       </div>
@@ -73,10 +80,10 @@ export function CardTerminals({ id }: { id: number }) {
       ) : (
         <p className="lt-open">
           {current.live === false ? (
-            <span className="muted">{current.session} is not running</span>
+            <span className="muted">{t("term.notRunning", { session: current.session })}</span>
           ) : (
             <button type="button" className="btn small" onClick={() => setOpened((o) => new Set(o).add(k))}>
-              Open terminal
+              {t("term.open")}
             </button>
           )}
         </p>

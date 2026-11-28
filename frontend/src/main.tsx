@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { keepRemote, sessionStore } from "./lib/connection";
+import { initLang, langError } from "./lib/lang";
+import { LangBroken } from "./components/Lang";
 import "./styles/projects.css";
 import "./styles/reports.css";
 import "./styles/components.css";
@@ -26,14 +28,19 @@ import "./styles/git-hosts.css";
 import "./styles/project-rules.css";
 import "./styles/agent-rules.css";
 
-keepRemote(window.location.search, sessionStore());
-
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from the shell (app/templates/app.html.erb)");
-createRoot(root).render(
-  <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
-);
+// a stored language that is no locale: no page starts in a language nobody chose — the error and the choices instead
+const broken = langError();
+if (broken) createRoot(root).render(<LangBroken error={broken} />);
+else {
+  initLang();
+  keepRemote(window.location.search, sessionStore());
+  createRoot(root).render(
+    <StrictMode>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}

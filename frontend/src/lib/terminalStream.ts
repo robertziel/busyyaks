@@ -2,6 +2,8 @@
 // Server → browser: the first message {ok, session, cols, rows, screen} (screen = the pane now, base64), then
 // {o} output · {size} the pane resized · {control} the control state the launcher confirmed · {refused} a frame not
 // acted on · {exit} the stream ends. Browser → server: {i} keys (acted on only in control) · {control} take / release.
+import { t } from "../i18n/project";
+
 export type ServerFrame =
   | { kind: "hello"; session: string; cols: number; rows: number; screen: Uint8Array }
   | { kind: "denied"; error: string }
@@ -46,7 +48,7 @@ export function parseServer(raw: string): ServerFrame {
     typeof v.screen === "string"
   )
     return { kind: "hello", session: v.session, cols: v.cols, rows: v.rows, screen: fromBase64(v.screen) };
-  if (v.ok === false) return { kind: "denied", error: typeof v.error === "string" ? v.error : "refused" };
+  if (v.ok === false) return { kind: "denied", error: typeof v.error === "string" ? v.error : t("term.refused") };
   if (typeof v.o === "string") return { kind: "output", data: fromBase64(v.o) };
   if (isObj(v.size) && posInt(v.size.cols) && posInt(v.size.rows))
     return { kind: "size", cols: v.size.cols, rows: v.size.rows };
@@ -68,6 +70,4 @@ export function terminalUrl(loc: { protocol: string; host: string }, session: st
 }
 
 // A close before the first message: the server refused the upgrade with an HTTP status the browser does not show.
-export const REFUSED_BEFORE_OPEN =
-  "refused before it opened: signed out, a session busyyaks did not register, not running, too many open " +
-  "(terminal.max_open), or opened through PUBLIC_HOST with terminal.public_host: deny";
+export const refusedBeforeOpen = (): string => t("term.refusedBeforeOpen");

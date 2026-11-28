@@ -12,9 +12,10 @@ import { CHIPS, chipCounts, repos, type ChipKey, type Filter } from "../lib/tree
 import { useTitle } from "../lib/title";
 import type { BoardsData, CreateResult, ProjectsData } from "../types";
 import { capLine } from "../vendor/agents_kanban";
+import { t, tx } from "../i18n/today";
 
 export function Projects() {
-  useTitle("projects");
+  useTitle(t("projects.title"));
   const { data, error, loading, reload } = useResource<ProjectsData>("/api/projects");
   const [text, setText] = useState("");
   const [chips, setChips] = useState<Set<ChipKey>>(() => new Set());
@@ -50,8 +51,8 @@ export function Projects() {
     return () => document.removeEventListener("keydown", onKey);
   }, [text]);
 
-  if (loading) return <Loading what="projects" />;
-  if (error && !data) return <ErrorState error={error} what="projects" retry={reload} />;
+  if (loading) return <Loading what={t("projects.loading")} />;
+  if (error && !data) return <ErrorState error={error} what={t("projects.loading")} retry={reload} />;
   if (!data) return null;
   const counts = chipCounts(repos(data.tree), now() - 7 * 86400);
   // the host-wide session count, once here instead of on every row's launch bar (the rows hide it)
@@ -72,17 +73,17 @@ export function Projects() {
       {data.launcher_error && (
         <div className="flash bad">
           <i className="dot bad" />
-          <span>Launcher down: {data.launcher_error}</span>
+          <span>{t("launcherDown", { error: data.launcher_error })}</span>
         </div>
       )}
-      <h1>Projects · {data.total}</h1>
+      <h1>{t("projects.heading", { n: data.total })}</h1>
       <section className="toolbar card" ref={bar}>
         <label className="search">
           <input
             ref={search}
             type="search"
-            placeholder="Filter repos"
-            aria-label="Filter repos"
+            placeholder={t("projects.filter")}
+            aria-label={t("projects.filter")}
             autoComplete="off"
             spellCheck={false}
             value={text}
@@ -90,7 +91,7 @@ export function Projects() {
           />
           <kbd aria-hidden="true">/</kbd>
         </label>
-        <div className="chips" role="group" aria-label="Quick filters">
+        <div className="chips" role="group" aria-label={t("projects.quickFilters")}>
           {CHIPS.map((c) => (
             <button
               key={c.key}
@@ -99,16 +100,13 @@ export function Projects() {
               aria-pressed={chips.has(c.key)}
               onClick={() => toggleChip(c.key)}
             >
-              {c.label} <b>{counts[c.key]}</b>
+              {t(`projects.chip.${c.key}`)} <b>{counts[c.key]}</b>
             </button>
           ))}
         </div>
         <span className="spacer" />
         {cap && (
-          <span
-            className={`count sessions-cap ${cap.tone}`}
-            title="registered agent sessions running on the host / the cap (concurrency.max_sessions)"
-          >
+          <span className={`count sessions-cap ${cap.tone}`} title={t("projects.capTitle")}>
             <i className={`dot ${cap.tone}`} /> {cap.text}
           </span>
         )}
@@ -118,7 +116,7 @@ export function Projects() {
         </span>
         {tree.hasFolders && (
           <button type="button" className="btn small" onClick={() => tree.setAll(tree.anyClosed)}>
-            {tree.anyClosed ? "Expand all" : "Collapse all"}
+            {tree.anyClosed ? t("projects.expandAll") : t("projects.collapseAll")}
           </button>
         )}
       </section>
@@ -132,17 +130,17 @@ export function Projects() {
         launcherError={data.launcher_error}
       />
 
-      <h2>New project</h2>
+      <h2>{t("projects.new")}</h2>
       <CreateForm data={data} />
       {data.jobs.length > 0 && (
         <div className="scroll">
           <table className="data jobs">
             <thead>
               <tr>
-                <th>clone · {data.jobs.length}</th>
-                <th>into</th>
-                <th>status</th>
-                <th>log</th>
+                <th>{t("projects.jobs.clone", { n: data.jobs.length })}</th>
+                <th>{t("projects.jobs.into")}</th>
+                <th>{t("projects.jobs.status")}</th>
+                <th>{t("projects.jobs.log")}</th>
               </tr>
             </thead>
             <tbody>
@@ -155,7 +153,7 @@ export function Projects() {
                   <td className="status nowrap">
                     <span className={`dot ${j.status === "done" ? "ok" : j.status === "failed" ? "bad" : ""}`} />{" "}
                     {j.status}
-                    {j.exit != null && ` · exit ${j.exit}`}
+                    {j.exit != null && t("projects.jobs.exit", { n: j.exit })}
                   </td>
                   <td className="mono muted log" title={j.tail ?? ""}>
                     {j.tail}
@@ -189,16 +187,19 @@ function CreateForm({ data }: { data: ProjectsData }) {
       invalidate("/api/projects");
       invalidate("/api/today");
       if (r.cloning) {
-        setFlash({ ok: true, text: `cloning into ${r.path} — see the clone list below` });
+        setFlash({ ok: true, text: t("projects.cloning", { path: r.path }) });
       } else {
         const target = r.slug ? projectPath(r.slug) : "/projects";
         void navigate(target); // BrowserRouter: navigate returns nothing to await
-        setFlash({ ok: true, text: `created ${r.path} (git init)`, path: target });
+        setFlash({ ok: true, text: t("projects.created", { path: r.path }), path: target });
       }
       setName("");
       setUrl("");
     } catch (err) {
-      setFlash({ ok: false, text: `create failed: ${err instanceof Error ? err.message : String(err)}` });
+      setFlash({
+        ok: false,
+        text: t("projects.createFailed", { error: err instanceof Error ? err.message : String(err) }),
+      });
     } finally {
       setBusy(false);
     }
@@ -207,7 +208,7 @@ function CreateForm({ data }: { data: ProjectsData }) {
     <form className="create card" onSubmit={(e) => void submit(e)}>
       <div className="field">
         <span className="lbl" id="root-lbl">
-          Folder
+          {t("projects.folder")}
         </span>
         <div className="sel">
           <Select
@@ -219,11 +220,11 @@ function CreateForm({ data }: { data: ProjectsData }) {
         </div>
       </div>
       <label className="field">
-        <span className="lbl">Name</span>
+        <span className="lbl">{t("projects.name")}</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="new-repo"
+          placeholder={t("projects.namePlaceholder")}
           pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
           autoComplete="off"
           spellCheck={false}
@@ -231,12 +232,12 @@ function CreateForm({ data }: { data: ProjectsData }) {
       </label>
       <label className="field grow">
         <span className="lbl">
-          Clone URL <span className="muted">· empty = new folder + git init</span>
+          {t("projects.cloneUrl")} <span className="muted">{t("projects.cloneUrlHint")}</span>
         </span>
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://github.com/org/repo.git · git@github.com:org/repo.git"
+          placeholder={t("projects.cloneUrlPlaceholder")}
           autoComplete="off"
           spellCheck={false}
         />
@@ -244,9 +245,9 @@ function CreateForm({ data }: { data: ProjectsData }) {
       <button
         className="btn primary"
         disabled={!!data.launcher_error || busy}
-        title={data.launcher_error ? "launcher down" : undefined}
+        title={data.launcher_error ? t("projects.launcherDown") : undefined}
       >
-        {busy ? "Creating…" : "Create"}
+        {busy ? t("projects.creating") : t("projects.create")}
       </button>
     </form>
   );
@@ -257,35 +258,35 @@ function Boards() {
   return (
     <>
       <h2>
-        Boards{data ? ` · ${data.boards.length}` : ""}
+        {t("boards.heading")}
+        {data ? ` · ${data.boards.length}` : ""}
         {data && (
           <span className="ak-root kb-h2-pills" style={data.theme}>
             <span
               className={`kb-waiting${data.waiting === 0 ? " zero" : ""}`}
-              title={`cards in ${data.waiting_columns.map((k) => data.columns.find((c) => c.key === k)?.label ?? k).join(" + ")} on every board`}
+              title={t("boards.waitingTitle", {
+                columns: data.waiting_columns.map((k) => data.columns.find((c) => c.key === k)?.label ?? k).join(" + "),
+              })}
             >
-              <b>{data.waiting}</b> waiting for you
+              {tx("boards.waiting", { n: <b>{data.waiting}</b> })}
             </span>
             {data.approved > 0 && (
-              <span
-                className="kb-held kb-carried"
-                title="gate cards you approved that their agent carries on (merging, deploying): not counted"
-              >
-                <b>{data.approved}</b> approved · agent on it
+              <span className="kb-held kb-carried" title={t("boards.approvedTitle")}>
+                {tx("boards.approved", { n: <b>{data.approved}</b> })}
               </span>
             )}
           </span>
         )}
       </h2>
-      {loading && <Loading what="boards" inline />}
-      {error && !data && <ErrorState error={error} what="boards" retry={reload} />}
-      {data && data.boards.length === 0 && <p className="muted">0 boards · add a card from a project's Board tab</p>}
+      {loading && <Loading what={t("boards.loading")} inline />}
+      {error && !data && <ErrorState error={error} what={t("boards.loading")} retry={reload} />}
+      {data && data.boards.length === 0 && <p className="muted">{t("boards.none")}</p>}
       {data && data.boards.length > 0 && (
         <div className="scroll ak-root" style={data.theme}>
           <table className="data kb-boards">
             <thead>
               <tr>
-                <th>repo</th>
+                <th>{t("repo")}</th>
                 {data.columns.map((c) => (
                   <th className="n" key={c.key}>
                     <span className={`kb-pill kb-c-${c.key}`}>
@@ -294,8 +295,8 @@ function Boards() {
                     </span>
                   </th>
                 ))}
-                <th className="n">waiting</th>
-                <th className="n">total</th>
+                <th className="n">{t("boards.waitingCol")}</th>
+                <th className="n">{t("boards.total")}</th>
               </tr>
             </thead>
             <tbody>
@@ -305,22 +306,24 @@ function Boards() {
                     <Link to={`${projectPath(b.project)}?tab=board`} title={b.columns.map((c) => c.label).join(" → ")}>
                       {b.project}
                     </Link>
-                    {b.columns.some((c) => !data.columns.find((t) => t.key === c.key)) && (
+                    {b.columns.some((c) => !data.columns.find((tc) => tc.key === c.key)) && (
                       <span
                         className="tag"
-                        title={`columns not on the template: ${b.columns
-                          .filter((c) => !data.columns.find((t) => t.key === c.key))
-                          .map((c) => c.label)
-                          .join(", ")}`}
+                        title={t("boards.ownColumnsTitle", {
+                          columns: b.columns
+                            .filter((c) => !data.columns.find((tc) => tc.key === c.key))
+                            .map((c) => c.label)
+                            .join(", "),
+                        })}
                       >
                         {" "}
-                        own columns
+                        {t("boards.ownColumns")}
                       </span>
                     )}
                     {b.backlog_md && (
                       <>
                         {" "}
-                        <span className="tag bmd">Backlog.md</span>
+                        <span className="tag bmd">{t("boards.backlogMd")}</span>
                       </>
                     )}
                   </td>
@@ -328,7 +331,11 @@ function Boards() {
                     <td
                       key={c.key}
                       className={`n${(b.counts[c.key] ?? 0) === 0 ? " zero" : ""}`}
-                      title={b.counts[c.key] == null ? `${b.project} has no ${c.label} column` : undefined}
+                      title={
+                        b.counts[c.key] == null
+                          ? t("boards.noColumn", { project: b.project, column: c.label })
+                          : undefined
+                      }
                     >
                       {b.counts[c.key] ?? "—"}
                     </td>

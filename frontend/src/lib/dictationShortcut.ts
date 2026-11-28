@@ -2,6 +2,7 @@
 // the skin, so localStorage: nothing stored = ⌥R / Alt+R (R = record; not ⌥M, which a macOS app can hold as a
 // global hotkey — the browser never sees the key); a stored value that is no
 // longer a valid combo is said on the settings page (and no key is bound) — never silently replaced.
+import { t } from "../i18n/settings";
 import { comboLabel, comboRefusal, parseCombo, type KeyCombo } from "../vendor/agents_kanban";
 
 export const STORE_KEY = "busyyaks.dictation-shortcut";
@@ -38,7 +39,11 @@ export function readShortcut(s: Storage | null = store()): ShortcutState {
   const combo = parseCombo(parsed);
   const refused = combo && comboRefusal(combo);
   if (!combo || refused)
-    return { combo: null, stored: true, error: `the saved shortcut is not usable${refused ? `: ${refused}` : ""}` };
+    return {
+      combo: null,
+      stored: true,
+      error: refused ? t("shortcuts.notUsableWhy", { why: refused }) : t("shortcuts.notUsable"),
+    };
   return { combo, stored: true, error: null };
 }
 
@@ -48,12 +53,12 @@ export function writeShortcut(v: KeyCombo | null | "default", s: Storage | null 
     const why = comboRefusal(v);
     if (why) return why;
   }
-  if (!s) return "this browser does not keep settings (storage is blocked)";
+  if (!s) return t("shortcuts.storageBlocked");
   try {
     if (v === "default") s.removeItem(STORE_KEY);
     else s.setItem(STORE_KEY, v === null ? "none" : JSON.stringify(v));
   } catch {
-    return "this browser does not keep settings (storage is blocked)";
+    return t("shortcuts.storageBlocked");
   }
   document.dispatchEvent(new CustomEvent(CHANGED));
   return null;
@@ -74,11 +79,11 @@ export function heldOf(e: Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" |
 }
 
 // the recorder's cancel button: Esc cancels too — said only where there is a keyboard (a touch screen has no Esc key)
-export const cancelLabel = (touch: boolean): string => (touch ? "Cancel" : "Cancel (Esc)");
+export const cancelLabel = (touch: boolean): string => (touch ? t("common.cancel") : t("shortcuts.cancelEsc"));
 export const touchScreen = (w: Pick<Window, "matchMedia"> = window): boolean => w.matchMedia("(hover: none)").matches;
 
 // Recording, the modifiers held and no key yet: what Settings → Shortcuts says once the key has not come (a CSS delay).
 // A combination taken before the page — a global hotkey of another app, the OS or the browser — never reaches it: only
 // its modifiers do (e.g. ⌥M on a Mac where another app holds it).
 export const takenHint = (held: KeyCombo, mac: boolean): string =>
-  `${comboLabel(held, mac)} held but no key arrives? Another app, the system or the browser takes that combination before this page — try another key.`;
+  t("shortcuts.taken", { combo: comboLabel(held, mac) });

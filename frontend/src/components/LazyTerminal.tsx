@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, type ComponentProps, type ReactNode } from "react";
 import { Loading } from "./States";
+import { t } from "../i18n/project";
 
 // xterm.js (≈ a third of the bundle) loads only when a terminal opens, in its own chunk: every other page starts
 // without it — on a slow link, seconds less of a blank page. Same props as LiveTerminal. A chunk that fails to load
@@ -41,12 +42,12 @@ class TerminalBoundary extends Component<{ children: ReactNode }, { error: Error
       <div className="flash bad terminal-load" role="alert">
         <i className="dot bad" />
         {error instanceof ChunkLoadError ? (
-          <span title={why}>terminal did not load — the connection dropped or busyyaks was updated</span>
+          <span title={why}>{t("term.didNotLoad")}</span>
         ) : (
-          <span>terminal failed: {why}</span>
+          <span>{t("term.failed", { why })}</span>
         )}
         <button type="button" className="btn small" onClick={() => window.location.reload()}>
-          Reload page
+          {t("term.reload")}
         </button>
       </div>
     );
@@ -56,7 +57,7 @@ class TerminalBoundary extends Component<{ children: ReactNode }, { error: Error
 export function LiveTerminal(props: Props) {
   return (
     <TerminalBoundary>
-      <Suspense fallback={<Loading what="the terminal" />}>
+      <Suspense fallback={<Loading what={t("term.loading")} />}>
         <Live {...props} />
       </Suspense>
     </TerminalBoundary>

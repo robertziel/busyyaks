@@ -393,6 +393,7 @@
   font-size: 13px;
 }
 .hello-agents th {
+  white-space: nowrap; /* card 683: ja デフォルト broke one glyph per line */
   text-align: left;
   color: var(--ink-faint);
   font-weight: 500;
@@ -581,6 +582,14 @@
     display: block;
     font-size: 11px;
     color: var(--ink-faint);
+    white-space: nowrap;
+  }
+  /* the default radio's cell is the row's narrow last one: its label (ja デフォルト broke one glyph per line, card 683)
+     stays on one line, right-aligned over the radio, growing to the left into the row */
+  .hello-agents td.hello-def {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
   }
   .hello-savebar .hello-chips {
     margin-left: auto;
@@ -649,10 +658,12 @@
 }
 
 /* skin step: the settings menu's switch (Skin.tsx), larger — a choice applies to the page at once */
-.hello-skin .seg.skin-switch {
+.hello-skin .seg.skin-switch,
+.hello-lang .seg.lang-switch {
   font-size: 15px;
 }
-.hello-skin .seg.skin-switch button {
+.hello-skin .seg.skin-switch button,
+.hello-lang .seg.lang-switch button {
   padding: 0.5rem 1.1rem;
 }
 /* Projects (card 532): the current dir as one panel, the move field, the host dir picker, the checked plan, the

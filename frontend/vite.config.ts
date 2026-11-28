@@ -15,5 +15,5 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: { input: "src/main.tsx" },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts"], setupFiles: ["src/test-setup.ts"] },
 });

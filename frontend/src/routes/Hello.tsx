@@ -15,13 +15,14 @@ import { ApiError, apiGet, apiPost, invalidate, useResource } from "../api";
 import { CopyChip } from "../components/Copy";
 import { GitHosts } from "../components/GitHosts";
 import { SkinSwitch, skinName } from "../components/Skin";
+import { LangSwitch } from "../components/Lang";
 import { ErrorState } from "../components/States";
 import { YakLoader } from "../components/YakLoader";
 import { type AgentSettingsData, type Invocation } from "../lib/agentSettings";
 import {
   RESTART_BOTH,
   STEP_KEYS,
-  STEP_LABELS,
+  stepLabel,
   agentPrompt,
   applyPhase,
   applyRows,
@@ -53,16 +54,17 @@ import {
 import { GIT_HOSTS_KEY, summaryLine, type GitHostsData } from "../lib/gitHosts";
 import { markSetupDone } from "../lib/setupGate";
 import { useTitle } from "../lib/title";
+import { t, tx } from "../i18n/hello";
+import { locale } from "../vendor/agents_kanban";
 
 const KEY = "/api/setup";
 const HARNESSES = "/api/setup/harnesses";
-export const STEPS = STEP_KEYS.map((k) => STEP_LABELS[k]);
+export const steps = () => STEP_KEYS.map((k) => stepLabel(k));
 const TICK_MS = 420; // one boot check revealed per tick (first run)
 const reducedMotion = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-const clock = (epoch: number) => new Date(epoch * 1000).toLocaleTimeString([], { hour12: false });
+const clock = (epoch: number) => new Date(epoch * 1000).toLocaleTimeString(locale(), { hour12: false });
 const day = (epoch: number) => new Date(epoch * 1000).toISOString().slice(0, 10);
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const why = (e: unknown) => (e instanceof ApiError ? `${e.status} · ${e.message}` : String(e));
 // the boot animation plays once per tab (a reload or a deep link to Checks does not replay it)
 const BOOTED = "busyyaks.hello-booted";
@@ -87,8 +89,8 @@ export function RestartBoth() {
       {/* two commands, run one after the other: never shown (or copied from the page's text) as one word */}
       {RESTART_BOTH.map((c, i) => (
         <Fragment key={c}>
-          {i > 0 && <span className="muted"> then </span>}
-          <CopyChip text={c} title={`Copy: ${c}`}>
+          {i > 0 && <span className="muted"> {t("restart.then")} </span>}
+          <CopyChip text={c} title={t("copy.command", { cmd: c })}>
             <code>{c}</code>
           </CopyChip>
         </Fragment>
@@ -111,6 +113,9 @@ function CheckRows({ checks }: { checks: Check[] }) {
   );
 }
 
+// the product's name, the same in every language (an identifier, never translated)
+const BRAND = { head: "busy", tail: "yaks" } as const;
+
 // first run: the boot screen, the checks ticking in
 function Boot({ checks, onNext }: { checks: Check[] | null; onNext: () => void }) {
   const [shown, setShown] = useState(() => (reducedMotion() ? Infinity : 0));
@@ -128,7 +133,8 @@ function Boot({ checks, onNext }: { checks: Check[] | null; onNext: () => void }
         <YakLoader variant="a" />
       </div>
       <h1 className="hello-brand">
-        busy<span>yaks</span>
+        {BRAND.head}
+        <span>{BRAND.tail}</span>
       </h1>
       <div className={`hello-dots${doneBooting ? " still" : ""}`} aria-hidden="true">
         {[0, 1, 2, 3, 4].map((i) => (
@@ -151,11 +157,11 @@ function Boot({ checks, onNext }: { checks: Check[] | null; onNext: () => void }
       {doneBooting && (
         <div className="hello-actions">
           <span className="muted">
-            {total - failed}/{total} ok
-            {failed > 0 && <b className="hello-bad"> · {failed} failed</b>}
+            {t("checks.ok", { ok: total - failed, total })}
+            {failed > 0 && <b className="hello-bad"> {t("checks.failed", { n: failed })}</b>}
           </span>
           <button type="button" className="btn primary" onClick={onNext} autoFocus>
-            {failed > 0 ? "Continue anyway" : "Start setup"}
+            {failed > 0 ? t("checks.continueAnyway") : t("checks.start")}
           </button>
         </div>
       )}
@@ -168,10 +174,10 @@ function Checks({ checks, onRecheck, rechecking }: { checks: Check[]; onRecheck:
   const failed = checks.filter((c) => !c.ok);
   return (
     <section className="hello-step">
-      <StepHeading>Checks</StepHeading>
+      <StepHeading>{stepLabel("checks")}</StepHeading>
       <p className="muted">
-        {checks.length - failed.length}/{checks.length} ok
-        {failed.length > 0 && <b className="hello-bad"> · {failed.length} failed</b>}
+        {t("checks.ok", { ok: checks.length - failed.length, total: checks.length })}
+        {failed.length > 0 && <b className="hello-bad"> {t("checks.failed", { n: failed.length })}</b>}
       </p>
       <ul className="hello-checks">
         <CheckRows checks={[...failed, ...checks.filter((c) => c.ok)]} />
@@ -179,7 +185,7 @@ function Checks({ checks, onRecheck, rechecking }: { checks: Check[]; onRecheck:
       <div className="hello-actions">
         <span />
         <button type="button" className="btn" aria-busy={rechecking} disabled={rechecking} onClick={onRecheck}>
-          {rechecking ? "Checking…" : "Re-check"}
+          {rechecking ? t("checks.checking") : t("checks.recheck")}
         </button>
       </div>
     </section>
@@ -201,12 +207,12 @@ function AskAgent({ prompt, open }: { prompt: string; open: boolean }) {
   return (
     <details className="hello-ask" open={open || typeof window === "undefined" || window.innerWidth > 760}>
       <summary>
-        <b>Ask your agent to set it up for you</b>
+        <b>{t("ask.summary")}</b>
       </summary>
-      <span className="muted">paste into Claude Code, hermes or any agent on this host</span>
+      <span className="muted">{t("ask.where")}</span>
       <pre>{prompt}</pre>
-      <CopyChip text={prompt} title="Copy prompt">
-        <span className="btn small">Copy prompt</span>
+      <CopyChip text={prompt} title={t("ask.copy")}>
+        <span className="btn small">{t("ask.copy")}</span>
       </CopyChip>
     </details>
   );
@@ -221,14 +227,27 @@ export function Skin() {
   }, []);
   return (
     <section className="hello-step">
-      <StepHeading>Skin</StepHeading>
+      <StepHeading>{stepLabel("skin")}</StepHeading>
       <div className="hello-skin">
         <SkinSwitch />
       </div>
       <p className="muted hello-host">
-        current: {skinName()} · stored in this browser · settings cog → Skin · more: <code>skins/&lt;key&gt;.yml</code>{" "}
-        (host, restart)
+        {tx("skin.note", { name: skinName(), file: <code>skins/&lt;key&gt;.yml</code> })}
       </p>
+    </section>
+  );
+}
+
+// the language, on the Skin step: a choice reloads the page in it — the URL's ?step= keeps this step. An unsaved Agents
+// draft would not survive the reload: the switch is off then, saying why
+export function Language({ unsaved }: { unsaved: boolean }) {
+  return (
+    <section className="hello-step hello-lang">
+      <div className="hello-subhead">
+        <b>{t("lang.heading")}</b>
+        <span className="muted">{t("lang.note")}</span>
+      </div>
+      <LangSwitch refusal={unsaved ? t("lang.unsavedAgents") : null} />
     </section>
   );
 }
@@ -237,10 +256,8 @@ export function Skin() {
 function GitHost() {
   return (
     <section className="hello-step">
-      <StepHeading>Git host</StepHeading>
-      <p className="muted">
-        optional · stars, follows, the feed, merged PRs and PR / CI reads · later: settings cog → Git hosts
-      </p>
+      <StepHeading>{stepLabel("git")}</StepHeading>
+      <p className="muted">{t("git.note")}</p>
       <GitHosts />
     </section>
   );
@@ -252,37 +269,37 @@ function Projects({ data }: { data: SetupData }) {
   const none = p.repos === 0;
   return (
     <section className="hello-step">
-      <StepHeading>Projects</StepHeading>
+      <StepHeading>{stepLabel("projects")}</StepHeading>
       <div className={`hello-proj-now ${none || (scan && !scan.ok) ? "bad" : "ok"}`}>
         <div className="hello-proj-dir">
-          <span className="hello-proj-label">projects dir</span>
+          <span className="hello-proj-label">{t("projects.dir")}</span>
           <code className="hello-proj-path">{p.host_root}</code>
         </div>
         <dl className="hello-proj-stats">
           <div>
-            <dt>repos</dt>
+            <dt>{t("projects.repos")}</dt>
             <dd className={none ? "hello-bad" : ""}>{p.repos}</dd>
           </div>
           <div>
-            <dt>in containers</dt>
+            <dt>{t("projects.mount")}</dt>
             <dd>
               <code>{p.mount}</code>
             </dd>
           </div>
           <div>
-            <dt>search depth</dt>
+            <dt>{t("projects.depth")}</dt>
             <dd>{p.search_depth}</dd>
           </div>
           {scan && (
             <div>
-              <dt>scan</dt>
+              <dt>{t("projects.scan")}</dt>
               <dd className={scan.ok ? "hello-ok" : "hello-bad"} title={scan.detail}>
-                {scan.ok ? "✓ ok" : "✗ failed"}
+                {scan.ok ? t("projects.scanOk") : t("projects.scanFailed")}
               </dd>
             </div>
           )}
         </dl>
-        {none && <p className="hello-bad">no git repo under {p.host_root}</p>}
+        {none && <p className="hello-bad">{t("projects.none", { dir: p.host_root })}</p>}
         {scan && !scan.ok && <p className="hello-bad">{scan.detail}</p>}
         {p.sample.length > 0 && (
           <div className="hello-chips hello-proj-sample">
@@ -292,12 +309,12 @@ function Projects({ data }: { data: SetupData }) {
               </span>
             ))}
             {p.repos > Math.min(SAMPLE, p.sample.length) && (
-              <span className="muted">+{p.repos - Math.min(SAMPLE, p.sample.length)} more</span>
+              <span className="muted">{t("projects.more", { n: p.repos - Math.min(SAMPLE, p.sample.length) })}</span>
             )}
           </div>
         )}
         <div className="hello-proj-roots muted">
-          roots{" "}
+          {t("projects.roots")}{" "}
           {p.roots.map((r) => (
             <code key={r.path}>
               {r.path}
@@ -341,8 +358,8 @@ function DirBrowser({ start, onPick, onClose }: { start: string; onPick: (dir: s
   }, [at]);
   const trail = crumbs(data?.path ?? at);
   return (
-    <div className="hello-browse" role="group" aria-label="Choose the projects dir">
-      <nav className="hello-crumbs" aria-label="host dir">
+    <div className="hello-browse" role="group" aria-label={t("browse.aria")}>
+      <nav className="hello-crumbs" aria-label={t("browse.crumbs")}>
         {trail.map((c, i) => (
           <span key={c.path}>
             {i > 1 && <i aria-hidden="true">/</i>}
@@ -368,7 +385,7 @@ function DirBrowser({ start, onPick, onClose }: { start: string; onPick: (dir: s
             <button type="button" onClick={() => setAt(data?.parent ?? parentPath(at))}>
               <span className="hello-dir up" aria-hidden="true" />
               <span className="hello-dir-name">..</span>
-              <span className="muted">up</span>
+              <span className="muted">{t("browse.up")}</span>
             </button>
           </li>
         )}
@@ -377,22 +394,24 @@ function DirBrowser({ start, onPick, onClose }: { start: string; onPick: (dir: s
             <button type="button" onClick={() => setAt(childPath(data.path, e.name))}>
               <span className={`hello-dir${e.git ? " git" : ""}`} aria-hidden="true" />
               <span className="hello-dir-name">{e.name}</span>
-              {e.git && <span className="hello-badge ok">git</span>}
+              {e.git && <span className="hello-badge ok">{t("browse.git")}</span>}
               <span className="hello-dir-go" aria-hidden="true">
                 ›
               </span>
             </button>
           </li>
         ))}
-        {data && data.entries.length === 0 && <li className="muted hello-browse-empty">no subdirs</li>}
-        {data?.truncated && <li className="muted hello-browse-empty">first {data.entries.length} shown</li>}
+        {data && data.entries.length === 0 && <li className="muted hello-browse-empty">{t("browse.empty")}</li>}
+        {data?.truncated && (
+          <li className="muted hello-browse-empty">{t("browse.truncated", { n: data.entries.length })}</li>
+        )}
       </ul>
       <div className="hello-browse-foot">
         <span className="muted">
-          {data ? `${plural(data.repos, "git repo")} directly here` : loading ? "reading…" : ""}
+          {data ? t("browse.repos", { n: data.repos }) : loading ? t("browse.reading") : ""}
         </span>
         <button type="button" className="btn small" onClick={onClose}>
-          Cancel
+          {t("browse.cancel")}
         </button>
         <button
           type="button"
@@ -400,7 +419,7 @@ function DirBrowser({ start, onPick, onClose }: { start: string; onPick: (dir: s
           disabled={!data || !!error || loading}
           onClick={() => data && !loading && onPick(data.path)}
         >
-          Use this dir
+          {t("browse.use")}
         </button>
       </div>
     </div>
@@ -421,37 +440,37 @@ export function PlanCard({
   onCancel: () => void;
 }) {
   return (
-    <section className="hello-plan" aria-label="the change, checked">
+    <section className="hello-plan" aria-label={t("plan.aria")}>
       <header>
-        <b>✓ checked</b>
-        <span className="muted">the launcher ran every check on this host</span>
+        <b>{t("plan.checked")}</b>
+        <span className="muted">{t("plan.checkedNote")}</span>
       </header>
       <div className="hello-plan-move">
-        <span className="hello-proj-label">from</span>
+        <span className="hello-proj-label">{t("plan.from")}</span>
         <code className="old">{plan.from}</code>
-        <span className="hello-proj-label">to</span>
+        <span className="hello-proj-label">{t("plan.to")}</span>
         <code className="new">{plan.to}</code>
       </div>
       <dl className="hello-proj-stats">
         <div>
-          <dt>repos</dt>
+          <dt>{t("plan.repos")}</dt>
           <dd className={plan.repos === 0 ? "hello-warn" : ""}>{plan.repos}</dd>
         </div>
         <div>
-          <dt>trusted paths</dt>
+          <dt>{t("plan.trusted")}</dt>
           <dd>{plan.trusted.length}</dd>
         </div>
         <div>
-          <dt>lose trust</dt>
+          <dt>{t("plan.loseTrust")}</dt>
           <dd className={plan.loses_trust.length ? "hello-warn" : ""}>{plan.loses_trust.length}</dd>
         </div>
         <div>
-          <dt>restarts</dt>
+          <dt>{t("plan.restarts")}</dt>
           <dd>{plan.services.length + 1}</dd>
         </div>
       </dl>
       <div className="hello-plan-block">
-        <h3>roots</h3>
+        <h3>{t("plan.roots")}</h3>
         <ul className="hello-plan-map">
           {plan.roots.map((r) => (
             <li key={r.path}>
@@ -464,7 +483,7 @@ export function PlanCard({
       </div>
       {plan.trusted.length > 0 && (
         <div className="hello-plan-block">
-          <h3>trusted paths move</h3>
+          <h3>{t("plan.trustedMove")}</h3>
           <ul className="hello-plan-map">
             {plan.trusted.map((t) => (
               <li key={t.path} className="moved">
@@ -480,8 +499,8 @@ export function PlanCard({
       )}
       {plan.loses_trust.length > 0 && (
         <div className="hello-plan-block warn">
-          <h3>! lose folder trust</h3>
-          <p className="muted">created here by the launcher; trusted by their old path only</p>
+          <h3>{t("plan.loseTrustHead")}</h3>
+          <p className="muted">{t("plan.loseTrustNote")}</p>
           <ul className="hello-plan-map">
             {plan.loses_trust.map((d) => (
               <li key={d}>
@@ -492,7 +511,7 @@ export function PlanCard({
         </div>
       )}
       <div className="hello-plan-block">
-        <h3>restarts</h3>
+        <h3>{t("plan.restarts")}</h3>
         <div className="hello-chips">
           {[...plan.services, "launcher"].map((s) => (
             <span key={s} className="chip">
@@ -502,7 +521,7 @@ export function PlanCard({
         </div>
       </div>
       <footer>
-        <span className="muted">.env is backed up first; a failed start puts it back</span>
+        <span className="muted">{t("plan.backup")}</span>
         {/* aria-disabled while busy: a refused Apply keeps the focus on it */}
         <button
           type="button"
@@ -510,7 +529,7 @@ export function PlanCard({
           onClick={() => !busy && onCancel()}
           aria-disabled={busy || undefined}
         >
-          Cancel
+          {t("plan.cancel")}
         </button>
         <button
           type="button"
@@ -518,7 +537,7 @@ export function PlanCard({
           onClick={() => !busy && onApply()}
           aria-disabled={busy || undefined}
         >
-          Apply
+          {t("plan.apply")}
         </button>
       </footer>
     </section>
@@ -531,14 +550,14 @@ function Applying({ plan, phase }: { plan: RootPlan; phase: ReturnType<typeof ap
   useEffect(() => ref.current?.focus({ preventScroll: true }), []); // Apply unmounted the editor: focus lands here
   const at = phase === "restarting" ? 1 : 0;
   const steps = [
-    ["rewrite .env", ".env backed up, PROJECTS_ROOT set"],
-    ["restart", `${plan.services.join(" · ")} · launcher`],
-    ["reload", "this page, once they run on the new dir"],
+    [t("apply.env"), t("apply.envWhat")],
+    [t("apply.restart"), t("apply.restartWhat", { services: plan.services.join(" · ") })],
+    [t("apply.reload"), t("apply.reloadWhat")],
   ];
   return (
     <section ref={ref} tabIndex={-1} className="hello-plan hello-applying" role="status" aria-live="polite">
       <header>
-        <b>Moving the projects dir</b>
+        <b>{t("apply.heading")}</b>
         <span className="hello-dots" aria-hidden="true">
           <i className="on" />
           <i />
@@ -546,9 +565,9 @@ function Applying({ plan, phase }: { plan: RootPlan; phase: ReturnType<typeof ap
         </span>
       </header>
       <div className="hello-plan-move">
-        <span className="hello-proj-label">from</span>
+        <span className="hello-proj-label">{t("plan.from")}</span>
         <code className="old">{plan.from}</code>
-        <span className="hello-proj-label">to</span>
+        <span className="hello-proj-label">{t("plan.to")}</span>
         <code className="new">{plan.to}</code>
       </div>
       <ol className="hello-progress">
@@ -656,10 +675,8 @@ function RootEditor({ current }: { current: string }) {
   return (
     <div className="hello-root">
       <div className="hello-subhead">
-        <b>Move it</b>
-        <span className="muted">
-          type a host dir or browse · Check runs the launcher&apos;s checks · nothing changes until Apply
-        </span>
+        <b>{t("root.heading")}</b>
+        <span className="muted">{t("root.note")}</span>
       </div>
       <form
         className="hello-root-row"
@@ -675,7 +692,7 @@ function RootEditor({ current }: { current: string }) {
             spellCheck={false}
             autoCapitalize="off"
             autoComplete="off"
-            aria-label="projects dir"
+            aria-label={t("root.input")}
             aria-invalid={!!error}
             value={draft}
             onChange={(e) => {
@@ -684,7 +701,7 @@ function RootEditor({ current }: { current: string }) {
             }}
           />
           <button ref={browseRef} type="button" onClick={() => setBrowsing((b) => !b)} aria-expanded={browsing}>
-            Browse…
+            {t("root.browse")}
           </button>
         </div>
         {/* aria-disabled while busy: a disabled button drops the focus the click put on it */}
@@ -694,10 +711,10 @@ function RootEditor({ current }: { current: string }) {
           aria-disabled={busy || undefined}
           disabled={target === "" || same}
         >
-          {busy && !plan ? "Checking…" : "Check"}
+          {busy && !plan ? t("root.checking") : t("root.check")}
         </button>
       </form>
-      {same && !plan && <p className="muted hello-root-hint">this is the current dir — pick another to move to</p>}
+      {same && !plan && <p className="muted hello-root-hint">{t("root.same")}</p>}
       {browsing && (
         <DirBrowser
           start={target.startsWith("/") ? target : current}
@@ -724,16 +741,14 @@ function RootEditor({ current }: { current: string }) {
         <div ref={failureRef} tabIndex={-1} className="flash bad hello-failure" role="alert">
           <i className="dot bad" />
           <span>
-            <b>✗ the move failed · Check again to retry</b>
+            <b>{t("root.failed")}</b>
             <span>{failure.reason}</span>
             <span>{failure.env}</span>
-            <span className="muted">
-              log <code>{failure.log}</code>
-            </span>
+            <span className="muted">{tx("root.log", { path: <code>{failure.log}</code> })}</span>
           </span>
         </div>
       )}
-      {plan && stale && <p className="muted hello-root-hint">the path changed since the check — Check again</p>}
+      {plan && stale && <p className="muted hello-root-hint">{t("root.stale")}</p>}
       {plan && !stale && (
         <PlanCard
           plan={plan}
@@ -756,7 +771,12 @@ type Detect = {
   recheck: () => void;
 };
 
-const commandWords = (c: Invocation) => [c.command, ...c.args].join(" ") + (c.via_shell ? " (via shell)" : "");
+const commandWords = (c: Invocation) => {
+  const words = [c.command, ...c.args].join(" ");
+  return c.via_shell ? t("agents.viaShell", { words }) : words;
+};
+// the launch.commands head of the line to paste (YAML keys: identifiers, never translated)
+const YAML_HEAD = "launch:\n  commands:\n";
 // an existing launcher's own invocation (one no allowlist entry matches: its row still names what it runs)
 const launcherWords = (agents: AgentSettingsData, key: string) => {
   const l = agents.doc.launchers.find((x) => x.key === key);
@@ -766,60 +786,63 @@ const launcherWords = (agents: AgentSettingsData, key: string) => {
 function HarnessCard({ h, commands, resolved }: { h: Harness; commands: Invocation[]; resolved: Resolved[] }) {
   const st = harnessState(h, resolved);
   return (
-    <article className={`hello-harness ${st.tone}`} aria-label={`${h.label}: ${st.badge}`}>
+    <article className={`hello-harness ${st.tone}`} aria-label={t("harness.aria", { label: h.label, badge: st.badge })}>
       <header>
         <b>{h.label}</b>
         <span className={`hello-badge ${st.tone}`}>{st.badge}</span>
-        {!h.launchable && <span className="hello-badge warn">not supported yet</span>}
+        {!h.launchable && <span className="hello-badge warn">{t("harness.notSupported")}</span>}
       </header>
       {h.found ? (
         <>
           <div className="hello-ver">
-            {h.version ?? (h.type === "file" ? <span className="hello-bad">version: {h.version_error}</span> : null)}
-            {h.type !== "file" && <span className="muted">shell {h.type} · version not run</span>}
+            {h.version ??
+              (h.type === "file" ? (
+                <span className="hello-bad">{t("harness.versionError", { error: h.version_error ?? "" })}</span>
+              ) : null)}
+            {h.type !== "file" && <span className="muted">{t("harness.shellNoVersion", { type: h.type ?? "" })}</span>}
           </div>
           {h.path && <code className="hello-path">{h.path}</code>}
         </>
       ) : (
-        <div className="muted">
-          <code>{h.command}</code> · not installed (not on PATH)
-        </div>
+        <div className="muted">{tx("harness.notInstalled", { command: <code>{h.command}</code> })}</div>
       )}
       {h.launchable ? (
         <div className="hello-allowed">
           <span className={h.allowed.length === 0 && h.found ? "hello-warn" : "muted"}>
             {h.allowed.length === 0
-              ? `no ${h.label} launcher allowed`
-              : `allowed launchers of the ${h.label} kind (own name or a wrapper):`}
+              ? t("harness.noneAllowed", { label: h.label })
+              : t("harness.allowedOfKind", { label: h.label })}
           </span>
           {h.allowed.map((i) => {
             const r = resolved.find((x) => x.at === i);
             return (
               <span key={i} className={r?.found === false ? "hello-bad" : r?.found ? "hello-ok" : "muted"}>
                 <code>{commands[i] ? commandWords(commands[i]) : "?"}</code>{" "}
-                {r && r.found !== null ? (r.found ? `✓ ${r.type}` : "✗ not found") : "unknown"}
+                {r && r.found !== null
+                  ? r.found
+                    ? t("harness.resolvedFound", { type: r.type ?? "" })
+                    : t("harness.resolvedMissing")
+                  : t("harness.unknown")}
               </span>
             );
           })}
         </div>
       ) : (
-        <div className="muted">busyyaks cannot launch it yet</div>
+        <div className="muted">{t("harness.cannotLaunch")}</div>
       )}
       {h.found && h.allow_note && <div className="hello-warn">{h.allow_note}</div>}
       {h.found && h.launchable && h.allowed.length === 0 && h.allow_line && (
         <div className="hello-allow">
-          <span className="muted">
-            add to <code>config/busyyaks.yml</code>:
-          </span>
+          <span className="muted">{tx("harness.addTo", { file: <code>config/busyyaks.yml</code> })}</span>
           <pre>
-            <span className="muted">{"launch:\n  commands:\n"}</span>
+            <span className="muted">{YAML_HEAD}</span>
             {`    ${h.allow_line}`}
           </pre>
           <div className="hello-chips">
-            <CopyChip text={`    ${h.allow_line}`} title="Copy line (the launch.commands item)">
-              <span className="btn small">Copy line</span>
+            <CopyChip text={`    ${h.allow_line}`} title={t("harness.copyLineTitle")}>
+              <span className="btn small">{t("harness.copyLine")}</span>
             </CopyChip>
-            <span className="muted">then restart both:</span>
+            <span className="muted">{t("harness.thenRestart")}</span>
             <RestartBoth />
           </div>
         </div>
@@ -830,14 +853,16 @@ function HarnessCard({ h, commands, resolved }: { h: Harness; commands: Invocati
           href={h.install_url}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Install ${h.label} (opens ${new URL(h.install_url).host})`}
+          aria-label={t("harness.installAria", { label: h.label, host: new URL(h.install_url).host })}
         >
-          Install ↗
+          {t("harness.install")}
         </a>
       )}
     </article>
   );
 }
+
+const INSTALL_LAUNCHER = "deploy/install-launcher.sh";
 
 function Harnesses({ detect, commands }: { detect: Detect; commands: Invocation[] }) {
   const { data, error, checking, recheck } = detect;
@@ -845,25 +870,37 @@ function Harnesses({ detect, commands }: { detect: Detect; commands: Invocation[
   return (
     <div className="hello-harnesses" aria-live="polite" aria-busy={checking}>
       <div className="hello-subhead">
-        <b>Harnesses</b>
-        <span className="muted" title={data ? `${data.elapsed_ms} ms · ${data.shell}` : undefined}>
-          {checking && !data && "checking…"}
-          {data && `${found}/${data.harnesses.length} found · checked ${clock(data.checked_at)}`}
+        <b>{t("harness.heading")}</b>
+        <span
+          className="muted"
+          title={
+            data ? t("harness.elapsed", { ms: data.elapsed_ms.toLocaleString(locale()), shell: data.shell }) : undefined
+          }
+        >
+          {checking && !data && t("harness.checking")}
+          {data && t("harness.found", { found, total: data.harnesses.length, time: clock(data.checked_at) })}
         </span>
         <button type="button" className="btn small" disabled={checking} aria-busy={checking} onClick={recheck}>
-          {checking ? "Checking…" : "Re-check"}
+          {checking ? t("harness.rechecking") : t("harness.recheck")}
         </button>
       </div>
       {error && !checking ? (
         <div className="flash bad hello-unavailable" role="alert">
           <i className="dot bad" />
           <span title={`${error.status} · ${error.message}`}>
-            {error.status === 503 // the API's own status for "launcher unreachable" (SetupAPI.harnesses)
-              ? "✗ launcher not running · start it: "
-              : `✗ harness check failed: ${error.message} · `}
-            <CopyChip text="deploy/install-launcher.sh" title="Copy: deploy/install-launcher.sh">
-              <code>deploy/install-launcher.sh</code>
-            </CopyChip>
+            {tx(
+              error.status === 503 // the API's own status for "launcher unreachable" (SetupAPI.harnesses)
+                ? "harness.launcherDown"
+                : "harness.checkFailed",
+              {
+                error: error.message,
+                cmd: (
+                  <CopyChip text={INSTALL_LAUNCHER} title={t("copy.command", { cmd: INSTALL_LAUNCHER })}>
+                    <code>{INSTALL_LAUNCHER}</code>
+                  </CopyChip>
+                ),
+              },
+            )}
           </span>
         </div>
       ) : (
@@ -871,10 +908,7 @@ function Harnesses({ detect, commands }: { detect: Detect; commands: Invocation[
           {data && !data.allowlist_in_sync && (
             <div className="flash bad" role="alert">
               <i className="dot bad" />
-              <span>
-                ✗ the launcher and the dashboard read different <code>launch.commands</code> · restart both:{" "}
-                <RestartBoth />
-              </span>
+              <span>{tx("harness.outOfSync", { key: <code>launch.commands</code>, restart: <RestartBoth /> })}</span>
             </div>
           )}
           <div className={`hello-harness-grid${checking && data ? " stale" : ""}`}>
@@ -895,10 +929,7 @@ type Draft = { rows: Row[]; def: string };
 const changeCount = (changes: { under: string | null }[]) => {
   const own = changes.filter((c) => !c.under).length;
   const follow = changes.length - own;
-  return [
-    own ? `${plural(own, "agent type")} change` : "",
-    follow ? `${follow} follow${follow === 1 ? "s" : ""} the lead` : "",
-  ]
+  return [own ? t("agents.typesChange", { n: own }) : "", follow ? t("agents.followLead", { n: follow }) : ""]
     .filter(Boolean)
     .join(" · ");
 };
@@ -915,11 +946,16 @@ type SaveState = {
 
 function hostCell(r: Row, detect: Detect) {
   if (r.at < 0) return <span className="muted">—</span>;
-  if (detect.error || !detect.data) return <span className="muted">{detect.checking ? "…" : "unknown"}</span>;
+  if (detect.error || !detect.data)
+    return <span className="muted">{detect.checking ? "…" : t("harness.unknown")}</span>;
   const c = detect.data.commands.find((x) => x.at === r.at);
-  if (!c) return <span className="muted">unknown</span>;
-  if (c.found === null) return <span className="muted">unknown</span>; // the launcher has not read it yet
-  return c.found ? <span className="hello-ok">✓ {c.type}</span> : <span className="hello-bad">✗ not found</span>;
+  if (!c) return <span className="muted">{t("harness.unknown")}</span>;
+  if (c.found === null) return <span className="muted">{t("harness.unknown")}</span>; // the launcher has not read it yet
+  return c.found ? (
+    <span className="hello-ok">{t("harness.resolvedFound", { type: c.type ?? "" })}</span>
+  ) : (
+    <span className="hello-bad">{t("harness.resolvedMissing")}</span>
+  );
 }
 
 function Agents({
@@ -964,58 +1000,61 @@ function Agents({
     () =>
       [...new Set(rows.map((r) => (r.at >= 0 ? agents.commands[r.at]!.kind : "")))].map((k) => ({
         kind: k,
-        label: k ? (kindLabels[k] ?? `${k} (no harness in config/harnesses.yml)`) : "not allowed on this host",
+        label: k ? (kindLabels[k] ?? t("agents.kindNoHarness", { kind: k })) : t("agents.notAllowed"),
       })),
     [rows, agents.commands, kindLabels],
   );
   // the first view says what to do; an error shows red only once the operator changed something
-  const pristine = !dirty && problem === "pick at least one command";
+  const pristine = !dirty && problem === t("rows.none");
   const baseDef = defaultOf(agents);
-  const defMove = def !== baseDef ? `default ${baseDef || "—"} → ${def}` : `default: ${def}`;
+  const defMove =
+    def !== baseDef ? t("agents.defaultMove", { from: baseDef || "—", to: def }) : t("agents.default", { def });
   const status = pristine
-    ? "0 launchers in use · tick use on a command"
+    ? t("agents.pristine")
     : (problem ??
       (changes.length
-        ? `${defMove} · ${changeCount(changes)}`
+        ? t("agents.statusChanges", { move: defMove, changes: changeCount(changes) })
         : dirty
-          ? `${defMove} · the launchers change`
-          : `default: ${def} · nothing changes`));
+          ? t("agents.statusLaunchersChange", { move: defMove })
+          : t("agents.statusNothing", { def })));
 
   return (
     <section className="hello-step">
-      <StepHeading>Agents</StepHeading>
+      <StepHeading>{stepLabel("agents")}</StepHeading>
       <Harnesses detect={detect} commands={agents.commands} />
       <div className="hello-subhead">
-        <b>Launchers</b>
+        <b>{t("agents.launchers")}</b>
         <span className="muted">
-          <span title={`revision ${agents.revision.id} · by ${agents.revision.author}`}>
-            {plural(agents.commands.length, "command")} allowed on this host · saved {day(agents.revision.at)}
+          <span title={t("agents.revisionTitle", { id: agents.revision.id, author: agents.revision.author })}>
+            {t("agents.allowed", { n: agents.commands.length, day: day(agents.revision.at) })}
           </span>
         </span>
       </div>
       {agents.error && (
         <div className="flash bad" role="alert">
           <i className="dot bad" />
-          <span>the saved launchers do not run: {agents.error}</span>
+          <span>{t("agents.savedDoNotRun", { error: agents.error })}</span>
         </div>
       )}
       <table className="hello-agents">
         <thead>
           <tr>
-            <th>use</th>
-            <th>command</th>
-            <th>host</th>
-            <th>key</th>
-            <th>label</th>
-            <th>default</th>
+            <th>{t("agents.colUse")}</th>
+            <th>{t("agents.colCommand")}</th>
+            <th>{t("agents.colHost")}</th>
+            <th>{t("agents.colKey")}</th>
+            <th>{t("agents.colLabel")}</th>
+            <th>{t("agents.colDefault")}</th>
           </tr>
         </thead>
         {kinds.map((g) => (
           <tbody key={g.kind}>
             <tr className="group">
               <th colSpan={6} scope="rowgroup">
-                {g.label} ·{" "}
-                {plural(rows.filter((r) => (r.at >= 0 ? agents.commands[r.at]!.kind : "") === g.kind).length, "row")}
+                {t("agents.groupRows", {
+                  label: g.label,
+                  n: rows.filter((r) => (r.at >= 0 ? agents.commands[r.at]!.kind : "") === g.kind).length,
+                })}
               </th>
             </tr>
             {rows.map((r, i) => {
@@ -1026,7 +1065,7 @@ function Agents({
                   <td>
                     <input
                       type="checkbox"
-                      aria-label={`use ${r.key}`}
+                      aria-label={t("agents.useAria", { key: r.key })}
                       checked={r.use}
                       disabled={!c}
                       onChange={(e) => set(i, { use: e.target.checked })}
@@ -1038,17 +1077,17 @@ function Agents({
                     ) : (
                       <>
                         <code>{launcherWords(agents, r.key)}</code>{" "}
-                        <span className="hello-bad">not allowed on this host</span>
+                        <span className="hello-bad">{t("agents.notAllowed")}</span>
                       </>
                     )}
                   </td>
                   <td>{hostCell(r, detect)}</td>
-                  <td data-label="key">
+                  <td data-label={t("agents.colKey")}>
                     <input
                       value={r.key}
                       disabled={r.existing || !r.use}
                       spellCheck={false}
-                      aria-label={`key of ${r.key}`}
+                      aria-label={t("agents.keyAria", { key: r.key })}
                       onChange={(e) =>
                         setDraft({
                           rows: rows.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)),
@@ -1057,22 +1096,26 @@ function Agents({
                       }
                     />
                   </td>
-                  <td data-label="label">
+                  <td data-label={t("agents.colLabel")}>
                     <input
                       value={r.label}
                       disabled={!r.use}
-                      aria-label={`label of ${r.key}`}
+                      aria-label={t("agents.labelAria", { key: r.key })}
                       onChange={(e) => set(i, { label: e.target.value })}
                     />
                   </td>
                   <td
-                    data-label="default"
-                    title={r.use ? undefined : c ? "tick use first" : "not allowed on this host"}
+                    className="hello-def"
+                    data-label={t("agents.colDefault")}
+                    title={r.use ? undefined : c ? t("agents.tickFirst") : t("agents.notAllowed")}
                   >
                     <input
                       type="radio"
                       name="hello-default"
-                      aria-label={`default ${r.key}${r.use ? "" : c ? " (tick use first)" : " (not allowed on this host)"}`}
+                      aria-label={t(
+                        r.use ? "agents.defaultAria" : c ? "agents.defaultAriaTick" : "agents.defaultAriaNotAllowed",
+                        { key: r.key },
+                      )}
                       checked={def === r.key && r.use}
                       disabled={!r.use}
                       onChange={() => setDraft({ rows, def: r.key })}
@@ -1085,33 +1128,28 @@ function Agents({
         ))}
       </table>
       {dropped.length > 0 && (
-        <p className="hello-bad">
-          removed on Save (not allowed on this host any more): {dropped.map((r) => r.key).join(", ")}
-        </p>
+        <p className="hello-bad">{t("agents.dropped", { keys: dropped.map((r) => r.key).join(", ") })}</p>
       )}
       {missing.length > 0 && (
-        <p className="hello-warn">
-          {plural(missing.length, "used launcher")} not found on the host: {missing.join(", ")}
-        </p>
+        <p className="hello-warn">{t("agents.usedMissing", { n: missing.length, list: missing.join(", ") })}</p>
       )}
       <p className="muted hello-host">
-        more commands: <code>config/busyyaks.yml</code> <code>launch.commands</code> → restart both: <RestartBoth />
-        {firstRun ? (
-          " · every field: settings cog → Agents & launchers (after setup)"
-        ) : (
-          <>
-            {" "}
-            · every field: <Link to="/settings">Agents &amp; launchers</Link>
-          </>
-        )}
+        {tx("agents.moreCommands", {
+          file: <code>config/busyyaks.yml</code>,
+          key: <code>launch.commands</code>,
+          restart: <RestartBoth />,
+        })}
+        {firstRun
+          ? t("agents.everyFieldLater")
+          : tx("agents.everyField", { link: <Link to="/settings">{t("agents.settingsLink")}</Link> })}
       </p>
       {changes.length > 0 && (
-        <table className="hello-changes" aria-label="what Save changes">
+        <table className="hello-changes" aria-label={t("agents.changesAria")}>
           <thead>
             <tr>
-              <th>agent type</th>
-              <th>launchers now</th>
-              <th>after Save</th>
+              <th>{t("agents.colType")}</th>
+              <th>{t("agents.colNow")}</th>
+              <th>{t("agents.colAfter")}</th>
             </tr>
           </thead>
           <tbody>
@@ -1121,9 +1159,9 @@ function Agents({
                   {c.label}
                   {c.under && (
                     <span className="muted">
-                      {" "}
-                      · runs {agents.doc.agent_types.find((t) => t.key === c.under)?.label ?? c.under}
-                      &apos;s launcher
+                      {t("agents.runsLeads", {
+                        lead: agents.doc.agent_types.find((x) => x.key === c.under)?.label ?? c.under,
+                      })}
                     </span>
                   )}
                 </td>
@@ -1143,7 +1181,7 @@ function Agents({
         <span className="hello-chips">
           {edited && (
             <button type="button" className="btn" onClick={discard}>
-              Discard
+              {t("agents.discard")}
             </button>
           )}
           <button
@@ -1152,7 +1190,13 @@ function Agents({
             disabled={!!problem || saveState.saving || (!dirty && !firstRun)}
             onClick={save}
           >
-            {saveState.saving ? "Saving…" : firstRun ? (dirty ? "Save & continue" : "Continue") : "Save launchers"}
+            {saveState.saving
+              ? t("agents.saving")
+              : firstRun
+                ? dirty
+                  ? t("agents.saveContinue")
+                  : t("agents.continue")
+                : t("agents.save")}
           </button>
         </span>
       </div>
@@ -1165,7 +1209,7 @@ function Agents({
       {saveState.saved !== null && !dirty && (
         <div className="flash ok" role="status" id="hello-saved" tabIndex={-1}>
           <i className="dot ok" />
-          <span>saved · revision {saveState.saved}</span>
+          <span>{t("agents.saved", { id: saveState.saved })}</span>
         </div>
       )}
       {saveState.error && (
@@ -1173,8 +1217,8 @@ function Agents({
           <i className="dot bad" />
           <span>{why(saveState.error)}</span>
           {saveState.error instanceof ApiError && saveState.error.status === 409 && (
-            <button type="button" className="btn small" title="discards your edits" onClick={reload}>
-              Load the newest revision
+            <button type="button" className="btn small" title={t("agents.discardsTitle")} onClick={reload}>
+              {t("agents.loadNewest")}
             </button>
           )}
         </div>
@@ -1208,7 +1252,7 @@ export function ReadyFacts({
   firstRun?: boolean;
   onEdit?: ((s: StepKey) => void) | null;
 }) {
-  const edit = (s: StepKey, label = "Edit") =>
+  const edit = (s: StepKey, label = t("facts.edit")) =>
     onEdit && (
       <button type="button" className="btn small" onClick={() => onEdit(s)}>
         {label}
@@ -1219,12 +1263,12 @@ export function ReadyFacts({
   const hd = harnesses?.data;
   return (
     <dl className="hello-facts">
-      <dt>skin</dt>
+      <dt>{t("facts.skin")}</dt>
       <dd>
         {skinName()}
         {edit("skin")}
       </dd>
-      <dt>repos</dt>
+      <dt>{t("facts.repos")}</dt>
       <dd>
         {data.projects.repos}
         {data.projects.host_root && <code>{data.projects.host_root}</code>}
@@ -1232,14 +1276,14 @@ export function ReadyFacts({
       </dd>
       {gitHost !== undefined && (
         <>
-          <dt>git host</dt>
+          <dt>{t("facts.gitHost")}</dt>
           <dd>
             {gitHost.data ? (
               <span className={gitHost.data.current ? "" : "muted"}>{summaryLine(gitHost.data.current)}</span>
             ) : gitHost.error ? (
-              <span className="hello-bad">unavailable · {gitHost.error.message}</span>
+              <span className="hello-bad">{t("facts.unavailable", { error: gitHost.error.message })}</span>
             ) : (
-              "checking…"
+              t("facts.checking")
             )}
             {edit("git")}
           </dd>
@@ -1247,7 +1291,7 @@ export function ReadyFacts({
       )}
       {harnesses !== undefined && (
         <>
-          <dt>harnesses</dt>
+          <dt>{t("facts.harnesses")}</dt>
           <dd>
             {hd ? (
               hd.harnesses.map((h) => (
@@ -1256,15 +1300,15 @@ export function ReadyFacts({
                 </span>
               ))
             ) : harnesses?.error ? (
-              <span className="hello-bad">unavailable · {harnesses.error.message}</span>
+              <span className="hello-bad">{t("facts.unavailable", { error: harnesses.error.message })}</span>
             ) : (
-              "checking…"
+              t("facts.checking")
             )}
             {edit("agents")}
           </dd>
         </>
       )}
-      <dt>launchers</dt>
+      <dt>{t("facts.launchers")}</dt>
       <dd>
         {summary.launchers.map((l) => (
           <span key={l.key} className={l.problem ? "hello-bad" : ""}>
@@ -1273,7 +1317,7 @@ export function ReadyFacts({
         ))}
         {edit("agents")}
       </dd>
-      <dt>default</dt>
+      <dt>{t("facts.default")}</dt>
       <dd>
         {summary.launchers.find((l) => l.key === summary.def)?.problem ? (
           <span className="hello-bad">
@@ -1284,31 +1328,31 @@ export function ReadyFacts({
         )}
         {edit("agents")}
       </dd>
-      <dt>checks</dt>
+      <dt>{t("facts.checks")}</dt>
       <dd>
-        {checks.length - failed.length}/{checks.length} ok
+        {t("checks.ok", { ok: checks.length - failed.length, total: checks.length })}
         {failed.map((c) => (
           <span key={c.key} className="hello-bad">
             ✗ {c.label}
           </span>
         ))}
-        {edit("checks", "View")}
+        {edit("checks", t("facts.view"))}
       </dd>
       {dr && (
         <>
-          <dt>daily report</dt>
+          <dt>{t("facts.dailyReport")}</dt>
           <dd>
             {dr.configured ? (
               <code>{dr.schedule}</code>
             ) : (
-              <span className="hello-bad">{dr.saved ? `✗ ${dr.reason}` : "✗ not set up"}</span>
+              <span className="hello-bad">{dr.saved ? `✗ ${dr.reason}` : t("facts.notSetUp")}</span>
             )}
             {onEdit &&
               (firstRun ? (
-                <span className="muted">after setup: settings cog → Daily report</span>
+                <span className="muted">{t("facts.dailyLater")}</span>
               ) : (
-                <Link className="btn small" to="/settings/daily-report" aria-label="Edit the daily report settings">
-                  Edit
+                <Link className="btn small" to="/settings/daily-report" aria-label={t("facts.dailyEditAria")}>
+                  {t("facts.edit")}
                 </Link>
               ))}
           </dd>
@@ -1338,7 +1382,7 @@ export function Hello() {
 
   const firstRun = data ? data.completed === null : true;
   const step = stepFrom(params.get("step"), !firstRun);
-  useTitle(`hello · ${STEP_LABELS[step]}`);
+  useTitle(t("frame.title", { step: stepLabel(step) }));
 
   const agents = saved && data && saved.revision.id >= data.agents.revision.id ? saved : (data?.agents ?? null);
   const base = useMemo((): Draft | null => {
@@ -1375,7 +1419,7 @@ export function Hello() {
   const guarded = (leave: () => void) => () => {
     if (dirty) {
       go("agents");
-      setFlash("unsaved launchers · Save or Discard");
+      setFlash(t("agents.unsavedFlash"));
       window.setTimeout(() => document.getElementById("hello-savebar")?.focus(), 0);
       return;
     }
@@ -1442,7 +1486,7 @@ export function Hello() {
       .filter((r) => r.existing)
       .map((r) => {
         const host = resolved?.find((c) => c.at === r.at);
-        const problem = r.at < 0 ? "not allowed on this host" : host?.found === false ? "not found on the host" : null;
+        const problem = r.at < 0 ? t("agents.notAllowed") : host?.found === false ? t("summary.notFound") : null;
         return { key: r.key, label: r.label, problem };
       });
     return { launchers, def: defaultOf(agents) || "—" };
@@ -1456,25 +1500,25 @@ export function Hello() {
     const host: Check = missing.length
       ? {
           key: "host",
-          label: "Launchers on host",
+          label: t("checks.hostLabel"),
           ok: false,
-          detail: `not found: ${missing.join(", ")}`,
+          detail: t("checks.hostMissing", { list: missing.join(", ") }),
         }
       : {
           key: "host",
-          label: "Launchers on host",
+          label: t("checks.hostLabel"),
           ok: true,
-          detail: `${used}/${used} found`,
+          detail: t("checks.hostFound", { found: used, total: used }),
         };
     return [...data.checks, host];
   }, [data, resolved, base]);
   const usable = summary ? summary.launchers.filter((l) => !l.problem).length : 0;
   const issues = [
-    ...(summary && usable === 0 ? ["no usable launcher"] : []),
-    ...(summary && summary.def === "—" ? ["no default launcher"] : []),
+    ...(summary && usable === 0 ? [t("summary.noUsable")] : []),
+    ...(summary && summary.def === "—" ? [t("summary.noDefault")] : []),
     ...checks.filter((c) => !c.ok).map((c) => c.label),
-    ...(hr.error ? ["harness check"] : []),
-    ...(hr.data && !hr.data.allowlist_in_sync ? ["launch.commands out of sync"] : []),
+    ...(hr.error ? [t("summary.harnessCheck")] : []),
+    ...(hr.data && !hr.data.allowlist_in_sync ? [t("summary.outOfSync")] : []),
   ];
 
   const prompt = data
@@ -1500,7 +1544,7 @@ export function Hello() {
   return (
     <div className="hello">
       <header className="hello-top">
-        <nav aria-label="Setup steps">
+        <nav aria-label={t("frame.stepsNav")}>
           <ol className="hello-steps">
             {STEP_KEYS.map((s, i) => (
               <li
@@ -1512,12 +1556,18 @@ export function Hello() {
                 <button
                   type="button"
                   aria-current={s === step ? "step" : undefined}
-                  aria-label={`${STEP_LABELS[s]}${marks[s] ? " · needs attention" : ""}${s === "agents" && dirty ? " · unsaved" : ""}`}
+                  aria-label={[
+                    stepLabel(s),
+                    marks[s] ? t("step.needsAttention") : "",
+                    s === "agents" && dirty ? t("step.unsaved") : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   disabled={!data}
                   onClick={() => go(s)}
                 >
                   <span>{marks[s] ?? i + 1}</span>
-                  <em>{STEP_LABELS[s]}</em>
+                  <em>{stepLabel(s)}</em>
                   {s === "agents" && dirty && <i className="hello-dirty" aria-hidden="true" />}
                 </button>
               </li>
@@ -1529,18 +1579,18 @@ export function Hello() {
             type="button"
             className="btn small"
             disabled={finishing}
-            title="reopen any time: settings cog → Setup"
+            title={t("frame.reopenHint")}
             onClick={guarded(() => void finish())}
           >
-            Skip setup
+            {t("frame.skip")}
           </button>
         ) : (
           <button type="button" className="btn small" onClick={guarded(close)}>
-            Close
+            {t("frame.close")}
           </button>
         )}
       </header>
-      {error && !data && <ErrorState error={error} what="setup" retry={reload} />}
+      {error && !data && <ErrorState error={error} what={t("frame.errorWhat")} retry={reload} />}
       {!data && !error && <Boot checks={null} onNext={() => {}} />}
       {showBoot && data && (
         <Boot
@@ -1565,7 +1615,12 @@ export function Hello() {
                 rechecking={refreshing}
               />
             )}
-            {step === "skin" && <Skin />}
+            {step === "skin" && (
+              <>
+                <Skin />
+                <Language unsaved={dirty} />
+              </>
+            )}
             {step === "projects" && <Projects data={data} />}
             {step === "git" && <GitHost />}
             {step === "agents" && (
@@ -1591,13 +1646,13 @@ export function Hello() {
             {step === "summary" && summary && (
               <section className="hello-step">
                 <StepHeading>
-                  {firstRun ? (issues.length ? "Not ready" : "Ready") : "Setup"}
-                  {issues.length > 0 && <span className="hello-bad"> · {plural(issues.length, "issue")}</span>}
+                  {firstRun ? (issues.length ? t("summary.notReady") : t("summary.ready")) : t("summary.setup")}
+                  {issues.length > 0 && <span className="hello-bad"> {t("summary.issues", { n: issues.length })}</span>}
                 </StepHeading>
                 {issues.length > 0 && <p className="hello-bad">✗ {issues.join(" · ")}</p>}
                 {data.completed && (
                   <p className="muted">
-                    set up by {data.completed.author} · {day(data.completed.at)}
+                    {t("summary.setUpBy", { author: data.completed.author, day: day(data.completed.at) })}
                   </p>
                 )}
                 <ReadyFacts
@@ -1618,11 +1673,11 @@ export function Hello() {
                       disabled={finishing}
                       onClick={guarded(() => void finish())}
                     >
-                      {finishing ? "Finishing…" : issues.length ? "Open anyway" : "Open busyyaks"}
+                      {finishing ? t("summary.finishing") : issues.length ? t("summary.openAnyway") : t("summary.open")}
                     </button>
                   ) : (
                     <button type="button" className="btn primary" onClick={guarded(close)}>
-                      Done
+                      {t("summary.done")}
                     </button>
                   )}
                 </div>
@@ -1631,14 +1686,14 @@ export function Hello() {
             <div className="hello-nav">
               {at > 0 ? (
                 <button type="button" className="btn" onClick={() => go(STEP_KEYS[at - 1]!)}>
-                  Back
+                  {t("frame.back")}
                 </button>
               ) : (
                 <span />
               )}
               {at < STEP_KEYS.length - 1 && (
                 <button type="button" className="btn" onClick={() => go(STEP_KEYS[at + 1]!)}>
-                  Next
+                  {t("frame.next")}
                 </button>
               )}
             </div>
