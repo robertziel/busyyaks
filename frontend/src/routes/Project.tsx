@@ -18,6 +18,8 @@ import { ErrorState, Loading, RefreshError } from "../components/States";
 import { ago, at, headTitle, num } from "../lib/format";
 import { heldSessions } from "../lib/sessionLanes";
 import { useTitle } from "../lib/title";
+import { isMac, SendKeyToggle, sendKeyLabel, useSendKey } from "../vendor/agents_kanban";
+import { noteKey } from "../lib/noteKey";
 import { t } from "../i18n/project";
 import type { Note, ProjectData, ProjectSessionsData, TmuxSession } from "../types";
 
@@ -201,6 +203,8 @@ function NoteForm({ slug, onAdded }: { slug: string; onAdded: () => void }) {
   const { setFlash } = useFlash();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sendKey] = useSendKey(); // card 710: the viewer's send key, the same choice as the card dialog's
+  const form = useRef<HTMLFormElement>(null);
   // never rejects: a failed post is reported in the flash (catch below)
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -221,17 +225,29 @@ function NoteForm({ slug, onAdded }: { slug: string; onAdded: () => void }) {
     }
   };
   return (
-    <form className="note" onSubmit={(e) => void submit(e)}>
+    <form className="note" ref={form} onSubmit={(e) => void submit(e)}>
       <textarea
         rows={3}
         required
         value={body}
         onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          const act = noteKey(e.nativeEvent, sendKey, busy);
+          if (act === "none") return;
+          e.preventDefault();
+          if (act === "send") form.current?.requestSubmit();
+        }}
         aria-label={t("project.newNote")}
       />
-      <button className="btn primary" disabled={busy}>
-        {busy ? t("project.adding") : t("project.addNote")}
-      </button>
+      <div className="note-row">
+        <button className="btn primary" disabled={busy}>
+          {busy ? t("project.adding") : t("project.addNote")}
+        </button>
+        <span className="muted note-hint" title={sendKeyLabel(sendKey, isMac(navigator.platform))}>
+          {sendKeyLabel(sendKey, isMac(navigator.platform))}
+        </span>
+        <SendKeyToggle />
+      </div>
     </form>
   );
 }
