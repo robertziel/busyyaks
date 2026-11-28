@@ -7,6 +7,7 @@ require_relative "../lib/busyyaks/auth"
 require_relative "../lib/busyyaks/session_cookie"
 require_relative "../lib/busyyaks/git_read"
 require_relative "../lib/busyyaks/host_guard"
+require_relative "../lib/busyyaks/compression"
 require_relative "../lib/busyyaks/skins"
 
 module Busyyaks
@@ -47,6 +48,12 @@ module Busyyaks
     # answered, and a mutation's Origin / Referer must be that host's own — in front of every route and asset. Read at
     # boot: a missing or malformed value, or provider none with a PUBLIC_HOST, stops it (Busyyaks::HostGuard).
     config.middleware.use Busyyaks::HostGuard, Busyyaks::HostGuard.origins(ENV, provider: Busyyaks::Auth.provider)
+
+    # gzip on the wire (card 694: on a slow link the 1.1 MB bundle and a 570 KB board answer took seconds each; ~10×
+    # smaller compressed). Outermost after the guard, so it wraps /app + /static and every API answer. Only the
+    # Busyyaks::Compression types: never the HTML shell (it carries the CSRF token: no BREACH oracle) nor an attachment
+    # or a range answer (a 206 compressed would not be the bytes its Content-Range names).
+    config.middleware.use Rack::Deflater, include: Busyyaks::Compression::TYPES, if: Busyyaks::Compression::WHEN
 
     config.logger.filters += ["token"]
     config.logger.level = ENV.fetch("LOG_LEVEL").to_sym

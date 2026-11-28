@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useResource } from "../api";
 import type { CardFull } from "../vendor/agents_kanban";
-import { LiveTerminal } from "./LiveTerminal";
+import { LiveTerminal } from "./LazyTerminal";
 
 export type CardSession = {
   session: string;

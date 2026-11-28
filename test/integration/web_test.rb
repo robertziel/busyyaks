@@ -3,6 +3,7 @@
 require "test_helper"
 require "rack/test"
 require "minitest/mock"
+require "zlib"
 
 # Auth, allowlist, CSRF, the SPA shell and the read API (rack-test, JSON).
 class WebTest < Minitest::Test
@@ -92,7 +93,10 @@ class WebTest < Minitest::Test
     refute_includes last_response.body, "<script>x</script>"
     get "/reports/components" # any client route → the same shell
     assert_equal 200, last_response.status
-    assert_includes last_response.body, '<div id="root"></div>'
+    # the root holds only the loader the bundle's first render replaces (card 694)
+    assert_match(%r{<div id="root"><p class="state loading shell-loading" role="status"[^>]*>.*?</p></div>}, last_response.body)
+    # after 20 s (the bundle failed) it offers a reload of this page, no script needed
+    assert_match(%r{<span class="shell-slow">[^<]*<a href="">Reload the page</a></span>}, last_response.body)
 
     j = api(:get, "/api/today")
     assert_equal 200, last_response.status
@@ -430,6 +434,44 @@ class WebTest < Minitest::Test
     get js
     assert_equal 200, last_response.status
     assert_equal "public, max-age=31536000, immutable", last_response.headers["cache-control"]
+  end
+
+  # card 694: text goes gzipped to a browser that asks — the bundle, /static, every JSON answer — and the HTML shell
+  # (it carries the CSRF token) never; a client that does not ask gets the bytes as they are
+  def test_text_is_gzipped_when_asked_and_the_shell_never
+    gz = { "HTTP_ACCEPT_ENCODING" => "gzip" }
+    sign_in
+    get "/", {}, gz
+    assert_equal 200, last_response.status
+    assert_nil last_response.headers["content-encoding"], "the shell is never compressed"
+    html = last_response.body
+    js = html[%r{src="(/app/assets/[^"]+\.js)"}, 1]
+    css = html[%r{href="(/app/assets/[^"]+\.css)"}, 1]
+    plain = {}
+    [js, css, "/static/app.css", "/api/projects"].each do |path|
+      get path
+      assert_nil last_response.headers["content-encoding"], "#{path} without Accept-Encoding"
+      plain[path] = last_response.body
+      get path, {}, gz
+      assert_equal 200, last_response.status, path
+      assert_equal "gzip", last_response.headers["content-encoding"], path
+      assert_includes last_response.headers["vary"].to_s, "Accept-Encoding", path
+      assert_equal plain[path], Zlib.gunzip(last_response.body), "#{path}: the same bytes, compressed"
+    end
+    assert_operator Zlib.gzip(plain[js]).bytesize * 2, :<, plain[js].bytesize, "the bundle shrinks"
+  end
+
+  def test_compression_skips_ranges_attachments_and_the_terminal
+    keep = ->(path, status = 200, env = {}) { Busyyaks::Compression::WHEN.call({ "PATH_INFO" => path }.merge(env), status, {}, []) }
+    assert keep.("/api/projects/a/board")
+    assert keep.("/app/assets/main.js")
+    refute keep.("/api/attachments/7"), "an attachment"
+    refute keep.("/api/attachments/7/download")
+    refute keep.("/api/terminal"), "the terminal's socket"
+    refute keep.("/api/projects/a/board", 206), "a 206"
+    refute keep.("/app/assets/main.js", 200, "HTTP_RANGE" => "bytes=0-9"), "a range request"
+    assert keep.("/api/attachmentsx"), "only the attachments path itself"
+    refute_includes Busyyaks::Compression::TYPES, "text/html"
   end
 
   # an old cached app.css with the new HTML drew both logos as 22px squares — every /static file a page

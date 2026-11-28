@@ -26,7 +26,10 @@
 <script type="module" src="<%= h.e(js) %>"></script>
 </head>
 <body>
-<div id="root"></div>
+<%# the yak while the bundle downloads (card 694: on a slow link a blank page for seconds); React's first render
+    replaces it. Styled by the bundle's own stylesheet (spa.css .shell-loading), which the page waits for anyway. After 20 s
+    (the bundle failed or is crawling) a line offers a reload: href="" is this page, no script needed. -%>
+<div id="root"><p class="state loading shell-loading" role="status" aria-live="polite"><i class="shell-yak"></i> loading busyyaks…<span class="shell-slow">Still loading — a slow or dropped connection? <a href="">Reload the page</a></span></p></div>
 <%= h.repo_link %>
 </body>
 </html>

@@ -91,6 +91,29 @@ class AttachmentsApiTest < Minitest::Test
     assert_match "was deleted", JSON.parse(last_response.body)["error"]
   end
 
+  # card 694: the web app gzips JSON (Rack::Deflater), but never an attachment — a JSON attachment is served as the
+  # stored bytes, whole and by range (a 206 compressed would not be the bytes its Content-Range names). Through the
+  # whole middleware stack: this fails if config/app.rb stops passing Busyyaks::Compression::WHEN.
+  def test_an_attachment_is_never_gzipped_whole_or_by_range
+    ENV["ATTACHMENT_TYPES"] = "#{ENV.fetch('ATTACHMENT_TYPES')},application/json"
+    Busyyaks::Kanban.instance_variable_set(:@policy, nil)
+    json = JSON.generate({ "rows" => (1..20).map { |i| { "n" => i, "v" => "same text" } } }) # < ATTACHMENT_MAX_BYTES
+    a = upload("data.json", json)["attachment"]
+    assert_equal "application/json", a["content_type"], a.inspect
+    gz = { "HTTP_ACCEPT_ENCODING" => "gzip" }
+    get a["url"], {}, gz
+    assert_equal 200, last_response.status
+    assert_nil last_response.headers["content-encoding"], "a whole attachment is never compressed"
+    assert_equal json.b, last_response.body.b
+    get a["url"], {}, gz.merge("HTTP_RANGE" => "bytes=0-9")
+    assert_equal 206, last_response.status
+    assert_nil last_response.headers["content-encoding"], "a range of an attachment is never compressed"
+    assert_equal "bytes 0-9/#{json.bytesize}", last_response.headers["Content-Range"]
+    assert_equal json.byteslice(0, 10), last_response.body.b
+    get "/api/cards/#{@card}", {}, gz.merge("HTTP_ACCEPT" => "application/json")
+    assert_equal "gzip", last_response.headers["content-encoding"], "the card's own JSON beside it is compressed"
+  end
+
   # a video is served inline (the page's <video> plays it) and answers single byte ranges, so it can seek
   def test_a_video_plays_inline_and_seeks_by_range
     a = upload("rec.mp4", MP4)["attachment"]

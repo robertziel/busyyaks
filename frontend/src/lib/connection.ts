@@ -8,7 +8,11 @@
 export type Connection = "connected" | "reconnecting" | "down";
 
 export const POLL_MS = 3000;
-export const TIMEOUT_MS = 2500;
+// how long one /up read may take before it counts as a miss. A slow link is not a down server (card 694: on Slow 3G
+// /up took ~2 s alone and longer queued behind the bundle's download, so a 2.5 s limit called a working page
+// reconnecting / down). A server that is gone still fails at once (connection refused, the proxy's 502); only a
+// black-holed network waits this long per read.
+export const TIMEOUT_MS = 10000;
 const DOWN_AFTER = 2;
 const KEY = "busyyaks.remote";
 const HOST = /^[A-Za-z0-9._-]{1,253}$/;

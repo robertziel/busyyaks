@@ -2,7 +2,39 @@
 // last shown revision, so the next poll asks again, and its error is the live state's (one failed refetch would keep
 // a moved card in its old column under a green live mark). refreshed: a reload's outcome as that refresh.
 import { describe, expect, it, vi } from "vitest";
-import { refreshed, takeRev } from "./live";
+import { PollSlot, refreshed, STALL_POLLS, takeRev } from "./live";
+
+describe("PollSlot", () => {
+  it("a poll goes out when none is in flight", () => {
+    expect(new PollSlot().begin(10_000, 3000)).not.toBeNull();
+  });
+  it("a slow poll still out is not overlapped (nor aborted) by the next tick", () => {
+    const slot = new PollSlot();
+    const first = slot.begin(10_000, 3000)!;
+    expect(slot.begin(13_000, 3000)).toBeNull();
+    expect(slot.begin(10_000 + 3000 * STALL_POLLS - 1, 3000)).toBeNull();
+    expect(first.signal.aborted).toBe(false);
+    expect(slot.current(first.id)).toBe(true);
+  });
+  it("one stalled for STALL_POLLS intervals is superseded: aborted, and its late answer no longer counts", () => {
+    const slot = new PollSlot();
+    const first = slot.begin(10_000, 3000)!;
+    const second = slot.begin(10_000 + 3000 * STALL_POLLS, 3000)!;
+    expect(first.signal.aborted).toBe(true);
+    expect(slot.current(first.id)).toBe(false);
+    slot.end(first.id); // the stalled one settling late frees nothing
+    expect(slot.current(second.id)).toBe(true);
+  });
+  it("a settled poll frees the slot; stop aborts the one out", () => {
+    const slot = new PollSlot();
+    const a = slot.begin(0, 3000)!;
+    slot.end(a.id);
+    const b = slot.begin(1, 3000)!;
+    slot.stop();
+    expect(b.signal.aborted).toBe(true);
+    expect(slot.current(b.id)).toBe(false);
+  });
+});
 
 describe("takeRev", () => {
   it("the first revision is the baseline: nothing refreshed", async () => {

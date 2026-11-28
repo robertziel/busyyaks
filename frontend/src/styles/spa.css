@@ -98,6 +98,32 @@
   }
 }
 
+/* the shell's loader (app/templates/app.html.erb, card 694): the same yak as a picture, shown while the bundle
+   downloads, until React's first render replaces #root's children */
+/* revealed 20 s in (the same visibility trick as .state.loading's 250 ms): the bundle never ran — dropped or crawling */
+.shell-slow {
+  display: block;
+  max-width: 32ch;
+  animation: yak-in 0s 20s both;
+}
+.shell-yak {
+  display: block;
+  width: 70px;
+  height: 56px;
+  background: url("/static/yak-loader-a-light.svg") center / contain no-repeat;
+}
+:root[data-skin="dark"] .shell-yak {
+  background-image: url("/static/yak-loader-a-dark.svg");
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-yak {
+    background-image: url("/static/yak-loader-a-light-still.svg");
+  }
+  :root[data-skin="dark"] .shell-yak {
+    background-image: url("/static/yak-loader-a-dark-still.svg");
+  }
+}
+
 .flash .flash-close {
   margin-left: auto;
   padding: 0.1rem 0.55rem;
@@ -105,16 +131,21 @@
 .flash span {
   overflow-wrap: anywhere;
 }
-/* the board's workflow-file line (card #429): long text wraps beside the dot, never onto a row of its own */
-.flash.workflow-file {
+/* the board's workflow-file line (card #429) and a terminal that did not load (card 694): long text wraps beside
+   the dot, never onto a row of its own */
+.flash.workflow-file,
+.flash.terminal-load {
   flex-wrap: nowrap;
   align-items: baseline;
 }
-.flash.workflow-file span {
+.flash.workflow-file span,
+.flash.terminal-load span {
   flex: 1 1 auto;
   min-width: 0;
 }
-.flash.workflow-file .dot {
+.flash.workflow-file .dot,
+.flash.terminal-load .dot,
+.flash.terminal-load .btn {
   flex: none;
 }
 .tag.bad {
