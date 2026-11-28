@@ -1,6 +1,7 @@
 // The "waiting for you" widget's data (GET /api/waiting, the engine's Api#waiting) and the pure bits the view shows.
 import type { CarriedOn, LaunchFailure, LeadEnd } from "../vendor/agents_kanban";
-import { projectPath } from "./format";
+import { durationText, projectPath } from "./format";
+import { t } from "../i18n/shell";
 
 // kind: "ask" = flagged needs_operator (a question, in whatever column) · "review" = in a gate column (work to check, a
 // PR to merge) · else the column key. `held` / `external` cards carry kind "held" / "external".
@@ -54,12 +55,11 @@ export const cardHref = (slug: string, id: number) => `${projectPath(slug)}?tab=
 // never in the dock badge.
 export type Kind = "ask" | "review" | "external" | "approved";
 export const KINDS: readonly Kind[] = ["ask", "review", "external", "approved"];
-export const KIND_LABEL: Record<Kind, string> = {
-  ask: "to answer",
-  review: "to review",
-  external: "external",
-  approved: "approved",
-};
+export const kindLabel = (k: Kind): string => t(`waiting.kind.${k}`);
+// a tab with no rows: "Nothing to answer"
+export const kindEmpty = (k: Kind): string => t(`waiting.empty.${k}`);
+// "4 to answer"
+export const kindCount = (n: number, k: Kind): string => t("waiting.countKind", { n, kind: kindLabel(k) });
 export type KindProject = { slug: string; name: string; icon: string | null; count: number };
 export type KindRow = { slug: string; name: string; icon: string | null; card: WaitingCard };
 export type KindGroup = { kind: Kind; count: number; projects: KindProject[]; rows: KindRow[] };
@@ -99,7 +99,7 @@ export function byKind(w: Waiting): Record<Kind, KindGroup> {
 
 // "4 to answer · gadgets, widgets" — a segment's accessible name and hover title
 export const segmentLabel = (g: KindGroup) =>
-  `${g.count} ${KIND_LABEL[g.kind]}${g.projects.length ? ` · ${g.projects.map((p) => p.slug).join(", ")}` : ""}`;
+  `${kindCount(g.count, g.kind)}${g.projects.length ? ` · ${g.projects.map((p) => p.slug).join(", ")}` : ""}`;
 
 // the tab list's arrow keys (roving focus): ←/→ wrap, Home/End jump; anything else → null (not ours)
 const STEP: Record<Kind, { next: Kind; prev: Kind }> = {
@@ -129,13 +129,9 @@ export function nextRow(current: number, count: number, key: string): number | n
 // age of an ISO time against `at` (epoch seconds): 42s · 7m · 3h · 2d; unknown → "—" (never guessed)
 export function age(iso: string | null, at: number): string {
   if (!iso) return "—";
-  const t = Math.floor(Date.parse(iso) / 1000);
-  if (Number.isNaN(t)) return "—";
-  const d = Math.max(0, at - t);
-  if (d < 60) return `${d}s`;
-  if (d < 3600) return `${Math.floor(d / 60)}m`;
-  if (d < 86400) return `${Math.floor(d / 3600)}h`;
-  return `${Math.floor(d / 86400)}d`;
+  const ts = Math.floor(Date.parse(iso) / 1000);
+  if (Number.isNaN(ts)) return "—";
+  return durationText(Math.max(0, at - ts));
 }
 
 // an approved row's line (the tab already says approved): who carries it on and to where — "shop_lead
@@ -144,5 +140,5 @@ export function age(iso: string | null, at: number): string {
 export function approvedLine(c: WaitingCard): string {
   const on = c.carried_on;
   if (!on || !c.owner_session) throw new Error(`card ${c.id}: approved row without its agent's next step`);
-  return on.final ? `${c.owner_session} merging` : `${c.owner_session} → ${on.next_label}`;
+  return on.final ? t("waiting.merging", { owner: c.owner_session }) : `${c.owner_session} → ${on.next_label}`;
 }

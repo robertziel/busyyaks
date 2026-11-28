@@ -4,31 +4,39 @@ import { Html } from "../components/Html";
 import { ErrorState, Loading } from "../components/States";
 import { useTitle } from "../lib/title";
 import type { ComponentsData } from "../types";
+import { t, tx } from "../i18n/today";
 
 export function Components() {
-  useTitle("report components");
+  useTitle(t("gallery.title"));
   const { data, error, loading, reload } = useResource<ComponentsData>("/api/reports/components");
-  if (loading) return <Loading what="component gallery" />;
-  if (error && !data) return <ErrorState error={error} what="component gallery" retry={reload} />;
+  if (loading) return <Loading what={t("gallery.loading")} />;
+  if (error && !data) return <ErrorState error={error} what={t("gallery.loading")} retry={reload} />;
   if (!data) return null;
   return (
     <>
-      <h1>Report components · {data.components.length}</h1>
+      <h1>{t("gallery.heading", { n: data.components.length })}</h1>
       <p className="muted">
-        Fenced block <code>```tl:&lt;name&gt;</code> + YAML · inline <code>repo:slug</code> <code>ok:</code>{" "}
-        <code>warn:</code> <code>bad:</code> <code>info:</code> · MCP tool <code>report_components</code>
+        {tx("gallery.intro", {
+          fence: <code>```tl:&lt;name&gt;</code>,
+          tokens: (
+            <>
+              <code>repo:slug</code> <code>ok:</code> <code>warn:</code> <code>bad:</code> <code>info:</code>
+            </>
+          ),
+          tool: <code>report_components</code>,
+        })}
       </p>
-      <nav className="gallery-intro" aria-label="Components">
+      <nav className="gallery-intro" aria-label={t("gallery.nav")}>
         {data.components.map((c) => (
           <a key={c.name} href={`#tl-${c.name}`}>
-            tl:{c.name}
+            {t("gallery.tl", { name: c.name })}
           </a>
         ))}
       </nav>
       <section className="card gallery-item">
         <div>
-          <h3>inline tokens</h3>
-          <p className="schema">code spans inside any text</p>
+          <h3>{t("gallery.inline")}</h3>
+          <p className="schema">{t("gallery.inlineSchema")}</p>
           <Html html={data.inline.html} />
         </div>
         <pre>{data.inline.source}</pre>
@@ -36,7 +44,7 @@ export function Components() {
       {data.components.map((c) => (
         <section className="card gallery-item" id={`tl-${c.name}`} key={c.name}>
           <div>
-            <h3>tl:{c.name}</h3>
+            <h3>{t("gallery.tl", { name: c.name })}</h3>
             <p className="schema">
               <b>{c.summary}</b> · {c.schema}
             </p>

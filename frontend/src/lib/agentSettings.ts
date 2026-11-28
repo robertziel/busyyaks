@@ -2,6 +2,8 @@
 // draft and back. The server (the engine + the host allowlist) is the only validator: what it refuses is shown
 // verbatim; this only shapes the form. Pure: tested by agentSettings.test.ts.
 
+import { t as tr } from "../i18n/settings";
+
 // kind = the CLI family the command is (the engine's Launch::KINDS): how the model, the prompt and the session reach it
 export type Launcher = {
   key: string;
@@ -188,7 +190,7 @@ export const invocationIndex = (commands: Invocation[], l: Invocation) =>
   commands.findIndex((c) => sameInvocation(c, l));
 
 export const invocationLine = (c: Invocation) =>
-  `${c.kind === "hermes" ? "hermes" : "Claude Code"} · ${[c.command, ...c.args].join(" ")}${c.via_shell ? " (via shell)" : ""}`;
+  `${c.kind === "hermes" ? "hermes" : "Claude Code"} · ${[c.command, ...c.args].join(" ")}${c.via_shell ? ` ${tr("agents.viaShell")}` : ""}`;
 
 export const withInvocation = (l: Launcher, c: Invocation): Launcher => ({
   ...l,
@@ -276,16 +278,22 @@ export function colorClashes(d: Draft, data: Pick<AgentSettingsData, "colors" | 
   return d.types.map((_, i) => {
     const c = worn[i];
     if (!c) return undefined;
-    const others = d.types.filter((_o, j) => j !== i && worn[j] === c).map((o) => o.key || "new type");
+    const others = d.types.filter((_o, j) => j !== i && worn[j] === c).map((o) => o.key || tr("agents.newType"));
     return others.length ? others : undefined;
   });
 }
 
 // what a type IS, as short tags for its row: its place (lead · under <lead> · standalone · no lead) and how it starts
 export function typeTags(t: TypeDraft): string[] {
-  const tags = [t.standalone ? "standalone" : t.under ? `under ${t.under}` : "lead"];
-  tags.push(t.launchable ? "Launch bar" : "spawned by its lead");
-  if (t.optIn) tags.push("opt-in per board");
-  if (t.takes.length) tags.push(`takes ${t.takes.join(" · ")}`);
+  const tags = [
+    t.standalone
+      ? tr("agents.tagStandalone")
+      : t.under
+        ? tr("agents.tagUnder", { lead: t.under })
+        : tr("agents.tagLead"),
+  ];
+  tags.push(t.launchable ? tr("agents.tagLaunchBar") : tr("agents.tagSpawned"));
+  if (t.optIn) tags.push(tr("agents.tagOptIn"));
+  if (t.takes.length) tags.push(tr("agents.tagTakes", { columns: t.takes.join(" · ") }));
   return tags;
 }

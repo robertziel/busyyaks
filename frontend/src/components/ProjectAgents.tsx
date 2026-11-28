@@ -29,6 +29,7 @@ import {
 } from "../lib/projectAgents";
 import { AgentFace } from "../vendor/agents_kanban";
 import { ErrorState, Loading } from "./States";
+import { t, tx } from "../i18n/project";
 
 function Face({ type, label, size = 22 }: { type: string; label: string; size?: number }) {
   return <AgentFace name={`${type}-sample`} type={type} size={size} title={label} />;
@@ -45,101 +46,94 @@ function Form({
   setF: (f: AgentsForm) => void;
   busy: boolean;
 }) {
-  const opt = d.types.filter((t) => t.opt_in);
-  const always = d.types.filter((t) => !t.opt_in);
+  const opt = d.types.filter((ty) => ty.opt_in);
+  const always = d.types.filter((ty) => !ty.opt_in);
   const types = usable(d, f);
   const setRole = (i: number, r: Partial<AgentsForm["roles"][number]>) =>
     setF({ ...f, roles: f.roles.map((x, j) => (j === i ? { ...x, ...r } : x)) });
   return (
     <fieldset className="pa-form" disabled={busy}>
       <section className="pa-block">
-        <h3>Types on this board</h3>
+        <h3>{t("agents.typesOnBoard")}</h3>
         <div className="pa-chips">
-          {always.map((t) => (
-            <span key={t.key} className="pa-chip on" title="every board runs it">
-              <Face type={t.key} label={t.label} /> {t.label} <span className="muted">always</span>
+          {always.map((ty) => (
+            <span key={ty.key} className="pa-chip on" title={t("agents.alwaysTip")}>
+              <Face type={ty.key} label={ty.label} /> {ty.label} <span className="muted">{t("agents.always")}</span>
             </span>
           ))}
-          {opt.map((t) => {
-            const on = f.use.includes(t.key);
+          {opt.map((ty) => {
+            const on = f.use.includes(ty.key);
             return (
-              <label
-                key={t.key}
-                className={`pa-chip${on ? " on" : ""}`}
-                title="opt-in: this board runs it only when ticked"
-              >
+              <label key={ty.key} className={`pa-chip${on ? " on" : ""}`} title={t("agents.optInTip")}>
                 <input
                   type="checkbox"
                   checked={on}
-                  onChange={(e) => setF(e.target.checked ? { ...f, use: [...f.use, t.key] } : withoutUse(f, t.key))}
+                  onChange={(e) => setF(e.target.checked ? { ...f, use: [...f.use, ty.key] } : withoutUse(f, ty.key))}
                 />
-                <Face type={t.key} label={t.label} /> {t.label} <span className="muted">opt-in</span>
+                <Face type={ty.key} label={ty.label} /> {ty.label} <span className="muted">{t("agents.optIn")}</span>
               </label>
             );
           })}
         </div>
-        {opt.length === 0 && (
-          <p className="muted pa-note">no opt-in type in the agent settings (Settings → Add preset)</p>
-        )}
+        {opt.length === 0 && <p className="muted pa-note">{t("agents.noOptIn")}</p>}
       </section>
 
       <section className="pa-block">
-        <h3>Roles · this project&apos;s own types</h3>
-        <p className="muted pa-note">a role runs as a type, with its brief added to that type&apos;s rules</p>
+        <h3>{t("agents.rolesHead")}</h3>
+        <p className="muted pa-note">{t("agents.rolesNote")}</p>
         {f.roles.map((r, i) => {
           const onDisk = !!d.briefs[r.name.trim()];
           return (
             <div key={i} className="pa-role">
-              <Face type={r.like} label={`${r.label || r.name} · runs as ${r.like}`} size={26} />
+              <Face type={r.like} label={t("agents.faceRole", { label: r.label || r.name, type: r.like })} size={26} />
               <label>
-                name
+                {t("agents.name")}
                 <input
                   className="mono"
                   value={r.name}
                   spellCheck={false}
-                  placeholder="changelog"
+                  placeholder={t("agents.namePlaceholder")}
                   readOnly={r.disk}
-                  title={
-                    r.disk
-                      ? "its brief is on disk under this name: rename the file in the repo to rename the role"
-                      : undefined
-                  }
+                  title={r.disk ? t("agents.nameOnDisk") : undefined}
                   onChange={(e) => setF(renameRole(f, i, e.target.value))}
                 />
               </label>
               <label>
-                label
+                {t("agents.label")}
                 <input
                   value={r.label}
-                  placeholder="Changelog writer"
+                  placeholder={t("agents.labelPlaceholder")}
                   onChange={(e) => setRole(i, { label: e.target.value })}
                 />
               </label>
               <label>
-                runs as
+                {t("agents.runsAs")}
                 <select value={r.like} onChange={(e) => setRole(i, { like: e.target.value })}>
-                  {types.map((t) => (
-                    <option key={t.key} value={t.key}>
-                      {t.label}
+                  {types.map((ty) => (
+                    <option key={ty.key} value={ty.key}>
+                      {ty.label}
                     </option>
                   ))}
                 </select>
               </label>
               <button type="button" className="btn small stop-btn" onClick={() => setF(removeRole(f, i))}>
-                Remove
+                {t("agents.remove")}
               </button>
               {onDisk ? (
                 <p className="muted pa-note pa-wide">
-                  brief <code className="mono">.busyyaks/skills/agents/{r.name.trim()}.md</code> · edit it on its card
-                  under Agent rules
+                  {tx("agents.briefOnDisk", {
+                    file: <code className="mono">.busyyaks/skills/agents/{r.name.trim()}.md</code>,
+                  })}
                 </p>
               ) : (
                 <textarea
                   className="rc-text mono pa-wide"
                   rows={3}
                   value={r.brief}
-                  placeholder={`what a session of this role does — written to .busyyaks/skills/agents/${r.name.trim() || "<name>"}.md`}
-                  aria-label={`brief of ${r.name || "the new role"}`}
+                  placeholder={t("agents.briefPlaceholder", {
+                    file: `.busyyaks/skills/agents/${r.name.trim() || "<name>"}.md`,
+                  })}
+                  aria-label={t("agents.briefOf", { role: r.name || t("agents.theNewRole") })}
                   onChange={(e) => setRole(i, { brief: e.target.value })}
                 />
               )}
@@ -157,17 +151,17 @@ function Form({
             })
           }
         >
-          Add role
+          {t("agents.addRole")}
         </button>
       </section>
 
       <section className="pa-block">
-        <h3>Who works each column</h3>
+        <h3>{t("agents.whoWorks")}</h3>
         <table className="pa-columns pa-picks">
           <thead>
             <tr>
-              <th>column</th>
-              <th>the lead starts</th>
+              <th>{t("agents.colColumn")}</th>
+              <th>{t("agents.colLeadStarts")}</th>
             </tr>
           </thead>
           <tbody>
@@ -185,24 +179,24 @@ function Form({
                         <span className="pa-pick-face">{w && <Face type={w.type} label={w.label} />}</span>
                         <select
                           value={name}
-                          aria-label={`who works ${c.label}`}
+                          aria-label={t("agents.whoWorksCol", { column: c.label })}
                           onChange={(e) => setF({ ...f, columns: { ...f.columns, [c.key]: e.target.value } })}
                         >
-                          <option value="">any type</option>
-                          <optgroup label="types">
-                            {types.map((t) => (
-                              <option key={t.key} value={t.key}>
-                                {t.label}
+                          <option value="">{t("agents.anyType")}</option>
+                          <optgroup label={t("agents.groupTypes")}>
+                            {types.map((ty) => (
+                              <option key={ty.key} value={ty.key}>
+                                {ty.label}
                               </option>
                             ))}
                           </optgroup>
                           {f.roles.some((r) => r.name.trim()) && (
-                            <optgroup label="roles">
+                            <optgroup label={t("agents.groupRoles")}>
                               {f.roles
                                 .filter((r) => r.name.trim())
                                 .map((r) => (
                                   <option key={r.name} value={r.name.trim()}>
-                                    {r.label || r.name} (role · {r.like})
+                                    {t("agents.roleOption", { label: r.label || r.name, type: r.like })}
                                   </option>
                                 ))}
                             </optgroup>
@@ -210,7 +204,7 @@ function Form({
                         </select>
                       </span>
                     ) : (
-                      <span className="muted">no session works here</span>
+                      <span className="muted">{t("agents.noSession")}</span>
                     )}
                   </td>
                 </tr>
@@ -266,8 +260,8 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
     return () => onUnsaved(0);
   }, [unsaved, onUnsaved]);
 
-  if (loading) return <Loading what="agent types" />;
-  if (error && !data) return <ErrorState error={error} what="agent types" retry={reload} />;
+  if (loading) return <Loading what={t("agents.loading")} />;
+  if (error && !data) return <ErrorState error={error} what={t("agents.loading")} retry={reload} />;
   if (!data || text === null) return null;
 
   const line = stateLine(data.launches);
@@ -284,7 +278,7 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
     try {
       const d = await apiPost<ProjectAgentsData>(key, saveBody(effText, data, effBriefs, effDrops));
       reset(d);
-      setStatus({ text: `written · ${d.file}`, tone: "ok" });
+      setStatus({ text: t("common.written", { file: d.file }), tone: "ok" });
       await reload();
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409;
@@ -314,7 +308,7 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
   return (
     <form className="pr" onSubmit={(e) => void save(e)} noValidate>
       <div className="pr-bar">
-        <h2>Agent types</h2>
+        <h2>{t("agents.title")}</h2>
         <code className="pr-dir mono" title={data.path}>
           {data.file}
         </code>
@@ -322,23 +316,17 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
           {line.text}
         </span>
       </div>
-      <div className="pa-modes" role="tablist" aria-label="edit as">
+      <div className="pa-modes" role="tablist" aria-label={t("agents.editAs")}>
         <button
           type="button"
           role="tab"
           aria-selected={mode === "form"}
           className={`btn small${mode === "form" ? " on" : ""}`}
           disabled={!form || (mode === "yaml" && yamlEdited)}
-          title={
-            !form
-              ? (formWhy ?? "")
-              : mode === "yaml" && yamlEdited
-                ? "save or discard the YAML edits first"
-                : "checkboxes, roles and a pick per column"
-          }
+          title={!form ? (formWhy ?? "") : mode === "yaml" && yamlEdited ? t("agents.yamlFirst") : t("agents.formTip")}
           onClick={() => form && reset(data)}
         >
-          Form
+          {t("agents.form")}
         </button>
         <button
           type="button"
@@ -347,7 +335,7 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
           className={`btn small${mode === "yaml" ? " on" : ""}`}
           onClick={toYamlMode}
         >
-          YAML
+          {t("agents.yaml")}
         </button>
         {!form && <span className="muted pa-note">{formWhy}</span>}
       </div>
@@ -359,9 +347,9 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
           <table className="as-preview pa-columns">
             <thead>
               <tr>
-                <th>column</th>
-                <th>type</th>
-                <th>lead starts</th>
+                <th>{t("agents.colColumn")}</th>
+                <th>{t("agents.colType")}</th>
+                <th>{t("agents.colLeadStartsShort")}</th>
               </tr>
             </thead>
             <tbody>
@@ -391,26 +379,26 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
               <input
                 className="mono"
                 value={b.role}
-                placeholder="role"
-                aria-label="new role's name"
+                placeholder={t("agents.rolePlaceholder")}
+                aria-label={t("agents.newRoleName")}
                 onChange={(e) => setBrief(i, { ...b, role: e.target.value })}
               />
               <textarea
                 className="rc-text mono"
                 rows={4}
                 value={b.body}
-                placeholder="what a session of this role does (agents/<role>.md)"
-                aria-label={`brief of ${b.role || "the new role"}`}
+                placeholder={t("agents.newBriefPlaceholder")}
+                aria-label={t("agents.briefOf", { role: b.role || t("agents.theNewRole") })}
                 onChange={(e) => setBrief(i, { ...b, body: e.target.value })}
               />
               <button type="button" className="btn small" onClick={() => setBriefs(briefs.filter((_, j) => j !== i))}>
-                Drop
+                {t("agents.drop")}
               </button>
             </div>
           ))}
           {data.roles.length > 0 && (
             <p className="pr-global">
-              a role dropped from the file takes its brief with it:{" "}
+              {t("agents.dropsIntro")}{" "}
               {data.roles.map((r) => (
                 <label key={r} className="mono">
                   <input
@@ -418,36 +406,40 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
                     checked={drops.includes(r)}
                     onChange={(e) => setDrops(e.target.checked ? [...drops, r] : drops.filter((x) => x !== r))}
                   />{" "}
-                  remove {r}&apos;s brief{" "}
+                  {t("agents.removeBrief", { role: r })}{" "}
                 </label>
               ))}
             </p>
           )}
           <button type="button" className="btn small" onClick={() => setBriefs([...briefs, { role: "", body: "" }])}>
-            Brief for a new role
+            {t("agents.briefForNew")}
           </button>
         </>
       )}
 
       {mode === "form" && effDrops.length > 0 && (
         <p className="pr-global warn">
-          removed with its role: {effDrops.map((r) => `.busyyaks/skills/agents/${r}.md`).join(", ")}
+          {t("agents.removedWithRole", { files: effDrops.map((r) => `.busyyaks/skills/agents/${r}.md`).join(", ") })}
         </p>
       )}
-      {comments && <p className="pr-global warn">saving from the form rewrites the file: its comments go</p>}
+      {comments && <p className="pr-global warn">{t("agents.commentsGo")}</p>}
       <div className="pr-actions">
         <button className="btn primary" disabled={!!refusal || saving} aria-describedby="pa-why">
-          {saving ? "Saving…" : effText.trim() === "" && loadedText !== null ? "Save · removes the file" : "Save"}
+          {saving
+            ? t("common.saving")
+            : effText.trim() === "" && loadedText !== null
+              ? t("agents.saveRemoves")
+              : t("common.save")}
         </button>
         <button type="button" className="btn small" disabled={!unsaved || saving} onClick={() => reset(data)}>
-          Discard
+          {t("common.discard")}
         </button>
         <span id="pa-why" className={`pr-status ${status?.tone ?? (refusal ? "muted" : "ok")}`} role="status">
-          {status?.text ?? refusal ?? "ready to save"}
+          {status?.text ?? refusal ?? t("agents.ready")}
         </span>
         {status?.reload && (
           <button type="button" className="btn small" onClick={() => void loadNewest()}>
-            Load newest (drops edits)
+            {t("common.loadNewest")}
           </button>
         )}
       </div>

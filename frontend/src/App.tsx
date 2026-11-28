@@ -3,6 +3,7 @@ import { FlashProvider } from "./components/Flash";
 import { Layout } from "./components/Layout";
 import { Mascot } from "./components/Mascot";
 import { useTitle } from "./lib/title";
+import { t, tx } from "./i18n/shell";
 import { needsSetup } from "./lib/setupGate";
 import { Commit } from "./routes/Commit";
 import { GitHub } from "./routes/GitHub";
@@ -25,14 +26,13 @@ import { Today } from "./routes/Today";
 
 function NotFound() {
   const { pathname } = useLocation();
-  useTitle("not found");
+  useTitle(t("notFound.pageTitle"));
   return (
-    <Mascot scene="lost" title="404 · nothing here">
-      <p className="mascot-detail">
-        No page at <code>{pathname}</code>.
-      </p>
+    <Mascot scene="lost" title={t("notFound.title")}>
+      <p className="mascot-detail">{tx("notFound.detail", { path: <code>{pathname}</code> })}</p>
       <p className="mascot-links">
-        <Link to="/">Today</Link> · <Link to="/projects">Projects</Link> · <Link to="/reports">Reports</Link>
+        <Link to="/">{t("nav.today")}</Link> · <Link to="/projects">{t("nav.projects")}</Link> ·{" "}
+        <Link to="/reports">{t("nav.reports")}</Link>
       </p>
     </Mascot>
   );

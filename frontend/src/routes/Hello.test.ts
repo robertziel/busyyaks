@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitHostsData } from "../lib/gitHosts";
 import type { SetupData } from "../lib/hello";
-import { PlanCard, ReadyFacts, RestartBoth, STEPS, Skin } from "./Hello";
+import { PlanCard, ReadyFacts, RestartBoth, Skin, steps } from "./Hello";
 
 const LABELS: Record<string, string> = { light: "Light", dark: "Dark", auto: "Auto", matrix: "Matrix" };
 function stub(choice: string) {
@@ -26,7 +26,7 @@ const data = {
 
 describe("Hello", () => {
   it("steps: Checks, Skin, Projects, Git host, Agents, Summary", () => {
-    expect(STEPS).toEqual(["Checks", "Skin", "Projects", "Git host", "Agents", "Summary"]);
+    expect(steps()).toEqual(["Checks", "Skin", "Projects", "Git host", "Agents", "Summary"]);
   });
 
   it("Skin step: every skin choice, the current one checked", () => {

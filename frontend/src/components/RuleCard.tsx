@@ -7,6 +7,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { apiPost } from "../api";
 import { stripFront } from "../lib/agentRules";
 import { Html } from "./Html";
+import { t } from "../i18n/project";
+import { locale } from "../vendor/agents_kanban";
 
 export type RuleCardProps = {
   id: string;
@@ -71,7 +73,7 @@ export function RuleCard(p: RuleCardProps) {
         </button>
         <span className="rc-chips">
           <span className="tag rc-source">{p.source}</span>
-          {p.changed && <span className="tag rc-changed">changed</span>}
+          {p.changed && <span className="tag rc-changed">{t("rc.changed")}</span>}
           {p.git && <span className={`tag rc-git ${p.git.tone}`}>{p.git.text}</span>}
         </span>
         <span className="rc-what">{p.what}</span>
@@ -79,12 +81,12 @@ export function RuleCard(p: RuleCardProps) {
         <span
           className={`rc-size mono${over ? " over" : ""}`}
           title={p.size.tip}
-          aria-label={`${p.size.n} of ${p.size.max} bytes (${p.size.tip})`}
+          aria-label={t("rc.sizeAria", { size: p.size.n, max: p.size.max, tip: p.size.tip })}
         >
           <span className="rc-meter" aria-hidden="true">
             <i style={{ width: `${Math.round(fill * 100)}%` }} />
           </span>
-          {p.size.n.toLocaleString("en-US")} / {p.size.max.toLocaleString("en-US")} B
+          {t("rc.size", { size: p.size.n.toLocaleString(locale()), max: p.size.max.toLocaleString(locale()) })}
         </span>
       </header>
       {p.open && (
@@ -92,12 +94,12 @@ export function RuleCard(p: RuleCardProps) {
           {p.children}
           <div className="rc-tools">
             {/* two toggle buttons (a view switch, not a tab widget): the pressed one is the view shown */}
-            <span className="rc-tabs" role="group" aria-label={`${p.path} view`}>
+            <span className="rc-tabs" role="group" aria-label={t("rc.view", { path: p.path })}>
               <button type="button" aria-pressed={tab === "preview"} onClick={() => setTab("preview")}>
-                Preview
+                {t("rc.preview")}
               </button>
               <button type="button" aria-pressed={tab === "write"} onClick={() => setTab("write")}>
-                Write
+                {t("rc.write")}
               </button>
             </span>
             <span className="rc-where">{p.where}</span>
@@ -109,7 +111,7 @@ export function RuleCard(p: RuleCardProps) {
               value={p.value}
               readOnly={p.readOnly || !!p.error}
               spellCheck={false}
-              placeholder={p.error ? "" : "no file · type to make it"}
+              placeholder={p.error ? "" : t("rc.noFileType")}
               aria-label={p.path}
               aria-invalid={!!p.refusal || undefined}
               onChange={(e) => p.onChange(e.target.value)}
@@ -119,17 +121,19 @@ export function RuleCard(p: RuleCardProps) {
               {own ? (
                 <Html html={p.html ?? ""} />
               ) : !text.trim() ? (
-                <p className="muted">no file · Write to make it</p>
+                <p className="muted">{t("rc.noFileWrite")}</p>
               ) : !preview ? (
-                <p className="muted">rendering…</p>
+                <p className="muted">{t("rc.rendering")}</p>
               ) : "html" in preview ? (
                 <Html html={preview.html} />
               ) : (
-                <p className="rc-bad">preview failed: {preview.error}</p>
+                <p className="rc-bad">{t("rc.previewFailed", { error: preview.error })}</p>
               )}
             </div>
           )}
-          {(p.error ?? p.refusal) && <p className="rc-bad">{p.error ? `not editable here · ${p.error}` : p.refusal}</p>}
+          {(p.error ?? p.refusal) && (
+            <p className="rc-bad">{p.error ? t("common.notEditable", { why: p.error }) : p.refusal}</p>
+          )}
         </div>
       )}
     </section>

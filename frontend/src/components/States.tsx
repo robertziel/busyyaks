@@ -3,12 +3,13 @@ import type { ApiError } from "../api";
 import { sceneFor } from "../lib/mascot";
 import { Mascot } from "./Mascot";
 import { YakLoader } from "./YakLoader";
+import { t } from "../i18n/shell";
 
 // inline: a loader inside a section (a row, no reserved height) instead of one standing in for the whole page
 export function Loading({ what, inline = false }: { what: string; inline?: boolean }) {
   return (
     <p className={`state loading${inline ? " inline" : ""}`} role="status" aria-live="polite">
-      <YakLoader /> loading {what}…
+      <YakLoader /> {t("state.loading", { what })}
     </p>
   );
 }
@@ -25,7 +26,7 @@ export function ErrorState({ error, what, retry }: { error: ApiError; what: stri
         </p>
         {retry && (
           <button type="button" className="btn small" onClick={() => void retry()}>
-            Retry
+            {t("state.retry")}
           </button>
         )}
       </Mascot>
@@ -39,13 +40,10 @@ export function RefreshError({ error, retry }: { error: ApiError; retry?: () => 
   return (
     <div className="flash bad" role="alert">
       <i className="dot bad" />
-      <span>
-        refresh: {error.status ? `${error.status} · ` : ""}
-        {error.message}
-      </span>
+      <span>{t("state.refreshFailed", { detail: `${error.status ? `${error.status} · ` : ""}${error.message}` })}</span>
       {retry && (
         <button type="button" className="btn small" onClick={() => void retry()}>
-          Retry
+          {t("state.retry")}
         </button>
       )}
     </div>

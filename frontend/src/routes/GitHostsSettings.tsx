@@ -3,13 +3,14 @@
 // same the /hello wizard's Git host step shows.
 import { GitHosts } from "../components/GitHosts";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/settings";
 
 export function GitHostsSettings() {
-  useTitle("git hosts");
+  useTitle(t("gitHosts.tabTitle"));
   return (
     <div className="gith">
-      <h1>Git hosts</h1>
-      <p className="muted gith-meta">optional · stars, follows, the feed, merged PRs and PR / CI reads</p>
+      <h1>{t("gitHosts.heading")}</h1>
+      <p className="muted gith-meta">{t("gitHosts.meta")}</p>
       <GitHosts />
     </div>
   );

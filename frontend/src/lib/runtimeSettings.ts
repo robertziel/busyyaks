@@ -5,6 +5,8 @@
 // number in min..max; the watch period below the window) so Save is off, with the reason, before a round trip.
 // Pure: tested by runtimeSettings.test.ts.
 
+import { t } from "../i18n/settings";
+
 export type Revision = { id: number; author: string; at: number };
 export type RuntimeDoc = Record<string, number | string>;
 export type RuntimeSettingsData = {
@@ -59,22 +61,22 @@ export function groups(keys: RuntimeSettingsData["keys"]): Group[] {
 
 // 3600 → "1 h", 90 → "1 min 30 s", 86400 → "24 h": the two largest units that are not zero
 export function human(seconds: number): string {
-  const parts: [number, string][] = [
-    [Math.floor(seconds / 3600), "h"],
-    [Math.floor((seconds % 3600) / 60), "min"],
-    [seconds % 60, "s"],
+  const parts: [number, "runtime.h" | "runtime.min" | "common.seconds"][] = [
+    [Math.floor(seconds / 3600), "runtime.h"],
+    [Math.floor((seconds % 3600) / 60), "runtime.min"],
+    [seconds % 60, "common.seconds"],
   ];
   const shown = parts.filter(([n]) => n > 0).slice(0, 2);
-  return shown.length ? shown.map(([n, u]) => `${n} ${u}`).join(" ") : "0 s";
+  return shown.length ? shown.map(([n, u]) => t(u, { n })).join(" ") : t("common.seconds", { n: 0 });
 }
 
 // why the server would refuse this field's text, or null
 export function fieldRefusal(text: string, min: number, max: number): string | null {
   const v = text.trim();
-  if (v === "") return "required";
-  if (!/^\d+$/.test(v)) return "whole seconds";
+  if (v === "") return t("runtime.required");
+  if (!/^\d+$/.test(v)) return t("runtime.wholeSeconds");
   const n = Number(v);
-  if (n < min || n > max) return `${min}–${max} s`;
+  if (n < min || n > max) return t("common.secondsRange", { min, max });
   return null;
 }
 
@@ -106,23 +108,30 @@ export function watchFigure(doc: RuntimeDoc): WatchFigure | null {
   };
 }
 // the fields the figure is made of → their part in it
+// (getters: read when shown, in the page's language)
 export const WATCH_PARTS: Record<string, string> = {
-  github_ci_interval_seconds: "window ÷ 10",
-  notifier_interval_seconds: "turn",
-  notifier_watch_seconds: "watch",
+  get github_ci_interval_seconds() {
+    return t("runtime.partWindow");
+  },
+  get notifier_interval_seconds() {
+    return t("runtime.partTurn");
+  },
+  get notifier_watch_seconds() {
+    return t("runtime.partWatch");
+  },
 };
 
 // why Save is off, or null: a newer revision than the form's base (`newer` = its id), nothing changed, a field the
 // server would refuse, or the watch period not below the window
 export function saveRefusal(draft: Draft, loaded: Draft, min: number, max: number, newer?: number): string | null {
-  if (newer !== undefined) return `rev ${newer} is newer`;
-  if (!changedKeys(draft, loaded).length) return "no changes";
+  if (newer !== undefined) return t("runtime.newer", { n: newer });
+  if (!changedKeys(draft, loaded).length) return t("common.noChanges");
   for (const [k, v] of Object.entries(draft)) {
     const why = fieldRefusal(v, min, max);
-    if (why) return `${k}: ${why}`;
+    if (why) return t("runtime.fieldBad", { key: k, why });
   }
   const fig = watchFigure(fromDraft(draft));
-  if (fig && !fig.ok) return `watch ${fig.period} s ≥ window ${fig.window} s`;
+  if (fig && !fig.ok) return t("runtime.watchOver", { period: fig.period, window: fig.window });
   return null;
 }
 

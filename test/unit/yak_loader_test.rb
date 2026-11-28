@@ -42,7 +42,7 @@ class YakLoaderTest < Minitest::Test
   end
 
   def test_every_loading_state_uses_the_yak
-    assert_includes read("frontend/src/components/States.tsx"), "<YakLoader /> loading"
+    assert_includes read("frontend/src/components/States.tsx"), %(<YakLoader /> {t("state.loading", { what })})
     css = read("frontend/src/styles/spa.css")
     refute_match(/^\.spin\s*\{/, css, "the ring spinner is gone")
     CYCLE.each_key do |v|
@@ -51,6 +51,6 @@ class YakLoaderTest < Minitest::Test
     assert_includes read("frontend/src/components/Board.tsx"), %(className="yak-board" data-yak={yak})
     assert_match(/animation: yak-in 0s 0?\.25s both/, css, "a fast load never flashes the loader")
     assert_match(/@media \(prefers-reduced-motion: reduce\) \{[^@]*yak-loader-a-light-still\.svg/m, css)
-    assert_includes read("frontend/src/routes/Projects.tsx"), %(<Loading what="boards" inline />)
+    assert_includes read("frontend/src/routes/Projects.tsx"), %(<Loading what={t("boards.loading")} inline />)
   end
 end

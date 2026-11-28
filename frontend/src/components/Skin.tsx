@@ -2,6 +2,7 @@
 // other skin file of the repo (skins/<key>.yml, card #361) over public/static/skin.js, which owns the choice (this
 // browser's localStorage) and puts the skin on <html data-skin> before first paint. This only drives it.
 import { useEffect, useState } from "react";
+import { t } from "../i18n/shell";
 
 // "light" | "dark" | "auto" | another skin file's key
 export type SkinChoice = string;
@@ -22,8 +23,13 @@ function api(): SkinApi {
 // the current choice's label ("Light", "Auto", …), for summaries (the /hello Ready step)
 export function skinName(): string {
   const skin = api();
-  return skin.label(skin.get());
+  return choiceLabel(skin, skin.get());
 }
+
+// "Auto" and the two base skins every install has (skins/light.yml, dark.yml) are the page's words, translated here
+// (card 683); any other skin file's label is its own (data: a name its author chose)
+const choiceLabel = (skin: SkinApi, c: SkinChoice): string =>
+  c === "auto" ? t("skin.auto") : c === "light" ? t("skin.light") : c === "dark" ? t("skin.dark") : skin.label(c);
 
 export function SkinSwitch() {
   const skin = api();
@@ -34,7 +40,7 @@ export function SkinSwitch() {
     return () => document.removeEventListener("busyyaks:skin", on);
   }, []);
   return (
-    <div className="seg skin-switch" role="radiogroup" aria-label="Skin">
+    <div className="seg skin-switch" role="radiogroup" aria-label={t("skin.label")}>
       {skin.choices.map((c) => (
         <button
           key={c}
@@ -44,7 +50,7 @@ export function SkinSwitch() {
           className={choice === c ? "on" : undefined}
           onClick={() => skin.set(c)}
         >
-          {skin.label(c)}
+          {choiceLabel(skin, c)}
         </button>
       ))}
     </div>

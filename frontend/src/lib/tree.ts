@@ -24,13 +24,14 @@ export function repos(nodes: TreeNode[]): Project[] {
 }
 
 export type ChipKey = "own" | "upstream" | "active" | "dirty" | "unpushed" | "live";
-export const CHIPS: { key: ChipKey; label: string }[] = [
-  { key: "own", label: "Own" },
-  { key: "upstream", label: "Upstream" },
-  { key: "active", label: "Active 7d" },
-  { key: "dirty", label: "Uncommitted" },
-  { key: "unpushed", label: "Unpushed" },
-  { key: "live", label: "tmux" },
+// each chip's label is the catalogue's `projects.chip.<key>` (read where it is drawn)
+export const CHIPS: { key: ChipKey }[] = [
+  { key: "own" },
+  { key: "upstream" },
+  { key: "active" },
+  { key: "dirty" },
+  { key: "unpushed" },
+  { key: "live" },
 ];
 
 export function chipMatch(p: Project, key: ChipKey, week: number): boolean {

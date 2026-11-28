@@ -18,6 +18,7 @@ import { ErrorState, Loading, RefreshError } from "../components/States";
 import { ago, at, headTitle, num } from "../lib/format";
 import { heldSessions } from "../lib/sessionLanes";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/project";
 import type { Note, ProjectData, ProjectSessionsData, TmuxSession } from "../types";
 
 // the session list's poll: the Agents read's cadence (Agents.tsx), so the two lanes' reads age alike (card 614)
@@ -57,21 +58,21 @@ export function Project() {
     unsavedAgents.current = n;
   }, []);
   const { setFlash } = useFlash();
-  if (loading) return <Loading what={`project ${slug}`} />;
+  if (loading) return <Loading what={t("project.loading", { slug })} />;
   if (error && !data) return <ErrorState error={error} what={slug} retry={reload} />;
   if (!data) return null;
   const p = data.project;
   const ls = live.data;
-  const setTab = (t: "overview" | "board" | "settings") => {
-    const refusal = leaveRefusal(tab, t, unsavedRules.current + unsavedAgents.current);
+  const setTab = (to: "overview" | "board" | "settings") => {
+    const refusal = leaveRefusal(tab, to, unsavedRules.current + unsavedAgents.current);
     if (refusal) {
       setFlash({ ok: false, text: refusal });
       return;
     }
     const n = new URLSearchParams(params);
-    if (t === "board") n.delete("tab");
+    if (to === "board") n.delete("tab");
     else {
-      n.set("tab", t);
+      n.set("tab", to);
       n.delete("card");
       n.delete("archived");
     }
@@ -83,30 +84,30 @@ export function Project() {
       {ls?.launcher_error && (
         <div className="flash bad">
           <i className="dot bad" />
-          <span>Launcher down: {ls.launcher_error}</span>
+          <span>{t("project.launcherDown", { error: ls.launcher_error })}</span>
         </div>
       )}
       {live.error && !ls && (
         <div className="flash bad">
           <i className="dot bad" />
-          <span>Sessions unknown: {live.error.message}</span>
+          <span>{t("project.sessionsUnknown", { error: live.error.message })}</span>
         </div>
       )}
       <h1 className="proj-title">
         <ProjectIcon slug={p.slug} icon={p.icon} size={30} />
         <span className="proj-name">{p.slug}</span>
-        <span className={`tag ${p.own ? "own" : "up"}`}>{p.own ? "own" : "upstream"}</span>
-        {!p.present && <span className="tag bad">not present</span>}
+        <span className={`tag ${p.own ? "own" : "up"}`}>{p.own ? t("project.own") : t("project.upstream")}</span>
+        {!p.present && <span className="tag bad">{t("project.notPresent")}</span>}
       </h1>
-      <div className="tabs" role="tablist" aria-label="Project views">
+      <div className="tabs" role="tablist" aria-label={t("project.views")}>
         <button type="button" role="tab" aria-selected={tab === "board"} onClick={() => setTab("board")}>
-          Board
+          {t("project.tabBoard")}
         </button>
         <button type="button" role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>
-          Overview
+          {t("project.tabOverview")}
         </button>
         <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => setTab("settings")}>
-          Settings
+          {t("project.tabSettings")}
         </button>
       </div>
       {ls && ls.launches.types.length > 0 && (
@@ -136,27 +137,27 @@ export function Project() {
               <b className="mono" title={headTitle(p)}>
                 {p.head_label ?? "—"}
               </b>
-              <span>Branch</span>
+              <span>{t("project.statBranch")}</span>
             </div>
             <div>
               <b>{ago(p.last_commit_at)}</b>
-              <span>Last commit</span>
+              <span>{t("project.statLastCommit")}</span>
             </div>
             <div>
               <b>{p.commits_window}</b>
-              <span>Commits 7d</span>
+              <span>{t("project.statCommits7d")}</span>
             </div>
             <div>
               <b>{p.mine_window}</b>
-              <span>Mine 7d</span>
+              <span>{t("project.statMine7d")}</span>
             </div>
             <div>
               <b className={p.dirty > 0 ? "warn" : ""}>{p.dirty}</b>
-              <span>Uncommitted</span>
+              <span>{t("project.statUncommitted")}</span>
             </div>
             <div>
               <b className={(p.unpushed ?? 0) > 0 ? "warn" : ""}>{num(p.unpushed)}</b>
-              <span>Unpushed</span>
+              <span>{t("project.statUnpushed")}</span>
             </div>
           </section>
           <p className="mono muted">
@@ -165,20 +166,20 @@ export function Project() {
                 {p.remote}
               </a>
             ) : (
-              (p.remote ?? "no remote")
+              (p.remote ?? t("project.noRemote"))
             )}{" "}
-            · {p.path} · scanned {ago(p.scanned_at)} ago
+            {t("project.where", { path: p.path, when: ago(p.scanned_at) })}
           </p>
 
-          <ContribCard counts={data.year} caption="commits in the last year" />
+          <ContribCard counts={data.year} caption={t("project.contribCaption")} />
 
           <section className="grid2 wide-left">
             <div>
-              <h2>Commits · {data.commits.length}</h2>
+              <h2>{t("project.commitsHead", { count: data.commits.length })}</h2>
               <Commits commits={data.commits} showRepo={false} fold={30} />
             </div>
             <div>
-              <h2>Notes · {data.notes.length}</h2>
+              <h2>{t("project.notesHead", { count: data.notes.length })}</h2>
               <NoteForm slug={p.slug} onAdded={() => void revalidate(key)} />
               {data.notes.map((n: Note) => (
                 <div className="card note" key={n.id}>
@@ -209,9 +210,12 @@ function NoteForm({ slug, onAdded }: { slug: string; onAdded: () => void }) {
       await apiPost("/api/notes", { slug, body });
       setBody("");
       onAdded();
-      setFlash({ ok: true, text: "note added" });
+      setFlash({ ok: true, text: t("project.noteAdded") });
     } catch (err) {
-      setFlash({ ok: false, text: `note failed: ${err instanceof Error ? err.message : String(err)}` });
+      setFlash({
+        ok: false,
+        text: t("project.noteFailed", { error: err instanceof Error ? err.message : String(err) }),
+      });
     } finally {
       setBusy(false);
     }
@@ -223,10 +227,10 @@ function NoteForm({ slug, onAdded }: { slug: string; onAdded: () => void }) {
         required
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        aria-label="New note (markdown)"
+        aria-label={t("project.newNote")}
       />
       <button className="btn primary" disabled={busy}>
-        {busy ? "Adding…" : "Add note"}
+        {busy ? t("project.adding") : t("project.addNote")}
       </button>
     </form>
   );

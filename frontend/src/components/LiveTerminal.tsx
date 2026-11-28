@@ -17,7 +17,8 @@ import { createPortal } from "react-dom";
 import { Terminal } from "@xterm/xterm";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { controlFrame, inputFrame, parseServer, REFUSED_BEFORE_OPEN, terminalUrl } from "../lib/terminalStream";
+import { controlFrame, inputFrame, parseServer, refusedBeforeOpen, terminalUrl } from "../lib/terminalStream";
+import { t } from "../i18n/project";
 import { fitFontSize, TERMINAL_CHROME, TERMINAL_THEME } from "../lib/terminalTheme";
 
 type Status = "connecting" | "open" | "ended" | "failed";
@@ -208,7 +209,7 @@ export function LiveTerminal({
           setStatus("failed");
           break;
         case "unknown":
-          setNote(`unexpected message from the server: ${f.raw.slice(0, 120)}`);
+          setNote(t("term.unexpected", { raw: f.raw.slice(0, 120) }));
           break;
       }
     };
@@ -219,7 +220,7 @@ export function LiveTerminal({
       setControl(false);
       setAsked(false);
       if (!hello) {
-        setNote(`${REFUSED_BEFORE_OPEN} (close ${ev.code})`);
+        setNote(t("term.closeCode", { why: refusedBeforeOpen(), code: ev.code }));
         setStatus("failed");
       } else {
         setStatus((s) => (s === "failed" ? s : "ended"));
@@ -257,7 +258,15 @@ export function LiveTerminal({
   };
 
   const state =
-    status === "open" ? (control ? "in control" : "read-only") : status === "connecting" ? "connecting…" : status;
+    status === "open"
+      ? control
+        ? t("term.stateInControl")
+        : t("term.stateReadOnly")
+      : status === "connecting"
+        ? t("term.stateConnecting")
+        : status === "ended"
+          ? t("term.stateEnded")
+          : t("term.stateFailed");
   const body = (
     <div
       className={`lt${full ? " lt-full" : ""}${control ? " lt-control" : ""}`}
@@ -272,8 +281,8 @@ export function LiveTerminal({
               <button
                 type="button"
                 className="lt-light lt-light-close"
-                aria-label="Close"
-                title="Close"
+                aria-label={t("term.close")}
+                title={t("term.close")}
                 onClick={onClose}
               >
                 <svg viewBox="0 0 10 10" aria-hidden="true">
@@ -285,8 +294,8 @@ export function LiveTerminal({
               <button
                 type="button"
                 className="lt-light lt-light-full"
-                aria-label={full ? "Exit full window" : "Full window"}
-                title={full ? "Exit full window" : "Full window"}
+                aria-label={full ? t("term.exitFull") : t("term.full")}
+                title={full ? t("term.exitFull") : t("term.full")}
                 aria-pressed={full}
                 onClick={() => setFull((f) => !f)}
               >
@@ -308,19 +317,19 @@ export function LiveTerminal({
                 disabled={asked}
                 onClick={toggleControl}
               >
-                {asked ? "…" : control ? "Release control" : "Take control"}
+                {asked ? "…" : control ? t("term.release") : t("term.take")}
               </button>
             )}
             {(status === "ended" || status === "failed") && (
               <button type="button" className="lt-btn" onClick={() => setAttempt((n) => n + 1)}>
-                Reconnect
+                {t("term.reconnect")}
               </button>
             )}
           </span>
         </div>
         <div className="lt-body">
           <div className="lt-slot" ref={slot} />
-          {status === "connecting" && <p className="lt-veil">connecting to {session}…</p>}
+          {status === "connecting" && <p className="lt-veil">{t("term.connectingTo", { session })}</p>}
           {status === "failed" && (
             <p className="lt-veil" role="status">
               {note}
@@ -332,7 +341,7 @@ export function LiveTerminal({
             <i className="lt-dot" />
             {state}
           </span>
-          {control && <span className="lt-hint">your keys reach the agent</span>}
+          {control && <span className="lt-hint">{t("term.keysReach")}</span>}
           {note && status !== "failed" && (
             <span className="lt-msg" role="status">
               {note}

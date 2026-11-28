@@ -2,6 +2,7 @@
 // board uses, its own roles (a type + a brief) and which type or role works each column. The server (the writer, then
 // bin/launcher at every launch) is the only validator: this shapes the form and words what the launcher said. Pure:
 // tested by projectAgents.test.ts.
+import { t } from "../i18n/project";
 
 export type Column = { key: string; label: string; type: string };
 export type AgentsView = {
@@ -39,27 +40,27 @@ export function stateLine(l: ProjectAgentsData["launches"]): { text: string; ton
       const a = l.agents!;
       const n = Object.keys(a.columns).length;
       const parts = [
-        `use ${a.use.length ? a.use.join(", ") : "none"}`,
-        `${Object.keys(a.roles).length} role${Object.keys(a.roles).length === 1 ? "" : "s"}`,
-        `${n} column${n === 1 ? "" : "s"} mapped`,
+        t("agents.stateUse", { types: a.use.length ? a.use.join(", ") : t("agents.stateUseNone") }),
+        t("agents.stateRoles", { n: Object.keys(a.roles).length }),
+        t("agents.stateColumns", { n }),
       ];
-      return { text: `loaded · ${parts.join(" · ")}`, tone: "ok" };
+      return { text: t("agents.stateLoaded", { parts: parts.join(" · ") }), tone: "ok" };
     }
     case "none":
-      return { text: "no file · every column: any type the board runs; no opt-in type", tone: "muted" };
+      return { text: t("agents.stateNone"), tone: "muted" };
     case "left":
-      return { text: `not read at launch · ${l.reason ?? ""}`, tone: "warn" };
+      return { text: t("agents.stateLeft", { reason: l.reason ?? "" }), tone: "warn" };
     case "refused":
-      return { text: `every launch on this board is refused · ${l.reason ?? ""}`, tone: "bad" };
+      return { text: t("agents.stateRefused", { reason: l.reason ?? "" }), tone: "bad" };
     default:
-      return { text: `launcher did not answer · ${l.reason ?? ""}`, tone: "warn" };
+      return { text: t("agents.stateUnknown", { reason: l.reason ?? "" }), tone: "warn" };
   }
 }
 
 // per board column: the type or role the lead starts there (as loaded), "any" when none is named
 export function columnRows(d: ProjectAgentsData): { key: string; label: string; type: string; takes: string }[] {
   const a = d.launches.agents;
-  return d.columns.map((c) => ({ ...c, takes: a?.columns[c.key] ?? "any" }));
+  return d.columns.map((c) => ({ ...c, takes: a?.columns[c.key] ?? t("agents.any") }));
 }
 
 // a starting text for a board with no file: its real column keys and opt-in types, every line a comment
@@ -67,10 +68,10 @@ export function example(d: ProjectAgentsData): string {
   const opt = d.types.filter((t) => t.opt_in).map((t) => t.key);
   const work = d.columns.filter((c) => !["parked", "done", "cancelled"].includes(c.type));
   return [
-    `# use: [${opt.join(", ")}]          # opt-in types this board runs`,
-    "# roles:                            # this project's own types: a type + a brief (agents/<role>.md)",
-    "#   changelog: {label: Changelog writer, like: worker}",
-    "# columns:                          # which type or role the lead starts for a card in that column",
+    `# use: [${opt.join(", ")}]          # ${t("agents.exampleUse")}`,
+    `# roles:                            # ${t("agents.exampleRoles")}`,
+    `#   changelog: {label: ${t("agents.labelPlaceholder")}, like: worker}`,
+    `# columns:                          # ${t("agents.exampleColumns")}`,
     ...work.map((c) => `#   ${c.key}: worker`),
   ].join("\n");
 }
@@ -85,19 +86,19 @@ export function saveRefusal(
 ): string | null {
   if (d.error) return d.error;
   const same = (text.trim() === "" ? null : text) === loaded;
-  if (same && briefs.length === 0 && drops.length === 0) return "nothing changed";
+  if (same && briefs.length === 0 && drops.length === 0) return t("common.nothingChanged");
   const both = drops.find((r) => briefs.some((b) => b.role.trim() === r));
-  if (both) return `${both}: a new brief and its removal in one save`;
+  if (both) return t("agents.refusalBoth", { role: both });
   const names = briefs.map((b) => b.role.trim());
   const bad = names.find((n) => !ROLE.test(n));
-  if (bad !== undefined) return `role name "${bad}" must match ${ROLE.source}`;
+  if (bad !== undefined) return t("agents.refusalName", { name: bad, pattern: ROLE.source });
   const twice = names.find((n, i) => names.indexOf(n) !== i);
-  if (twice) return `brief for ${twice} given twice`;
+  if (twice) return t("agents.refusalTwice", { role: twice });
   const held = names.find((n) => d.briefs[n]);
-  if (held) return `${held}: its brief exists already — edit it on its card below`;
+  if (held) return t("agents.refusalHeld", { role: held });
   const empty = briefs.find((b) => b.body.trim() === "");
-  if (empty) return `the brief of ${empty.role} is empty`;
-  if (text.trim() === "" && briefs.length) return "removing the file takes no briefs";
+  if (empty) return t("agents.refusalEmpty", { role: empty.role });
+  if (text.trim() === "" && briefs.length) return t("agents.refusalRemove");
   return null;
 }
 
@@ -146,7 +147,7 @@ export function formOf(d: ProjectAgentsData): { form: AgentsForm | null; why: st
       why: null,
     };
   }
-  return { form: null, why: `the form needs the file as the launcher read it — ${stateLine(l).text}` };
+  return { form: null, why: t("agents.formWhy", { state: stateLine(l).text }) };
 }
 
 // a YAML scalar that reads back as exactly this string (JSON strings are YAML; no `on` / `no` turning into booleans)

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { downText } from "../lib/mascot";
 import { Mascot } from "./Mascot";
+import { t } from "../i18n/shell";
 import { initialHealth, nextHealth, POLL_MS, probe, remoteHost, sessionStore, type Health } from "../lib/connection";
 
 export function useHealth(): Health {
@@ -26,7 +27,8 @@ export function useHealth(): Health {
   return health;
 }
 
-const LABEL = { connected: "connected", reconnecting: "reconnecting…", down: "down" } as const;
+const label = (s: Health["state"]): string =>
+  s === "connected" ? t("conn.connected") : s === "reconnecting" ? t("conn.reconnecting") : t("conn.down");
 
 export function ConnectionBadge({ health }: { health: Health }) {
   const [remote] = useState(() => remoteHost(window.location.search, sessionStore()));
@@ -38,11 +40,11 @@ export function ConnectionBadge({ health }: { health: Health }) {
     <span
       className={`conn conn-${health.state}${remote ? " conn-remote" : ""}`}
       role="status"
-      title={remote ? `busyyaks on ${remote}, through an ssh forward (yaks remote connect)` : "this busyyaks server"}
+      title={remote ? t("conn.remoteTitle", { host: remote }) : t("conn.localTitle")}
     >
       <i aria-hidden="true" />
       {remote && <b>{remote}</b>}
-      <span>{LABEL[health.state]}</span>
+      <span>{label(health.state)}</span>
     </span>
   );
 }

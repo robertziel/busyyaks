@@ -12,6 +12,7 @@ import { feedLine, githubOff, parseWindow, pollersLine, repoSummary, statusLine,
 import { useTitle } from "../lib/title";
 import { GitHostOff } from "../components/GitHosts";
 import type { GithubAnswer, GithubData } from "../types";
+import { t, tx } from "../i18n/today";
 
 const MARK = (
   <svg viewBox="0 0 16 16" aria-hidden="true" className="ghp-mark">
@@ -29,8 +30,8 @@ function CiAlerts({ data }: { data: Pick<GithubData, "ci_unconfigured" | "gate_s
       {data.ci_unconfigured.length > 0 && (
         <p className="ghp-status t-warn" role="alert">
           <i className="tl-dot" />
-          <span>CI contexts not configured for {data.ci_unconfigured.join(", ")}</span>
-          <span>config ci.required</span>
+          <span>{t("github.ciUnconfigured", { repos: data.ci_unconfigured.join(", ") })}</span>
+          <span>{t("github.ciConfig")}</span>
         </p>
       )}
       {data.gate_stale.map((g) => (
@@ -38,7 +39,7 @@ function CiAlerts({ data }: { data: Pick<GithubData, "ci_unconfigured" | "gate_s
           <i className="tl-dot" />
           <span>
             <a href={g.path} data-card-id={g.card}>
-              card {g.card}
+              {t("github.card", { n: g.card })}
             </a>{" "}
             · {g.column}
           </span>
@@ -46,15 +47,15 @@ function CiAlerts({ data }: { data: Pick<GithubData, "ci_unconfigured" | "gate_s
             <span key={`${r.repo} ${r.ref}`}>
               {r.repo} {r.ref} ·{" "}
               {r.error
-                ? `poll failed: ${r.error}`
+                ? t("github.pollFailed", { error: r.error })
                 : r.why
                   ? r.why
                   : r.age === null
-                    ? "never asked"
-                    : `asked ${r.age}s ago`}
+                    ? t("github.neverAsked")
+                    : t("github.asked", { n: r.age })}
             </span>
           ))}
-          <span>not answered inside the {data.ci_window}s poll window · Approve refused until read</span>
+          <span>{t("github.notAnswered", { n: data.ci_window })}</span>
         </p>
       ))}
     </>
@@ -62,7 +63,7 @@ function CiAlerts({ data }: { data: Pick<GithubData, "ci_unconfigured" | "gate_s
 }
 
 export function GitHub() {
-  useTitle("GitHub");
+  useTitle(t("github.title"));
   const { search } = useLocation();
   const w = parseWindow(search);
   const hours = "error" in w ? null : w.hours;
@@ -73,14 +74,14 @@ export function GitHub() {
   const head = (
     <div className="ghp-head">
       <h1>
-        {MARK} GitHub network
+        {MARK} {t("github.network")}
         {data && !githubOff(data) && (
           <a className="ghp-who" href={`https://github.com/${data.login}?tab=following`} target="_blank" rel="noopener">
-            @{data.login} · <b>{data.followees.length}</b> following
+            @{data.login} · {tx("github.following", { n: <b>{data.followees.length}</b> })}
           </a>
         )}
       </h1>
-      <div className="tabs ghp-tabs" role="tablist" aria-label="Window">
+      <div className="tabs ghp-tabs" role="tablist" aria-label={t("github.window")}>
         {WINDOWS.map((x) => (
           <Link
             key={x.key}
@@ -105,14 +106,14 @@ export function GitHub() {
     return (
       <>
         {head}
-        <Loading what="GitHub network" />
+        <Loading what={t("github.network")} />
       </>
     );
   if (error && !data)
     return (
       <>
         {head}
-        <ErrorState error={error} what="GitHub network" retry={reload} />
+        <ErrorState error={error} what={t("github.network")} retry={reload} />
       </>
     );
   if (!data) return null;
@@ -150,12 +151,10 @@ export function GitHub() {
       <CiAlerts data={data} />
       <div className="ghp-grid">
         <div className="ghp-main">
-          <section className="ghp-feed" aria-label="Feed">
+          <section className="ghp-feed" aria-label={t("github.feed")}>
             <h2 className="ghp-h">
-              Feed <span className="ghp-n">{data.feed.items.length}</span>
-              <span className="ghp-hint">
-                github.com/feed · {data.feed.total} events · {label}
-              </span>
+              {t("github.feed")} <span className="ghp-n">{data.feed.items.length}</span>
+              <span className="ghp-hint">{t("github.feedHint", { n: data.feed.total, window: label })}</span>
             </h2>
             <p className={`ghp-status ghp-fstatus t-${fl.tone}`} role={fl.tone === "ok" ? undefined : "alert"}>
               <i className="tl-dot" />
@@ -168,14 +167,14 @@ export function GitHub() {
             ) : (
               <p className="ghn-empty">
                 {data.feed.status.last_ok_at != null
-                  ? `no feed events in ${label}`
-                  : "no data: the feed has not been read"}
+                  ? t("github.noFeedEvents", { window: label })
+                  : t("github.feedNotRead")}
               </p>
             )}
             {data.feed.by_repo.length > 0 && (
               <details className="ghp-byrepo">
                 <summary>
-                  Activity by repo <span className="ghp-n">{data.feed.by_repo.length}</span>
+                  {t("github.byRepo")} <span className="ghp-n">{data.feed.by_repo.length}</span>
                 </summary>
                 <ul>
                   {data.feed.by_repo.map((r) => {
@@ -194,37 +193,35 @@ export function GitHub() {
               </details>
             )}
           </section>
-          <section aria-label="Starred">
+          <section aria-label={t("github.starred")}>
             <h2 className="ghp-h">
-              Starred <span className="ghp-n">{data.repos.length}</span>
-              <span className="ghp-hint">repos the people you follow starred · {label}</span>
+              {t("github.starred")} <span className="ghp-n">{data.repos.length}</span>
+              <span className="ghp-hint">{t("github.starredHint", { window: label })}</span>
             </h2>
             {data.repos.length > 0 ? (
               <Html html={data.html.repos} className="ghn-wrap" />
             ) : (
-              <p className="ghn-empty">
-                {hasData ? `nothing new in ${label}` : "no data: the collector has not completed a run"}
-              </p>
+              <p className="ghn-empty">{hasData ? t("github.nothingNew", { window: label }) : t("github.noRun")}</p>
             )}
           </section>
         </div>
         <aside className="ghp-side">
-          <section aria-label="Followed">
+          <section aria-label={t("github.followed")}>
             <h2 className="ghp-h">
-              Followed <span className="ghp-n">{data.people.length}</span>
+              {t("github.followed")} <span className="ghp-n">{data.people.length}</span>
             </h2>
             {data.status.follows_partial && data.status.follows_since != null && (
-              <p className="ghp-note">follows have no date on GitHub · tracked since {at(data.status.follows_since)}</p>
+              <p className="ghp-note">{t("github.followsNote", { at: at(data.status.follows_since) })}</p>
             )}
             {data.people.length > 0 ? (
               <Html html={data.html.people} className="ghn-wrap" />
             ) : (
-              <p className="ghn-empty">{hasData ? `nothing new in ${label}` : "no data"}</p>
+              <p className="ghn-empty">{hasData ? t("github.nothingNew", { window: label }) : t("noData")}</p>
             )}
           </section>
-          <section className="ghp-net" aria-label="People you follow">
+          <section className="ghp-net" aria-label={t("github.peopleYouFollow")}>
             <h2 className="ghp-h">
-              You follow <span className="ghp-n">{data.followees.length}</span>
+              {t("github.youFollow")} <span className="ghp-n">{data.followees.length}</span>
             </h2>
             <ul className="ghp-avatars">
               {data.followees.map((f) => (

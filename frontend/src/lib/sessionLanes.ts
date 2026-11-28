@@ -4,6 +4,7 @@
 // read does not list has no live state: Quiet, "no live state", never a guessed one. Pure: the view and its tests use it.
 import type { AgentCard, AgentSession, AgentsData, TmuxSession } from "../types";
 import type { RegisteredSession } from "../vendor/agents_kanban";
+import { t } from "../i18n/project";
 
 export type Lane = "you" | "working" | "quiet";
 
@@ -94,7 +95,7 @@ export function registered(reg: LaneSession["reg"]): RegisteredSession | null {
 
 // the detail strip's registration words: " · type · launcher", or why it is unknown
 export function regText(reg: LaneSession["reg"]): string {
-  if ("unknown" in reg) return ` · registration unknown: ${reg.unknown}`;
+  if ("unknown" in reg) return ` · ${t("lanes.regUnknown", { why: reg.unknown })}`;
   return ` · ${reg.type} · ${reg.launcher}`;
 }
 
@@ -109,9 +110,9 @@ export function phaseWord(a: AgentSession): string {
 // running tool's name / the background work as a suffix the chip may cut (an ellipsis over the whole phase left
 // "to…" / "thi…")
 export function phaseParts(a: AgentSession): { word: string; tool: string | null } {
-  if (a.phase === "tool") return { word: "tool", tool: a.live.tool ? toolName(a.live.tool) : null };
-  if (a.phase === "background") return { word: "waiting", tool: a.live.background };
-  return { word: a.phase ?? "working", tool: null };
+  if (a.phase === "tool") return { word: t("lanes.phase.tool"), tool: a.live.tool ? toolName(a.live.tool) : null };
+  if (a.phase === "background") return { word: t("lanes.phase.waiting"), tool: a.live.background };
+  return { word: t(a.phase ? `lanes.phase.${a.phase}` : "lanes.phase.working"), tool: null };
 }
 
 // "busyyaks · kanban_comment" → "kanban_comment"; "Bash" stays
@@ -140,12 +141,12 @@ export function heldCard(a: AgentSession | null): AgentCard | null {
 
 // The Quiet pill's word: what its cards wait for (CI, the world), else its state; no live state = said so
 export function quietWord(a: AgentSession | null): { word: string; tone: "ci" | "ext" | "done" | "idle" | "unknown" } {
-  if (!a) return { word: "no live state", tone: "unknown" };
-  if (heldCard(a)) return { word: "waiting for CI", tone: "ci" };
-  if (a.cards.some((c) => c.blocked_external)) return { word: "blocked externally", tone: "ext" };
-  if (a.state === "finished") return { word: "finished", tone: "done" };
-  if (a.state === "idle") return { word: "idle", tone: "idle" };
-  return { word: a.state, tone: "unknown" };
+  if (!a) return { word: t("lanes.noLiveState"), tone: "unknown" };
+  if (heldCard(a)) return { word: t("lanes.waitingCi"), tone: "ci" };
+  if (a.cards.some((c) => c.blocked_external)) return { word: t("lanes.blockedExternally"), tone: "ext" };
+  if (a.state === "finished") return { word: t("lanes.state.finished"), tone: "done" };
+  if (a.state === "idle") return { word: t("lanes.state.idle"), tone: "idle" };
+  return { word: t(`lanes.state.${a.state}`), tone: "unknown" };
 }
 
 // Quiet past QUIET_LIMIT: the first ones + how many fold behind "+N quiet"; never folds the selected one away
@@ -172,20 +173,16 @@ export type Need =
 
 export function needOf(a: AgentSession): Need {
   const d = a.dialogs[0];
-  if (d) return { kind: "dialog", question: d.question || "a dialog is on its screen", command: d.command, dialog: d };
+  if (d) return { kind: "dialog", question: d.question || t("lanes.dialogOnScreen"), command: d.command, dialog: d };
   const q = a.asks[0];
   if (q) return { kind: "question", question: q.question || q.title, card: q };
   const r = a.reviews[0];
   if (r) return { kind: "review", card: r };
-  return { kind: "waiting", text: a.waiting_for[0] ?? a.state_by ?? "waiting" };
+  return { kind: "waiting", text: a.waiting_for[0] ?? a.state_by ?? t("lanes.need.waiting") };
 }
 
-export const NEED_WORD: Record<Need["kind"], string> = {
-  dialog: "dialog",
-  question: "question",
-  review: "PR review",
-  waiting: "waiting",
-};
+// the Needs-you card's word for what it waits on
+export const needWord = (kind: Need["kind"]): string => t(`lanes.need.${kind}`);
 
 // ── the chip's interaction: keyboard focus or a touch tap select it (its detail strip), a mouse click or Enter opens its
 // terminal. On touch, a tap only selects: the strip's explicit "Open terminal" button opens it. A mouse hover selects
@@ -244,20 +241,21 @@ export function liveIssue(
 ): LiveIssue {
   if (!data) {
     if (error) {
-      const list = sessionsError ? ` · session list refresh failed: ${sessionsError}` : "";
-      return { kind: "none", text: `live state unknown: ${error}${list}` };
+      const unknown = t("common.liveUnknown", { error });
+      const list = sessionsError ? t("lanes.listFailed", { error: sessionsError }) : null;
+      return { kind: "none", text: list ? `${unknown} · ${list}` : unknown };
     }
     return sessionsError
-      ? { kind: "old", text: `showing the last snapshot: session list refresh failed: ${sessionsError}` }
+      ? { kind: "old", text: t("lanes.lastSnapshot", { why: t("lanes.listFailed", { error: sessionsError }) }) }
       : null;
   }
   const why = [
-    sessionsError ? `session list refresh failed: ${sessionsError}` : null,
-    error ? `refresh failed: ${error}` : null,
-    data.stale ? `collector snapshot ${Math.round(data.age_s)}s old` : null,
-    data.collector_error ? `collector: ${data.collector_error}` : null,
+    sessionsError ? t("lanes.listFailed", { error: sessionsError }) : null,
+    error ? t("common.refreshFailed", { error }) : null,
+    data.stale ? t("lanes.snapshotOld", { age: Math.round(data.age_s) }) : null,
+    data.collector_error ? t("lanes.collector", { error: data.collector_error }) : null,
   ].filter((x): x is string => x !== null);
-  return why.length ? { kind: "old", text: `showing the last snapshot: ${why.join(" · ")}` } : null;
+  return why.length ? { kind: "old", text: t("lanes.lastSnapshot", { why: why.join(" · ") }) } : null;
 }
 
 // Where a ⋯ menu (a fixed portal in <body>) goes: under its trigger, right edges aligned; up when the window has no

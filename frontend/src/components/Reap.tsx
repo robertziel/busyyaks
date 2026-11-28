@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiGet, apiPost, invalidate } from "../api";
 import { ago } from "../lib/format";
 import type { ReapPreview, ReapResult } from "../types";
+import { t, tx } from "../i18n/shell";
 
 const key = (c: { name: string; socket: string }) => `${c.socket}/${c.name}`;
 
@@ -12,13 +13,8 @@ export function ReapButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        className="btn small reap-btn"
-        onClick={() => setOpen(true)}
-        title="Stop agent sessions that are not working"
-      >
-        Clear idle
+      <button type="button" className="btn small reap-btn" onClick={() => setOpen(true)} title={t("reap.title")}>
+        {t("reap.button")}
       </button>
       {open && <ReapDialog onClose={() => setOpen(false)} />}
     </>
@@ -67,9 +63,9 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={ref} className="reap-dialog" onClose={onClose} aria-labelledby="reap-h">
       <header>
-        <h3 id="reap-h">Clear idle agent sessions</h3>
+        <h3 id="reap-h">{t("reap.heading")}</h3>
         <button type="button" className="btn small" onClick={() => ref.current?.close()}>
-          Close
+          {t("common.close")}
         </button>
       </header>
       {err && (
@@ -77,18 +73,20 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
           <i className="dot bad" /> {err}
         </p>
       )}
-      {!preview && !err && <p className="muted">reading the collector…</p>}
+      {!preview && !err && <p className="muted">{t("reap.reading")}</p>}
       {results ? (
         <>
           <p className="reap-sum">
-            <b className="ok">{results.filter((r) => r.stopped).length}</b> stopped ·{" "}
-            <b>{results.filter((r) => !r.stopped).length}</b> kept
+            {tx("reap.result", {
+              stopped: <b className="ok">{results.filter((r) => r.stopped).length}</b>,
+              kept: <b>{results.filter((r) => !r.stopped).length}</b>,
+            })}
           </p>
           <ul className="reap-list">
             {results.map((r) => (
               <li key={r.name} className={r.stopped ? "done" : "kept"}>
                 <i className={`dot ${r.stopped ? "ok" : "bad"}`} /> <b>{r.name}</b>{" "}
-                <span className="muted">{r.stopped ? `stopped · ${r.reason}` : r.reason}</span>
+                <span className="muted">{r.stopped ? t("reap.stoppedReason", { reason: r.reason }) : r.reason}</span>
               </li>
             ))}
           </ul>
@@ -97,11 +95,10 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
         preview && (
           <>
             <p className="reap-sum">
-              <b>{preview.candidates.length}</b> not working · kept: working, waiting for you, attached, subagents
-              running, quiet &lt; {preview.quiet_min} min when state is unreadable
+              {tx("reap.summary", { count: <b>{preview.candidates.length}</b>, min: preview.quiet_min })}
             </p>
             {preview.candidates.length === 0 ? (
-              <p className="muted">0 sessions to clear</p>
+              <p className="muted">{t("reap.none")}</p>
             ) : (
               <>
                 <label className="reap-all">
@@ -110,7 +107,7 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
                     checked={n === preview.candidates.length}
                     onChange={(e) => setPicked(e.target.checked ? new Set(preview.candidates.map(key)) : new Set())}
                   />
-                  all {preview.candidates.length}
+                  {t("reap.all", { n: preview.candidates.length })}
                 </label>
                 <ul className="reap-list">
                   {preview.candidates.map((c) => (
@@ -132,13 +129,13 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
                         <span className="muted">
                           {[c.project, c.engines.join("·"), c.title].filter(Boolean).join(" · ")}
                         </span>
-                        <em>
-                          {c.reason} · active {ago(c.activity)} ago
-                        </em>
+                        <em>{t("reap.active", { reason: c.reason, ago: ago(c.activity) })}</em>
                         {c.cards && c.cards.length > 0 && (
                           <em className="reap-owns">
-                            owns {c.cards.map((k) => `#${k.id} ${k.title}`).join(", ")} — stopping it releases{" "}
-                            {c.cards.length === 1 ? "that card" : "those cards"}
+                            {t("reap.owns", {
+                              n: c.cards.length,
+                              cards: c.cards.map((k) => `#${k.id} ${k.title}`).join(", "),
+                            })}
                           </em>
                         )}
                       </label>
@@ -147,10 +144,10 @@ function ReapDialog({ onClose }: { onClose: () => void }) {
                 </ul>
                 <footer>
                   <button type="button" className="btn small" onClick={() => ref.current?.close()}>
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button type="button" className="btn danger" disabled={busy || n === 0} onClick={() => void stop()}>
-                    {busy ? "Stopping…" : `Stop ${n} session${n === 1 ? "" : "s"}`}
+                    {busy ? t("reap.stopping") : t("reap.stop", { n })}
                   </button>
                 </footer>
               </>

@@ -7,6 +7,7 @@ import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { at } from "../lib/format";
 import { useTitle } from "../lib/title";
+import { t as tr } from "../i18n/settings";
 import { AgentFace, typeToken } from "../vendor/agents_kanban";
 import {
   COLUMN_TYPES,
@@ -85,22 +86,22 @@ function LauncherRow({
   const at = invocationIndex(commands, l);
   return (
     <fieldset className="as-item">
-      <legend>{l.key || "new launcher"}</legend>
+      <legend>{l.key || tr("agents.newLauncher")}</legend>
       <label>
-        key <input value={l.key} onChange={(e) => onRename(e.target.value)} spellCheck={false} />
+        {tr("agents.key")} <input value={l.key} onChange={(e) => onRename(e.target.value)} spellCheck={false} />
       </label>
       <label>
-        label <input value={l.label} onChange={(e) => onChange({ ...l, label: e.target.value })} />
+        {tr("agents.label")} <input value={l.label} onChange={(e) => onChange({ ...l, label: e.target.value })} />
       </label>
       <label className="as-wide">
-        runs (config/busyyaks.yml launch.commands){" "}
+        {tr("agents.runs")}{" "}
         <select
           value={at < 0 ? "off" : String(at)}
           onChange={(e) => onChange(withInvocation(l, commands[Number(e.target.value)]!))}
         >
           {at < 0 && (
             <option value="off" disabled>
-              {invocationLine(l)} — not on this host&apos;s allowlist
+              {tr("common.notAllowlisted", { line: invocationLine(l) })}
             </option>
           )}
           {commands.map((c, i) => (
@@ -111,7 +112,7 @@ function LauncherRow({
         </select>
       </label>
       <button type="button" className="btn small stop-btn" onClick={onRemove}>
-        Remove
+        {tr("agents.remove")}
       </button>
     </fieldset>
   );
@@ -131,7 +132,12 @@ export function TypeFace({
   const style = (css ? { [typeToken(key)]: css } : {}) as CSSProperties;
   return (
     <span className="as-face" style={style}>
-      <AgentFace name={`${key}-sample`} type={key} size={size} title={`${t.label || key} · its faces on the board`} />
+      <AgentFace
+        name={`${key}-sample`}
+        type={key}
+        size={size}
+        title={tr("agents.faceTitle", { name: t.label || key })}
+      />
     </span>
   );
 }
@@ -152,18 +158,22 @@ function ColorPick({
   const fallback = data.face_theme[t.key.trim()];
   return (
     <div className="as-wide">
-      colour
-      <span className="as-swatches" role="radiogroup" aria-label={`${t.key || "new type"} colour`}>
+      {tr("agents.colour")}
+      <span
+        className="as-swatches"
+        role="radiogroup"
+        aria-label={tr("agents.colourGroup", { name: t.key || tr("agents.newType") })}
+      >
         <button
           type="button"
           role="radio"
           aria-checked={t.color === ""}
           className={`as-swatch auto${t.color === "" ? " on" : ""}`}
           style={fallback ? ({ "--sw": fallback } as CSSProperties) : undefined}
-          title={fallback ? "the host theme's colour for this key" : "a hue picked from the key"}
+          title={fallback ? tr("agents.swatchThemeTitle") : tr("agents.swatchAutoTitle")}
           onClick={() => onChange("")}
         >
-          {fallback ? "theme" : "auto"}
+          {fallback ? tr("agents.swatchTheme") : tr("agents.swatchAuto")}
         </button>
         {Object.entries(data.colors).map(([name, css]) => (
           <button
@@ -179,7 +189,7 @@ function ColorPick({
           />
         ))}
       </span>
-      {clash && <span className="as-clash">same colour as {clash.join(", ")}</span>}
+      {clash && <span className="as-clash">{tr("agents.sameColour", { types: clash.join(", ") })}</span>}
     </div>
   );
 }
@@ -209,7 +219,8 @@ function TypeCard({
       <summary>
         <TypeFace t={t} css={faceColor(t, data)} />
         <span className="as-type-name">
-          <b>{t.label || t.key || "new type"}</b> <code className="mono">{t.key || "no key yet"}</code>
+          <b>{t.label || t.key || tr("agents.newType")}</b>{" "}
+          <code className="mono">{t.key || tr("agents.noKeyYet")}</code>
         </span>
         <span className="as-tags">
           {typeTags(t).map((x) => (
@@ -217,27 +228,28 @@ function TypeCard({
               {x}
             </span>
           ))}
-          {clash && <span className="as-tag warn">colour shared</span>}
+          {clash && <span className="as-tag warn">{tr("agents.colourShared")}</span>}
         </span>
       </summary>
       <div className="as-groups">
         <fieldset className="as-item">
-          <legend>Name &amp; colour</legend>
+          <legend>{tr("agents.legendName")}</legend>
           <label>
-            label <input value={t.label} onChange={(e) => onChange({ ...t, label: e.target.value })} />
+            {tr("agents.label")} <input value={t.label} onChange={(e) => onChange({ ...t, label: e.target.value })} />
           </label>
-          <label title="the type's id: agents.yml, kanban_spawn and the agents/<key>.md rules name it">
-            key <input value={t.key} onChange={(e) => onChange({ ...t, key: e.target.value })} spellCheck={false} />
+          <label title={tr("agents.keyTitle")}>
+            {tr("agents.key")}{" "}
+            <input value={t.key} onChange={(e) => onChange({ ...t, key: e.target.value })} spellCheck={false} />
           </label>
           <ColorPick t={t} data={data} clash={clash} onChange={(color) => onChange({ ...t, color })} />
         </fieldset>
 
         <fieldset className="as-item">
-          <legend>Place on the board</legend>
-          <label title="lead-first boards: a session of this type runs only while the board's lead of that type runs, on its launcher">
-            runs under{" "}
+          <legend>{tr("agents.legendPlace")}</legend>
+          <label title={tr("agents.underTitle")}>
+            {tr("agents.runsUnder")}{" "}
             <select value={t.under} onChange={(e) => onChange({ ...t, under: e.target.value })}>
-              <option value="">no lead — it is a lead</option>
+              <option value="">{tr("agents.noLead")}</option>
               {leadChoices(types, t).map((k) => (
                 <option key={k} value={k}>
                   {k}
@@ -247,28 +259,28 @@ function TypeCard({
           </label>
           <div className="as-wide">
             <span className="as-checks">
-              <label title="a plain session: runs with no lead, no prompt, adopts nothing">
+              <label title={tr("agents.standaloneTitle")}>
                 <input
                   type="checkbox"
                   checked={t.standalone}
                   onChange={(e) => onChange({ ...t, standalone: e.target.checked })}
                 />{" "}
-                standalone
+                {tr("agents.standalone")}
               </label>
-              <label title="a board runs it only when its repo's .busyyaks/agents.yml lists it under use — needs a lead to run under and off the Launch bar">
+              <label title={tr("agents.optInTitle")}>
                 <input
                   type="checkbox"
                   checked={t.optIn}
                   onChange={(e) => onChange({ ...t, optIn: e.target.checked })}
                 />{" "}
-                opt-in per board
+                {tr("agents.optIn")}
               </label>
             </span>
           </div>
           <div className="as-wide">
-            takes (column types it adopts cards in){" "}
+            {tr("agents.takes")}{" "}
             <Checks
-              name={`${t.key} takes`}
+              name={tr("agents.takesGroup", { key: t.key })}
               all={COLUMN_TYPES}
               on={t.takes}
               onChange={(v) => onChange({ ...t, takes: v })}
@@ -277,10 +289,10 @@ function TypeCard({
         </fieldset>
 
         <fieldset className="as-item">
-          <legend>Launch</legend>
+          <legend>{tr("agents.legendLaunch")}</legend>
           <div className="as-wide">
-            launchers{" "}
-            <span className="as-checks" role="group" aria-label={`${t.key} launchers`}>
+            {tr("agents.launchers")}{" "}
+            <span className="as-checks" role="group" aria-label={tr("agents.launchersGroup", { key: t.key })}>
               {launchers.map((k) => (
                 <label key={k}>
                   <input
@@ -295,30 +307,30 @@ function TypeCard({
           </div>
           {t.launchers.map((k) => (
             <label key={k}>
-              model on {k}{" "}
+              {tr("agents.modelOn", { launcher: k })}{" "}
               <input
                 value={t.models[k] ?? ""}
-                placeholder="Claude Code's own"
+                placeholder={tr("agents.modelPlaceholder")}
                 spellCheck={false}
                 onChange={(e) => onChange({ ...t, models: { ...t.models, [k]: e.target.value } })}
               />
             </label>
           ))}
-          <label title="off = the Launch bar never offers it: only its lead's kanban_spawn starts one (a worker for a card)">
+          <label title={tr("agents.launchableTitle")}>
             <span>
               <input
                 type="checkbox"
                 checked={t.launchable}
                 onChange={(e) => onChange({ ...t, launchable: e.target.checked })}
               />{" "}
-              on the Launch bar
+              {tr("agents.launchable")}
             </span>
           </label>
-          <label title="the Launch bar button's text; empty = the label">
-            button text{" "}
+          <label title={tr("agents.buttonTextTitle")}>
+            {tr("agents.buttonText")}{" "}
             <input
               value={t.launchLabel}
-              placeholder={t.label || "the label"}
+              placeholder={t.label || tr("agents.buttonTextPlaceholder")}
               disabled={!t.launchable}
               onChange={(e) => onChange({ ...t, launchLabel: e.target.value })}
             />
@@ -326,16 +338,17 @@ function TypeCard({
         </fieldset>
 
         <fieldset className="as-item">
-          <legend>Names &amp; caps</legend>
+          <legend>{tr("agents.legendNames")}</legend>
           <label>
-            agent name <input value={t.agent_name} onChange={(e) => onChange({ ...t, agent_name: e.target.value })} />
+            {tr("agents.agentName")}{" "}
+            <input value={t.agent_name} onChange={(e) => onChange({ ...t, agent_name: e.target.value })} />
           </label>
           <label>
-            tmux session{" "}
+            {tr("agents.tmuxSession")}{" "}
             <input value={t.session_name} onChange={(e) => onChange({ ...t, session_name: e.target.value })} />
           </label>
-          <label title="0 = no cap">
-            max{" "}
+          <label title={tr("agents.noCap")}>
+            {tr("agents.max")}{" "}
             <input
               type="number"
               min={0}
@@ -343,8 +356,8 @@ function TypeCard({
               onChange={(e) => onChange({ ...t, max: capOf(e.target.value) })}
             />
           </label>
-          <label title="0 = no cap">
-            max per project{" "}
+          <label title={tr("agents.noCap")}>
+            {tr("agents.maxPerProject")}{" "}
             <input
               type="number"
               min={0}
@@ -355,7 +368,7 @@ function TypeCard({
         </fieldset>
 
         <fieldset className="as-item">
-          <legend>Prompt</legend>
+          <legend>{tr("agents.legendPrompt")}</legend>
           <label className="as-wide">
             <span>
               <input
@@ -363,7 +376,7 @@ function TypeCard({
                 checked={t.hasPrompt}
                 onChange={(e) => onChange({ ...t, hasPrompt: e.target.checked })}
               />{" "}
-              the launch prompt · {"{slug} {dir} {session} {agent} {type} {cards}"}
+              {tr("agents.prompt", { vars: "{slug} {dir} {session} {agent} {type} {cards}" })}
             </span>
             {t.hasPrompt && (
               <textarea
@@ -377,14 +390,14 @@ function TypeCard({
         </fieldset>
       </div>
       <button type="button" className="btn small stop-btn" onClick={onRemove}>
-        Remove {t.label || t.key || "this type"}
+        {tr("agents.removeType", { name: t.label || t.key || tr("agents.thisType") })}
       </button>
     </details>
   );
 }
 
 export function Settings() {
-  useTitle("settings");
+  useTitle(tr("agents.tabTitle"));
   const { data, error, loading, reload } = useResource<AgentSettingsData>(KEY);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [base, setBase] = useState<number | null>(null);
@@ -409,8 +422,8 @@ export function Settings() {
     }
   }, [data, draft, base, dirty]);
 
-  if (loading) return <Loading what="agent settings" />;
-  if (error && !data) return <ErrorState error={error} what="agent settings" retry={reload} />;
+  if (loading) return <Loading what={tr("agents.what")} />;
+  if (error && !data) return <ErrorState error={error} what={tr("agents.what")} retry={reload} />;
   if (!data || !draft || base === null) return null;
 
   const stale = data.revision.id > base; // a NEWER revision than the form's (right after a save the cached read is the older one)
@@ -442,24 +455,24 @@ export function Settings() {
 
   return (
     <>
-      <h1>Agents &amp; launchers</h1>
+      <h1>{tr("agents.heading")}</h1>
       <p className="muted as-meta">
-        revision {data.revision.id} · {data.revision.author} · {at(data.revision.at)} · {data.history.length} kept ·
-        allowlist {data.commands.length} invocation{data.commands.length === 1 ? "" : "s"}
-        {stale && <b className="as-stale"> · editing revision {base}: a newer one was saved</b>}
+        {tr("common.revisionMeta", { id: data.revision.id, author: data.revision.author, at: at(data.revision.at) })} ·{" "}
+        {tr("common.kept", { n: data.history.length })} · {tr("agents.allowlist", { n: data.commands.length })}
+        {stale && <b className="as-stale"> · {tr("common.editingStale", { base })}</b>}
       </p>
       {data.error && (
         <div className="flash bad" role="alert">
           <i className="dot bad" />
-          <span>current revision does not run: {data.error}</span>
+          <span>{tr("agents.notRunning", { error: data.error })}</span>
         </div>
       )}
       <div className="as-bar">
         <button type="button" className="btn primary" disabled={!dirty || saving} onClick={() => void save()}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? tr("common.saving") : tr("common.save")}
         </button>
         <button type="button" className="btn" disabled={!dirty || saving} onClick={discard}>
-          Discard
+          {tr("common.discard")}
         </button>
         <button
           type="button"
@@ -467,9 +480,9 @@ export function Settings() {
           disabled={saving}
           onClick={() => void reload()} // a newer revision then becomes the form unless it is edited (effect above)
         >
-          Reload
+          {tr("common.reload")}
         </button>
-        {dirty && <span className="muted">unsaved changes</span>}
+        {dirty && <span className="muted">{tr("common.unsaved")}</span>}
       </div>
       {saveError && (
         <div className="flash bad" role="alert">
@@ -479,7 +492,7 @@ export function Settings() {
       )}
 
       <section className="card as-section">
-        <h2>Launchers · {draft.launchers.length}</h2>
+        <h2>{tr("agents.launchersHeading", { n: draft.launchers.length })}</h2>
         {draft.launchers.map((l, i) => (
           <LauncherRow
             key={i}
@@ -495,13 +508,13 @@ export function Settings() {
           className="btn small"
           onClick={() => setDraft({ ...draft, launchers: [...draft.launchers, newLauncher(data.commands)] })}
         >
-          Add launcher
+          {tr("agents.addLauncher")}
         </button>
       </section>
 
       <section className="card as-section">
-        <h2>Agent types · {draft.types.length}</h2>
-        <p className="muted as-hint">each type&apos;s faces wear its colour on every board · open a type to edit it</p>
+        <h2>{tr("agents.typesHeading", { n: draft.types.length })}</h2>
+        <p className="muted as-hint">{tr("agents.typesHint")}</p>
         {draft.types.map((t, i) => (
           <TypeCard
             key={i}
@@ -526,7 +539,7 @@ export function Settings() {
               })
             }
           >
-            Add agent type
+            {tr("agents.addType")}
           </button>
           {presetsLeft(draft, data.presets).map((p) => (
             <button
@@ -541,23 +554,20 @@ export function Settings() {
                 })
               }
             >
-              Add preset · {p.label}
+              {tr("agents.addPreset", { label: p.label })}
             </button>
           ))}
         </div>
       </section>
 
       <section className="card as-section">
-        <h2>Commands · revision {data.revision.id}</h2>
+        <h2>{tr("agents.commandsHeading", { id: data.revision.id })}</h2>
         <table className="as-preview">
           <thead>
             <tr>
-              <th>type</th>
-              <th>launcher</th>
-              <th title="bin/launcher runs it inside tmux (bash -ic '…; exec bash', with the session's env) and, when config/busyyaks.yml launch.scopes is set, inside a systemd user scope (systemd-run --user --scope)">
-                the agent&apos;s argv · busyyaks adds the skills stage, the board MCP and the prompt · run in tmux, in a
-                systemd scope when launch.scopes is set
-              </th>
+              <th>{tr("agents.colType")}</th>
+              <th>{tr("agents.colLauncher")}</th>
+              <th title={tr("agents.argvTitle")}>{tr("agents.argvHead")}</th>
             </tr>
           </thead>
           <tbody>

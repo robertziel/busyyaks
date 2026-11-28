@@ -1,6 +1,7 @@
 // A project's own icon (its favicon / app icon from the repo, served by /api/icons), or — when the repo has
 // none, or the file fails to load — a monogram tile that is visibly a placeholder (initials on a hue from the slug).
 import { useState } from "react";
+import { t } from "../i18n/today";
 
 function hue(s: string): number {
   let h = 0;
@@ -57,7 +58,7 @@ export function ProjectIcon({
     <span
       className="picon mono"
       aria-hidden="true"
-      title={icon ? "icon failed to load" : "no icon file in this repo"}
+      title={icon ? t("icon.failed") : t("icon.none")}
       style={{ ...style, fontSize: Math.max(8, Math.round(size * 0.42)), background: `hsl(${hue(slug)} 45% 50%)` }}
     >
       {initials}

@@ -6,6 +6,7 @@
 // that silently keeps old data under a green live mark (the engine's useLiveRev has the same rule).
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "../api";
+import { t } from "../i18n/project";
 
 // A poll runs while the tab is visible; `whileHidden` polls a hidden tab too (the waiting widget: a card that starts
 // waiting there marks the tab, card 611). A pause (a drag, unsaved typing) skips the poll either way.
@@ -58,7 +59,7 @@ export async function takeRev(
   try {
     await onChange();
   } catch (e) {
-    return { shown, error: `refresh failed: ${e instanceof Error ? e.message : String(e)}` };
+    return { shown, error: t("common.refreshFailed", { error: e instanceof Error ? e.message : String(e) }) };
   }
   return { shown: rev, error: null };
 }

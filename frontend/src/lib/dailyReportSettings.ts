@@ -2,6 +2,8 @@
 // editable draft and back. The server (DailyReportConfig + the host's runner allowlist) is the only validator: what it
 // refuses is shown verbatim; this only shapes the form. Pure: tested by dailyReportSettings.test.ts.
 
+import { t } from "../i18n/settings";
+
 export type RunnerEntry = Record<string, string> & { type: string }; // config/busyyaks.yml daily_report_runners[i]
 export type Runner = Record<string, string | number> & { type: string };
 export type DailyDoc = {
@@ -29,16 +31,38 @@ export type DailyReportSettingsData = {
 
 // the top-level fields in form order; the integers are sent as numbers when they read as one
 export const FIELDS = [
-  ["schedule", "systemd OnCalendar of the tick, local time"],
-  ["cutoff", "HH:MM: from then on a gateway that is down posts one NOT RUN report"],
-  ["probe_timeout", "seconds for each gateway probe"],
-  ["run_timeout", "wall-clock limit of one run (timeout(1): 90m)"],
-  ["gateway", "OpenAI-compatible base URL (ends in /v1), the only provider"],
-  ["model", "lead model id, or served"],
-  ["agent_model", "child model id (one per active repo), or served"],
-  ["context_length", "lead model context window, tokens"],
+  "schedule",
+  "cutoff",
+  "probe_timeout",
+  "run_timeout",
+  "gateway",
+  "model",
+  "agent_model",
+  "context_length",
 ] as const;
-export type Field = (typeof FIELDS)[number][0];
+export type Field = (typeof FIELDS)[number];
+
+// each field's hint, in the page's language (read when shown)
+export function fieldHint(k: Field): string {
+  switch (k) {
+    case "schedule":
+      return t("daily.hintSchedule");
+    case "cutoff":
+      return t("daily.hintCutoff");
+    case "probe_timeout":
+      return t("daily.hintProbeTimeout");
+    case "run_timeout":
+      return t("daily.hintRunTimeout");
+    case "gateway":
+      return t("daily.hintGateway");
+    case "model":
+      return t("daily.hintModel");
+    case "agent_model":
+      return t("daily.hintAgentModel");
+    case "context_length":
+      return t("daily.hintContextLength");
+  }
+}
 const INTEGER: readonly Field[] = ["probe_timeout", "context_length"];
 
 export type Draft = {
@@ -62,7 +86,7 @@ export function runnerIndex(data: DailyReportSettingsData, r: Runner): number {
 
 export function toDraft(data: DailyReportSettingsData): Draft {
   const d = data.doc;
-  const fields = Object.fromEntries(FIELDS.map(([k]) => [k, d ? String(d[k]) : ""])) as Record<Field, string>;
+  const fields = Object.fromEntries(FIELDS.map((k) => [k, d ? String(d[k]) : ""])) as Record<Field, string>;
   // never saved: no runner picked — the operator chooses one (Save waits for it), the code never picks for them
   if (!d) return { fields, runner: -1, saved: null, extra: {} };
   const at = runnerIndex(data, d.runner);
@@ -89,7 +113,7 @@ export function fromDraft(data: DailyReportSettingsData, draft: Draft): DailyDoc
   const runner = { ...(base ?? { type: "" }) } as Runner;
   for (const [k, v] of Object.entries(draft.extra)) runner[k] = num(v);
   const top = Object.fromEntries(
-    FIELDS.map(([k]) => [k, INTEGER.includes(k) ? num(draft.fields[k]) : draft.fields[k]]),
+    FIELDS.map((k) => [k, INTEGER.includes(k) ? num(draft.fields[k]) : draft.fields[k]]),
   ) as Omit<DailyDoc, "runner">;
   return { ...top, runner };
 }

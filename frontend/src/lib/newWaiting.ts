@@ -8,6 +8,7 @@
 // window of the app shares it: looking in one clears the others (the `storage` event). A card is keyed by its id and
 // the time it started waiting, so a card that leaves the waiting set and comes back is new again.
 import type { Waiting } from "./waiting";
+import { t } from "../i18n/shell";
 
 export const SEEN_KEY = "busyyaks.waiting-seen";
 
@@ -45,7 +46,7 @@ export function step(
   return { write: null, fresh: keys.filter((k) => !seen.has(k)) };
 }
 
-export const titlePrefix = (fresh: number) => (fresh > 0 ? `(${fresh} new) ` : "");
+export const titlePrefix = (fresh: number) => (fresh > 0 ? t("waiting.titleNew", { n: fresh }) : "");
 
 // the favicon with the alert's dot (top right, ringed in the icon's own plate colour so it reads on any tab strip)
 export function dottedIcon(svg: string, color: string): string {

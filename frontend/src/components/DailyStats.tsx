@@ -7,15 +7,16 @@ import { Link } from "react-router-dom";
 import { ago, num, projectPath } from "../lib/format";
 import { GitHostOff } from "./GitHosts";
 import type { DayStats, MergedPr, PrStatus, TodayData } from "../types";
-
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { t } from "../i18n/today";
+import { locale } from "../vendor/agents_kanban";
 
 export function dayShort(iso: string, today: string): string {
-  if (iso === today) return "Today";
+  if (iso === today) return t("daily.today");
   const m0 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m0) return iso;
   const [y, m, d] = [Number(m0[1]), Number(m0[2]), Number(m0[3])];
-  return `${DOW[new Date(y, m - 1, d).getDay()]} ${String(d).padStart(2, "0")}.${String(m).padStart(2, "0")}`;
+  const dow = new Intl.DateTimeFormat(locale(), { weekday: "short" }).format(new Date(y, m - 1, d));
+  return t("daily.dayShort", { dow, dd: String(d).padStart(2, "0"), mm: String(m).padStart(2, "0") });
 }
 
 const pct = (n: number, max: number) => ({ "--w": `${max === 0 ? 0 : Math.round((n * 100) / max)}%` }) as CSSProperties;
@@ -37,13 +38,13 @@ export function DailyTable({ days, today }: { days: DayStats[]; today: string })
     <table className="data bars daily">
       <thead>
         <tr>
-          <th>Day</th>
-          <th>Commits</th>
+          <th>{t("daily.day")}</th>
+          <th>{t("daily.commits")}</th>
           <th className="n" />
-          <th className="n">Mine</th>
-          <th className="n">Repos</th>
-          <th className="n" title="your PRs merged (GitHub)">
-            PRs
+          <th className="n">{t("daily.mine")}</th>
+          <th className="n">{t("daily.repos")}</th>
+          <th className="n" title={t("daily.prsTitle")}>
+            {t("daily.prs")}
           </th>
         </tr>
       </thead>
@@ -63,7 +64,7 @@ export function DailyTable({ days, today }: { days: DayStats[]; today: string })
       </tbody>
       <tfoot>
         <tr>
-          <td>{days.length}d</td>
+          <td>{t("days", { n: days.length })}</td>
           <td />
           <td className="n">{num(total(days, "commits"))}</td>
           <td className="n">{num(total(days, "mine"))}</td>
@@ -82,19 +83,23 @@ export function PrStatusLine({ status, off = null }: { status: PrStatus | null; 
   if (!status)
     return (
       <p className="err pr-status">
-        <i className="dot bad" /> merged PRs never read from GitHub (the github service has not finished a run)
+        <i className="dot bad" /> {t("daily.prNeverRead")}
       </p>
     );
   if (!status.ok)
     return (
       <p className="err pr-status">
-        <i className="dot bad" /> GitHub PR read failed {ago(status.at)} ago: {status.error} · last good read{" "}
-        {status.last_ok_at ? `${ago(status.last_ok_at)} ago` : "never"}
+        <i className="dot bad" />{" "}
+        {t("daily.prReadFailed", {
+          ago: ago(status.at),
+          error: status.error ?? "",
+          when: status.last_ok_at ? t("ago", { ago: ago(status.last_ok_at) }) : t("never"),
+        })}
       </p>
     );
   return (
     <p className="muted pr-status">
-      <i className="dot ok" /> GitHub · read {ago(status.at)} ago · since {status.since}
+      <i className="dot ok" /> {t("daily.prRead", { ago: ago(status.at), since: status.since ?? "" })}
     </p>
   );
 }
@@ -112,7 +117,7 @@ export function MergedPrs({
   off?: string | null;
 }) {
   if (off) return <p className="muted">—</p>;
-  if (prs.length === 0) return <p className="muted">0 merged PRs</p>;
+  if (prs.length === 0) return <p className="muted">{t("daily.noMergedPrs")}</p>;
   return (
     <ul className="merged-prs">
       {prs.slice(0, fold).map((p) => (
@@ -122,7 +127,7 @@ export function MergedPrs({
               {p.project_slug}
             </Link>
           ) : (
-            <span className="mpr-repo" title="not a tracked repo">
+            <span className="mpr-repo" title={t("daily.notTracked")}>
               {p.repo}
             </span>
           )}
@@ -146,7 +151,7 @@ export function MergedPrs({
 type Key = "commits" | "mine" | "repos" | "prs";
 export function dayTiles(days: DayStats[], today: string, stats: TodayData["stats"]): TileProps[] {
   const asc = [...days].reverse();
-  const t = days[0]?.day === today ? days[0] : undefined;
+  const td = days[0]?.day === today ? days[0] : undefined;
   const y = days[0]?.day === today ? days[1] : days[0];
   const tile = (label: string, k: Key, value: number | null | undefined, sum: string): TileProps => ({
     label,
@@ -155,15 +160,15 @@ export function dayTiles(days: DayStats[], today: string, stats: TodayData["stat
     title: asc.map((d) => `${dayShort(d.day, today)} ${num(d[k])}`).join(" · "),
     note: (
       <>
-        <span className="k">yest</span> {num(y?.[k])} <span className="k">· {sum}</span>{" "}
+        <span className="k">{t("daily.yest")}</span> {num(y?.[k])} <span className="k">· {sum}</span>{" "}
         {k === "repos" ? stats.active7 : num(total(days, k))}
       </>
     ),
   });
   return [
-    tile("Commits", "commits", stats.commits_today, `${days.length}d`),
-    tile("Mine", "mine", t?.mine ?? null, `${days.length}d`),
-    tile("Repos", "repos", t?.repos ?? null, "active 7d"),
-    tile("PRs merged", "prs", stats.prs_today, `${days.length}d`),
+    tile(t("daily.commits"), "commits", stats.commits_today, t("days", { n: days.length })),
+    tile(t("daily.mine"), "mine", td?.mine ?? null, t("days", { n: days.length })),
+    tile(t("daily.repos"), "repos", td?.repos ?? null, t("today.active7d")),
+    tile(t("daily.prsMerged"), "prs", stats.prs_today, t("days", { n: days.length })),
   ];
 }

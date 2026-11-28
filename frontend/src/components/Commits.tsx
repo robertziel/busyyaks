@@ -1,8 +1,10 @@
 // GitHub-style commit list: day groups on a rail, avatar, subject → GitHub, SHA chip + copy, folded after `fold`.
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ago, at, dayKey, dayLabel, hue, initials, projectPath } from "../lib/format";
+import { ago, at, dayKey, hue, initials, projectPath } from "../lib/format";
 import type { Commit } from "../types";
+import { t, tx } from "../i18n/today";
+import { locale } from "../vendor/agents_kanban";
 
 export function Avatar({ name, email }: { name: string; email: string }) {
   return (
@@ -14,15 +16,15 @@ export function Avatar({ name, email }: { name: string; email: string }) {
 
 export function CopySha({ sha }: { sha: string }) {
   const [done, setDone] = useState(false);
-  const [title, setTitle] = useState("Copy full SHA");
+  const [title, setTitle] = useState(() => t("commits.copy"));
   const copy = () => {
-    if (!navigator.clipboard) return setTitle("Clipboard needs HTTPS");
+    if (!navigator.clipboard) return setTitle(t("commits.needsHttps"));
     navigator.clipboard.writeText(sha).then(
       () => {
         setDone(true);
         window.setTimeout(() => setDone(false), 1400);
       },
-      () => setTitle("Copy refused by the browser"),
+      () => setTitle(t("commits.copyRefused")),
     );
   };
   return (
@@ -31,7 +33,7 @@ export function CopySha({ sha }: { sha: string }) {
       className={`copy${done ? " done" : ""}`}
       onClick={copy}
       title={title}
-      aria-label="Copy full SHA"
+      aria-label={t("commits.copy")}
     />
   );
 }
@@ -40,7 +42,7 @@ type Props = { commits: Commit[]; showRepo: boolean; fold?: number };
 
 export function Commits({ commits, showRepo, fold }: Props) {
   const [all, setAll] = useState(false);
-  if (commits.length === 0) return <p className="muted">0 commits</p>;
+  if (commits.length === 0) return <p className="muted">{t("log.none")}</p>;
   const limit = fold && !all ? fold : Infinity;
   const days: { key: string; date: Date; items: { c: Commit; index: number }[] }[] = [];
   commits.forEach((c, index) => {
@@ -49,6 +51,7 @@ export function Commits({ commits, showRepo, fold }: Props) {
     if (last && last.key === key) last.items.push({ c, index });
     else days.push({ key, date: new Date(c.committed_at * 1000), items: [{ c, index }] });
   });
+  const dayLabel = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", year: "numeric" });
   return (
     <>
       {days.map((d) => {
@@ -58,7 +61,7 @@ export function Commits({ commits, showRepo, fold }: Props) {
           <div className="commit-day" key={d.key}>
             <h4>
               <span className="commit-dot" />
-              Commits on {dayLabel(d.date)} <span className="muted">· {d.items.length}</span>
+              {t("commits.on", { date: dayLabel.format(d.date) })} <span className="muted">· {d.items.length}</span>
             </h4>
             <ol className="commits">
               {visible.map(({ c }) => (
@@ -74,8 +77,11 @@ export function Commits({ commits, showRepo, fold }: Props) {
                       )}
                     </p>
                     <p className="c-meta">
-                      <Avatar name={c.author} email={c.email} /> <b>{c.author}</b> committed{" "}
-                      <span title={at(c.committed_at)}>{ago(c.committed_at)} ago</span>
+                      <Avatar name={c.author} email={c.email} />{" "}
+                      {tx("commits.committed", {
+                        author: <b>{c.author}</b>,
+                        when: <span title={at(c.committed_at)}>{t("ago", { ago: ago(c.committed_at) })}</span>,
+                      })}
                       {showRepo && (
                         <>
                           {" "}
@@ -85,7 +91,7 @@ export function Commits({ commits, showRepo, fold }: Props) {
                           </Link>
                         </>
                       )}
-                      {c.mine && <span className="tag own">mine</span>}
+                      {c.mine && <span className="tag own">{t("mine")}</span>}
                     </p>
                   </div>
                   <div className="c-actions">
@@ -106,7 +112,7 @@ export function Commits({ commits, showRepo, fold }: Props) {
       })}
       {fold && !all && commits.length > fold && (
         <button type="button" className="btn small" onClick={() => setAll(true)}>
-          Show {commits.length - fold} more
+          {t("commits.more", { n: commits.length - fold })}
         </button>
       )}
     </>

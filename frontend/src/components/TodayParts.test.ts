@@ -48,16 +48,16 @@ describe("PendingLine fold", () => {
     rest: 4,
   };
   it("the total in repos, the first chips, a +N toggle whose name starts with its text, the rest linked", () => {
-    const html = render(createElement(PendingLine, { label: "uncommitted", unit: "files", list, fold: 2 }));
+    const html = render(createElement(PendingLine, { kind: "dirty", list, fold: 2 }));
     expect(html).toContain("7</b> repos");
     expect(html.match(/class="td-chip"/g)?.length).toBe(2);
-    expect(html).toContain('aria-label="+1 more repos"');
+    expect(html).toContain('aria-label="+1 more repo"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("+4 not active 7d");
   });
   it("one repo: the unit is singular", () => {
     const one = { total: 1, repos: [{ slug: "x", n: 2 }], rest: 0 };
-    const html = render(createElement(PendingLine, { label: "unpushed", unit: "commits", list: one, fold: 2 }));
+    const html = render(createElement(PendingLine, { kind: "unpushed", list: one, fold: 2 }));
     expect(html).toContain("1</b> repo<");
     expect(html).not.toContain("aria-expanded");
   });

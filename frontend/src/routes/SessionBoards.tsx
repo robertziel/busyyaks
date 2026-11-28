@@ -6,10 +6,11 @@ import { Link, useLocation } from "react-router-dom";
 import { useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { useTitle } from "../lib/title";
+import { t } from "../i18n/project";
 import { SessionBoards as Boards, type SessionBoardsData } from "../vendor/agents_kanban";
 
 export function SessionBoards() {
-  useTitle("Session boards");
+  useTitle(t("sessionBoards.title"));
   const q = new URLSearchParams(useLocation().search);
   const archived = q.get("archived") === "1";
   // a session card's link (Kanban.card_path): ?session=<s>&card=<id> marks that board and card
@@ -23,22 +24,23 @@ export function SessionBoards() {
     <section className="session-boards">
       <div className="sb-head">
         <h1>
-          Session boards{data && <b> · {data.session_boards.length}</b>}
-          {data && <span className="sb-idle"> · archived after {data.idle_hours} h idle</span>}
+          {t("sessionBoards.title")}
+          {data && <b> · {data.session_boards.length}</b>}
+          {data && <span className="sb-idle"> · {t("sessionBoards.idle", { hours: data.idle_hours })}</span>}
         </h1>
-        <div className="tabs" role="tablist" aria-label="Which boards">
+        <div className="tabs" role="tablist" aria-label={t("sessionBoards.which")}>
           <Link to="/session-boards" role="tab" aria-selected={!archived}>
-            Live
+            {t("sessionBoards.live")}
           </Link>
           <Link to="/session-boards?archived=1" role="tab" aria-selected={archived}>
-            + archived
+            {t("sessionBoards.archived")}
           </Link>
         </div>
       </div>
       {error ? (
-        <ErrorState error={error} what="session boards" retry={reload} />
+        <ErrorState error={error} what={t("sessionBoards.what")} retry={reload} />
       ) : loading || !data ? (
-        <Loading what="session boards" />
+        <Loading what={t("sessionBoards.what")} />
       ) : (
         <Boards data={data} focus={focus} />
       )}

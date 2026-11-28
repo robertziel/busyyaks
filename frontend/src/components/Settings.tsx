@@ -10,6 +10,8 @@ import { Link, useLocation } from "react-router-dom";
 import { csrfToken, signOutPath, useResource, userEmail } from "../api";
 import { notice, type UpdateStatus } from "../lib/updates";
 import { SkinSwitch } from "./Skin";
+import { LangSwitch } from "./Lang";
+import { t } from "../i18n/shell";
 
 export function Settings() {
   const email = userEmail();
@@ -79,8 +81,8 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         ref={btn}
         type="button"
         className="btn small settings-toggle"
-        aria-label={update ? `Settings · ${update}` : "Settings"}
-        title={update ? `Settings · ${update}` : "Settings"}
+        aria-label={update ? t("settings.titleUpdate", { update }) : t("settings.title")}
+        title={update ? t("settings.titleUpdate", { update }) : t("settings.title")}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={`${id}-menu`}
@@ -94,44 +96,48 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         </svg>
         {update && <i className="settings-dot" aria-hidden="true" />}
       </button>
-      <div className="settings-menu" id={`${id}-menu`} role="group" aria-label="Settings" hidden={!open}>
+      <div className="settings-menu" id={`${id}-menu`} role="group" aria-label={t("settings.title")} hidden={!open}>
         {email && <div className="settings-who">{email}</div>}
         <Link className="settings-link" to="/settings">
-          Agents &amp; launchers
+          {t("settings.agents")}
         </Link>
         <Link className="settings-link" to="/settings/agent-rules">
-          Agent rules
+          {t("settings.agentRules")}
         </Link>
         <Link className="settings-link" to="/settings/daily-report">
-          Daily report
+          {t("settings.dailyReport")}
         </Link>
         <Link className="settings-link" to="/settings/runtime">
-          Runtime
+          {t("settings.runtime")}
         </Link>
         <Link className="settings-link" to="/settings/git-hosts">
-          Git hosts
+          {t("settings.gitHosts")}
         </Link>
         <Link className="settings-link" to="/settings/dictation">
-          Dictation
+          {t("settings.dictation")}
         </Link>
         <Link className="settings-link" to="/settings/shortcuts">
-          Shortcuts
+          {t("settings.shortcuts")}
         </Link>
         <Link className="settings-link" to="/settings/updates">
-          Updates
+          {t("settings.updates")}
           {update && <span className="tag settings-update">{update}</span>}
         </Link>
         <Link className="settings-link" to="/hello">
-          Setup
+          {t("settings.setup")}
         </Link>
         <div className="settings-row">
-          <span className="settings-label">Skin</span>
+          <span className="settings-label">{t("skin.label")}</span>
           <SkinSwitch />
+        </div>
+        <div className="settings-row">
+          <span className="settings-label">{t("lang.label")}</span>
+          <LangSwitch />
         </div>
         {signOut && (
           <form method="post" action={signOut}>
             <input type="hidden" name="_csrf_token" value={csrf} />
-            <button className="btn settings-signout">Sign out</button>
+            <button className="btn settings-signout">{t("settings.signOut")}</button>
           </form>
         )}
       </div>

@@ -1,7 +1,9 @@
 // A report card (home): date, title, author, digest counters + the server-rendered body; collapsible ones fade out past 460px until opened.
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ago, at, longDate } from "../lib/format";
+import { ago, at } from "../lib/format";
+import { reportDate } from "../lib/report";
+import { t } from "../i18n/today";
 import type { Report } from "../types";
 import { Html } from "./Html";
 import { Author, Counters } from "./ReportDigest";
@@ -21,27 +23,27 @@ export function ReportCard({ report, collapsible }: { report: Report; collapsibl
     <article className={cls}>
       <header className="report-head">
         <div className="report-head-main">
-          <p className="eyebrow">{longDate(report.date)}</p>
+          <p className="eyebrow">{reportDate(report.date)}</p>
           <h3>
             <Link to={`/reports/${report.id}`}>{report.title}</Link>
           </h3>
           <p className="report-meta">
             <Author author={report.author} />
             <span className="muted" title={at(report.created_at)}>
-              {ago(report.created_at)} ago
+              {t("ago", { ago: ago(report.created_at) })}
             </span>
             <Counters digest={report.digest} />
           </p>
         </div>
         <Link className="btn small" to={`/reports/${report.id}`}>
-          Open
+          {t("report.open")}
         </Link>
       </header>
       <Html ref={md} html={report.html} />
       {collapsible && (
         <div className="fade">
           <button type="button" className="btn small" onClick={() => setOpen(true)}>
-            Show full report
+            {t("report.showFull")}
           </button>
         </div>
       )}

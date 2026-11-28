@@ -7,6 +7,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 async function mount() {
+  // vi.resetModules gives this import a fresh i18n module: its locale is set again, as the page's boot does
+  (await import("../vendor/agents_kanban/lib/i18n")).setLocale("en");
   const { LiveTerminal } = await import("./LazyTerminal");
   const host = document.createElement("div");
   document.body.appendChild(host);

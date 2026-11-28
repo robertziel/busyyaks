@@ -4,7 +4,9 @@ import { useResource } from "../api";
 import { Html } from "../components/Html";
 import { Author, Counters } from "../components/ReportDigest";
 import { ErrorState, Loading } from "../components/States";
-import { ago, at, longDate } from "../lib/format";
+import { ago, at } from "../lib/format";
+import { reportDate } from "../lib/report";
+import { t } from "../i18n/today";
 import { useTitle } from "../lib/title";
 import type { ReportData, ReportRow, TocEntry } from "../types";
 
@@ -30,7 +32,7 @@ function Pager({ row, dir }: { row: ReportRow | null; dir: "older" | "newer" }) 
   if (!row)
     return (
       <span className={`pager-cell ${dir} card empty`} aria-disabled="true">
-        <small>{dir === "older" ? "← oldest report" : "newest report →"}</small>
+        <small>{dir === "older" ? t("report.oldest") : t("report.newest")}</small>
       </span>
     );
   return (
@@ -44,18 +46,18 @@ function Pager({ row, dir }: { row: ReportRow | null; dir: "older" | "newer" }) 
 export function Report() {
   const id = useParams().id ?? "";
   const { data, error, loading, reload } = useResource<ReportData>(`/api/reports/${encodeURIComponent(id)}`);
-  useTitle(data?.report.title ?? `report ${id}`);
+  useTitle(data?.report.title ?? t("report.title", { id }));
   const active = useActiveHeading(data?.report.toc ?? []);
-  if (loading) return <Loading what={`report ${id}`} />;
-  if (error && !data) return <ErrorState error={error} what={`report ${id}`} retry={reload} />;
+  if (loading) return <Loading what={t("report.title", { id })} />;
+  if (error && !data) return <ErrorState error={error} what={t("report.title", { id })} retry={reload} />;
   if (!data) return null;
   const r = data.report;
   const hasToc = r.toc.length >= 3;
   return (
     <>
-      <nav className="report-bar" aria-label="Reports">
+      <nav className="report-bar" aria-label={t("report.nav")}>
         <Link className="crumb" to="/reports">
-          Reports
+          {t("report.crumb")}
         </Link>
         <span className="muted">/</span>
         <span className="crumb-here">{r.date}</span>
@@ -65,7 +67,7 @@ export function Report() {
             className="btn small icon"
             to={`/reports/${data.older.id}`}
             title={`${data.older.title} · ${data.older.date}`}
-            aria-label="Older report"
+            aria-label={t("report.older")}
           >
             ←
           </Link>
@@ -79,7 +81,7 @@ export function Report() {
             className="btn small icon"
             to={`/reports/${data.newer.id}`}
             title={`${data.newer.title} · ${data.newer.date}`}
-            aria-label="Newer report"
+            aria-label={t("report.newer")}
           >
             →
           </Link>
@@ -92,12 +94,12 @@ export function Report() {
       <div className={`report-layout${hasToc ? " has-toc" : ""}`}>
         <article className="report card">
           <header className="report-hero">
-            <p className="eyebrow">{longDate(r.date)}</p>
+            <p className="eyebrow">{reportDate(r.date)}</p>
             <h1>{r.title}</h1>
             <p className="report-meta">
               <Author author={r.author} />
               <span className="muted" title={at(r.created_at)}>
-                posted {ago(r.created_at)} ago
+                {t("report.posted", { ago: ago(r.created_at) })}
               </span>
               <Counters digest={r.digest} />
             </p>
@@ -105,19 +107,19 @@ export function Report() {
           <Html html={r.html} />
         </article>
         {hasToc && (
-          <aside className="toc card" aria-label="Contents">
-            <p className="muted">Contents</p>
+          <aside className="toc card" aria-label={t("report.contents")}>
+            <p className="muted">{t("report.contents")}</p>
             <ol>
-              {r.toc.map((t) => (
-                <li key={t.id} className={`l${t.level}${active === t.id ? " active" : ""}`}>
-                  <a href={`#${t.id}`}>{t.text}</a>
+              {r.toc.map((e) => (
+                <li key={e.id} className={`l${e.level}${active === e.id ? " active" : ""}`}>
+                  <a href={`#${e.id}`}>{e.text}</a>
                 </li>
               ))}
             </ol>
           </aside>
         )}
       </div>
-      <nav className="report-pager" aria-label="Older and newer reports">
+      <nav className="report-pager" aria-label={t("report.pager")}>
         <Pager row={data.older} dir="older" />
         <Pager row={data.newer} dir="newer" />
       </nav>

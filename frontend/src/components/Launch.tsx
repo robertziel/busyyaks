@@ -10,32 +10,42 @@ import { apiPost, invalidate } from "../api";
 import type { LauncherStart, LaunchesData, LaunchResult } from "../types";
 import { LaunchBar, type LaunchApi } from "../vendor/agents_kanban";
 import { useFlash } from "./Flash";
+import { t } from "../i18n/project";
 
 export function launchFlash(r: LaunchResult) {
   const s = r.result as LauncherStart;
   // a hermes launcher (kind hermes) has no remote control: its start check is its process in the pane
   const up = s.process !== undefined ? s.process === "on" : s.remote_control === "on";
   const ok = up && s.trust !== "failed" && s.trust !== "left";
+  const reason = s.reason ?? t("launch.noReason");
   const rc =
     s.process === "on"
-      ? `${s.process_name} running · no remote control`
+      ? t("launch.processRunning", { name: s.process_name ?? "" })
       : s.process !== undefined
-        ? `START CHECK FAILED: ${s.reason ?? "no reason given"}`
+        ? t("launch.startCheckFailed", { reason })
         : s.remote_control === "on"
-          ? `remote control ${s.remote_control_name}`
-          : `REMOTE CONTROL FAILED: ${s.reason ?? "no reason given"}`;
+          ? t("launch.remoteControl", { name: s.remote_control_name ?? "" })
+          : t("launch.remoteControlFailed", { reason });
   const trust =
     s.trust === "accepted"
-      ? " · folder trusted"
+      ? ` · ${t("launch.folderTrusted")}`
       : s.trust === "failed"
-        ? ` · TRUST PROMPT NOT ANSWERED: ${s.trust_reason ?? ""}`
+        ? ` · ${t("launch.trustNotAnswered", { reason: s.trust_reason ?? "" })}`
         : s.trust === "left"
-          ? ` · TRUST PROMPT LEFT FOR YOU: ${s.trust_reason ?? ""}`
+          ? ` · ${t("launch.trustLeft", { reason: s.trust_reason ?? "" })}`
           : "";
-  const owns = r.adopted.length ? ` · owns ${r.adopted.map((c) => `#${c.id}`).join(", ")}` : "";
+  const owns = r.adopted.length ? ` · ${t("launch.owns", { cards: r.adopted.map((c) => `#${c.id}`).join(", ") })}` : "";
   return {
     ok,
-    text: `${r.type}/${r.launcher} → tmux ${r.session} as ${r.agent}${owns} · ${rc}${trust}`,
+    text: t("launch.flash", {
+      type: r.type,
+      launcher: r.launcher,
+      session: r.session,
+      agent: r.agent,
+      owns,
+      rc,
+      trust,
+    }),
     attach: `tmux attach -t ${r.session}`,
   };
 }

@@ -6,6 +6,7 @@ import { ago, at, projectPath } from "../lib/format";
 import { folded, leaf, repoUnit, weekBars, YEAR_DAYS, type PendingList, type YearFacts } from "../lib/today";
 import type { Commit, WeekActivity } from "../types";
 import { CopySha } from "./Commits";
+import { t } from "../i18n/today";
 
 // A section's head: its name, its numbers (joined by ·), and whatever sits at the right end (a status, a link).
 export function Head({ title, parts = [], children }: { title: string; parts?: string[]; children?: ReactNode }) {
@@ -24,27 +25,23 @@ export function Head({ title, parts = [], children }: { title: string; parts?: s
 
 // "uncommitted 69 · [repo 7] [repo 2] +3 · +62 not active 7d": the count over every tracked repo, then the active
 // repos behind it (most first, folded), then how many of the count the active tree does not hold.
-export function PendingLine({
-  label,
-  unit,
-  list,
-  fold,
-}: {
-  label: string;
-  unit: string;
-  list: PendingList;
-  fold: number;
-}) {
+export function PendingLine({ kind, list, fold }: { kind: "dirty" | "unpushed"; list: PendingList; fold: number }) {
   const [open, setOpen] = useState(false);
   const { shown, hidden } = folded(list.repos, fold, open);
   return (
     <div className="td-pend">
       <span className="td-pend-k">
-        {label} <b className={list.total > 0 ? "warn" : ""}>{list.total}</b> {repoUnit(list.total)}
+        {t(kind === "dirty" ? "pending.dirty" : "pending.unpushed")}{" "}
+        <b className={list.total > 0 ? "warn" : ""}>{list.total}</b> {repoUnit(list.total)}
       </span>
       <span className="td-chips">
         {shown.map((p) => (
-          <Link key={p.slug} className="td-chip" to={projectPath(p.slug)} title={`${p.slug} · ${p.n} ${unit}`}>
+          <Link
+            key={p.slug}
+            className="td-chip"
+            to={projectPath(p.slug)}
+            title={t(kind === "dirty" ? "pending.dirtyChip" : "pending.unpushedChip", { slug: p.slug, n: p.n })}
+          >
             <span>{leaf(p.slug)}</span>
             <b>{p.n}</b>
           </Link>
@@ -55,14 +52,14 @@ export function PendingLine({
             className="td-more"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            aria-label={open ? "less" : `+${hidden} more repos`}
+            aria-label={open ? t("pending.less") : t("pending.moreRepos", { n: hidden })}
           >
-            {open ? "less" : `+${hidden}`}
+            {open ? t("pending.less") : `+${hidden}`}
           </button>
         )}
         {list.rest > 0 && (
-          <Link className="td-rest" to="/projects" title={`${list.rest} more repos, none active in 7 days`}>
-            +{list.rest} not active 7d
+          <Link className="td-rest" to="/projects" title={t("pending.restTitle", { n: list.rest })}>
+            {t("pending.rest", { n: list.rest })}
           </Link>
         )}
       </span>
@@ -111,7 +108,7 @@ export function CommitLog({ commits, fold }: { commits: Commit[]; fold: number }
       </ol>
       {commits.length > fold && (
         <button type="button" className="td-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Show fewer" : `Show ${hidden} more`}
+          {open ? t("log.fewer") : t("log.more", { n: hidden })}
         </button>
       )}
     </div>
@@ -120,11 +117,11 @@ export function CommitLog({ commits, fold }: { commits: Commit[]; fold: number }
 
 // 7 days per repo: the bar = its share of the busiest repo, the solid part = your commits in it.
 export function WeekBars({ rows }: { rows: WeekActivity[] }) {
-  if (rows.length === 0) return <p className="muted td-none">0 commits in 7 days</p>;
+  if (rows.length === 0) return <p className="muted td-none">{t("week.none")}</p>;
   return (
     <ol className="td-week td-panel">
       {weekBars(rows).map((b) => (
-        <li key={b.slug} title={`${b.slug} · ${b.commits} commits · ${b.mine} mine`}>
+        <li key={b.slug} title={t("week.barTitle", { slug: b.slug, n: b.commits, mine: b.mine })}>
           <Link to={projectPath(b.slug)}>{b.slug}</Link>
           <span className="td-bar">
             <i style={{ "--w": `${b.pct}%`, "--m": `${b.minePct}%` } as CSSProperties} />
@@ -141,31 +138,31 @@ export function YearFactList({ facts, all, repos }: { facts: YearFacts; all: num
   return (
     <dl className="td-facts">
       <div>
-        <dt>active days</dt>
+        <dt>{t("year.activeDays")}</dt>
         <dd>
           {facts.active}
           <span>/{YEAR_DAYS}</span>
         </dd>
       </div>
       <div>
-        <dt>streak</dt>
+        <dt>{t("year.streak")}</dt>
         <dd>
           {facts.streak}
-          <span>d</span>
+          <span>{t("year.dayUnit")}</span>
         </dd>
       </div>
       <div>
-        <dt>best day</dt>
+        <dt>{t("year.bestDay")}</dt>
         <dd>
           {facts.best ? facts.best.n : "—"}
           {facts.best && <span> {facts.best.day}</span>}
         </dd>
       </div>
       <div>
-        <dt>all commits</dt>
+        <dt>{t("year.allCommits")}</dt>
         <dd>
           {all}
-          <span> · {repos} repos</span>
+          <span>{t("year.repos", { n: repos })}</span>
         </dd>
       </div>
     </dl>

@@ -3,6 +3,7 @@
 // verbatim). Pure: tested by hello.test.ts.
 import type { AgentDoc, AgentSettingsData, AgentType, Invocation, Launcher, Model } from "./agentSettings";
 import { invocationIndex } from "./agentSettings";
+import { t } from "../i18n/hello";
 
 export type Check = { key: string; label: string; ok: boolean; detail: string };
 export type SetupData = {
@@ -68,11 +69,11 @@ export type RootStatus = {
 export function failureParts(l: NonNullable<RootStatus["last"]>): { reason: string; env: string; log: string } {
   const env =
     l.env === "restored"
-      ? `.env restored${l.rolled_back === false ? ", rollback compose failed too" : ""}`
+      ? t(l.rolled_back === false ? "fail.envRestoredRollbackFailed" : "fail.envRestored")
       : l.env === "new"
-        ? `.env still holds ${l.to}`
-        : ".env state not recorded: check PROJECTS_ROOT in .env";
-  return { reason: l.error ?? l.note ?? "reason not recorded", env, log: l.log };
+        ? t("fail.envNew", { to: l.to })
+        : t("fail.envUnknown");
+  return { reason: l.error ?? l.note ?? t("fail.noReason"), env, log: l.log };
 }
 // a host dir as the picker's breadcrumb: "/" then each segment with the dir it opens
 export function crumbs(dir: string): { name: string; path: string }[] {
@@ -129,14 +130,8 @@ export type HarnessesData = {
 // connected never blocks Summary or Done
 export const STEP_KEYS = ["checks", "skin", "projects", "git", "agents", "summary"] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
-export const STEP_LABELS: Record<StepKey, string> = {
-  checks: "Checks",
-  skin: "Skin",
-  projects: "Projects",
-  git: "Git host",
-  agents: "Agents",
-  summary: "Summary",
-};
+// a step's label in the current locale
+export const stepLabel = (k: StepKey): string => t(`step.${k}`);
 
 // the step to show: the one the URL names, else the landing — Checks on a first run, Summary on a reopen
 export function stepFrom(param: string | null, completed: boolean): StepKey {
@@ -158,32 +153,32 @@ export function harnessState(h: Harness, resolved: Resolved[] = []): HarnessStat
     if (h.allowed.some((i) => resolved.find((r) => r.at === i)?.found))
       return {
         key: "missing_runs",
-        badge: "! not on PATH · allowed command found",
+        badge: t("badge.missingRuns"),
         tone: "warn",
       };
     return {
       key: h.allowed.length ? "missing_allowed" : "missing",
-      badge: "✗ not found",
+      badge: t("badge.missing"),
       tone: "bad",
     };
   }
   if (h.allow_note)
     return {
       key: "shell_unlaunchable",
-      badge: `! shell ${h.type} · not launchable`,
+      badge: t("badge.shellUnlaunchable", { type: h.type ?? "" }),
       tone: "warn",
     };
-  if (h.launchable && h.allowed.length === 0) return { key: "not_allowed", badge: "! not allowed", tone: "warn" };
+  if (h.launchable && h.allowed.length === 0) return { key: "not_allowed", badge: t("badge.notAllowed"), tone: "warn" };
   if (h.allowed.some((i) => resolved.find((r) => r.at === i)?.found === false))
     return {
       key: "allowed_missing",
-      badge: "✓ found · allowed command ✗",
+      badge: t("badge.allowedMissing"),
       tone: "warn",
     };
-  if (h.version_error && h.type === "file") return { key: "version", badge: "✓ found · version ✗", tone: "warn" };
+  if (h.version_error && h.type === "file") return { key: "version", badge: t("badge.version"), tone: "warn" };
   return {
     key: h.type === "file" ? "found" : "shell",
-    badge: "✓ found",
+    badge: t("badge.found"),
     tone: "ok",
   };
 }
@@ -211,20 +206,25 @@ export function draftDirty(rows: Row[], def: string, base: Row[], baseDef: strin
 // The harness in one line, saying what its card says (Summary, the agent prompt): the version, then the allowlist state.
 export function harnessLine(h: Harness, resolved: Resolved[] = []): string {
   const st = harnessState(h, resolved);
-  if (st.key === "missing_runs") return `${h.command} not on PATH (allowed command found)`;
-  if (!h.found) return `${h.command} not found`;
-  const v = h.version ?? (h.type === "file" ? `version ✗ (${h.version_error})` : `shell ${h.type}`);
-  const tail =
+  if (st.key === "missing_runs") return t("line.missingRuns", { command: h.command });
+  if (!h.found) return t("line.missing", { command: h.command });
+  const v =
+    h.version ??
+    (h.type === "file"
+      ? t("line.versionFailed", { error: h.version_error ?? "" })
+      : t("line.shell", { type: h.type ?? "" }));
+  const note =
     st.key === "not_allowed"
-      ? " (not allowed)"
+      ? t("line.notAllowed")
       : st.key === "allowed_missing"
-        ? " (allowed command ✗)"
+        ? t("line.allowedMissing")
         : st.key === "shell_unlaunchable"
-          ? " (not launchable)"
+          ? t("line.notLaunchable")
           : h.launchable
-            ? ""
-            : " (not supported yet)";
-  return `${h.command} ${v}${tail}`;
+            ? null
+            : t("harness.notSupported");
+  const line = t("line.found", { command: h.command, version: v });
+  return note ? t("line.withNote", { line, note }) : line;
 }
 
 // The shell's <meta name="setup">: "pending" until someone finished the hello screen. `done` = finished in this tab.
@@ -273,13 +273,12 @@ export function defaultFrom(doc: AgentDoc, rows: Row[]): string {
 // What is wrong with the rows before anything is sent (the server checks the rest); null = fine.
 export function rowsError(rows: Row[], def: string): string | null {
   const used = rows.filter((r) => r.use);
-  if (used.length === 0) return "pick at least one command";
+  if (used.length === 0) return t("rows.none");
   const keys = used.map((r) => r.key.trim());
-  if (keys.some((k) => !/^[a-z][a-z0-9_-]{0,39}$/.test(k)))
-    return "a key starts with a-z, then a-z 0-9 _ - (40 at most)";
-  if (new Set(keys).size !== keys.length) return "two launchers share a key";
-  if (used.some((r) => r.label.trim() === "")) return "every launcher needs a label";
-  if (!keys.includes(def)) return "pick the default launcher";
+  if (keys.some((k) => !/^[a-z][a-z0-9_-]{0,39}$/.test(k))) return t("rows.badKey");
+  if (new Set(keys).size !== keys.length) return t("rows.dupKey");
+  if (used.some((r) => r.label.trim() === "")) return t("rows.noLabel");
+  if (!keys.includes(def)) return t("rows.noDefault");
   return null;
 }
 
@@ -330,29 +329,33 @@ export function agentPrompt(
   const cmds = commands.map((c) => [c.command, ...c.args].join(" ")).join(", ");
   let found = "";
   let addCount = 0;
-  if (harnesses && "error" in harnesses)
-    found = ` Harness check unavailable: ${harnesses.error}. Start the launcher first (deploy/install-launcher.sh).`;
+  if (harnesses && "error" in harnesses) found = t("prompt.unavailable", { error: harnesses.error });
   else if (harnesses) {
     const hs = harnesses.data.harnesses;
     const add = hs.filter((h) => h.found && h.launchable && h.allowed.length === 0 && h.allow_line);
     addCount = add.length;
     const missing = hs.filter((h) => !h.found);
     found =
-      ` Harnesses on this host: ${hs.map((h) => harnessLine(h, harnesses.data.commands)).join(", ")}.` +
+      t("prompt.harnesses", { list: hs.map((h) => harnessLine(h, harnesses.data.commands)).join(", ") }) +
       (missing.length
-        ? ` Install if I want them: ${missing.map((h) => `${h.command} ${h.install_url}`).join(", ")}.`
+        ? t("prompt.install", { list: missing.map((h) => `${h.command} ${h.install_url}`).join(", ") })
         : "") +
-      (add.length ? ` Add exactly: ${add.map((h) => h.allow_line).join(" ")}.` : "");
+      (add.length ? t("prompt.add", { lines: add.map((h) => h.allow_line).join(" ") }) : "");
   }
   const step1 =
     p.repos === 0
-      ? `1. Projects: .env PROJECTS_ROOT is ${p.host_root} and holds no git repo. Point it at the folder that holds my git repos, then \`docker compose up -d\`.`
-      : `1. Projects: PROJECTS_ROOT ${p.host_root} holds ${p.repos} repos — leave it.`;
+      ? t("prompt.projectsEmpty", { dir: p.host_root })
+      : t("prompt.projectsOk", { dir: p.host_root, n: p.repos });
   return [
-    `Set up busyyaks for me (the dashboard at ${origin}). Read its README.md and docs/DEPLOY.md first.`,
+    t("prompt.intro", { origin }),
     step1,
-    `2. Agent commands: config/busyyaks.yml launch.commands allows ${cmds || "none"}.${found} ${addCount ? "Ask me before adding anything else" : "Add the agent CLIs I use (claude, hermes, my shell functions — ask me which)"}, then restart both: ${RESTART_BOTH.join(" && ")}.`,
-    `3. Tell me what you changed; I pick the launchers and the default on the hello screen.`,
+    t("prompt.commands", {
+      cmds: cmds || t("prompt.none"),
+      found,
+      ask: t(addCount ? "prompt.askFirst" : "prompt.addOwn"),
+      restart: RESTART_BOTH.join(" && "),
+    }),
+    t("prompt.tell"),
   ].join("\n");
 }
 

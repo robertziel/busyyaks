@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { apiPost, invalidate } from "../api";
 import { useFlash } from "./Flash";
+import { t } from "../i18n/shell";
 
 type StopResult = { name: string; stopped: boolean; reason: string; registration?: string };
 
@@ -12,12 +13,7 @@ export function useStopSessions(slug: string, onDone: () => void) {
   const [busy, setBusy] = useState<string | null>(null); // a session name, or "*" for all
   const stop = async (names: string[], what: string) => {
     if (names.length === 0) return;
-    if (
-      !window.confirm(
-        `Stop ${names.length} tmux session${names.length > 1 ? "s" : ""} of ${slug}? Any work in progress there is killed.\n\n${names.join("\n")}`,
-      )
-    )
-      return;
+    if (!window.confirm(t("stop.confirm", { n: names.length, slug, names: names.join("\n") }))) return;
     setBusy(what);
     try {
       const path = `/api/projects/${slug.split("/").map(encodeURIComponent).join("/")}/stop`;
@@ -27,14 +23,14 @@ export function useStopSessions(slug: string, onDone: () => void) {
       setFlash({
         ok: bad.length === 0,
         text: [
-          ok.length ? `stopped ${ok.map((x) => x.name).join(", ")}` : "",
+          ok.length ? t("stop.stopped", { names: ok.map((x) => x.name).join(", ") }) : "",
           ...bad.map((x) => `${x.name}: ${x.reason}`),
         ]
           .filter(Boolean)
           .join(" · "),
       });
     } catch (e) {
-      setFlash({ ok: false, text: `stop failed: ${e instanceof Error ? e.message : String(e)}` });
+      setFlash({ ok: false, text: t("stop.failed", { error: e instanceof Error ? e.message : String(e) }) });
     } finally {
       setBusy(null);
       invalidate("/api/agents");
