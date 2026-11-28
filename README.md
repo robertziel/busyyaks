@@ -703,7 +703,7 @@ the two the dashboard's notice counts, how often it asks.
 
 ```console
 $ yaks update --check
-checkout       1f0c2ab on main (v0.3.0)
+checkout       1f0c2ab on main (v0.3.1)
 newest tag     v0.4.0 9e41d07 · available, 12 commits
 origin/main    main 4b77a10 · available, 19 commits
 update available (channel tags)
