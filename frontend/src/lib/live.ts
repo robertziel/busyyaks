@@ -14,6 +14,40 @@ export const shouldPoll = (hidden: boolean, whileHidden: boolean, paused: boolea
 
 export type LiveState = { at: number | null; error: string | null };
 
+// A poll still out (its rev or its refresh) is never overlapped nor aborted by the next tick (card 694: on a slow link
+// a rev answer took longer than the interval, so every tick aborted the one before and none ever landed); one that has
+// not settled after STALL_POLLS intervals (a stalled connection) is superseded: aborted (its connection freed) and its
+// late answer, if any, dropped. The no-overlap part is the engine's useLiveRev rule; dropping the late answer is ours.
+export const STALL_POLLS = 5;
+
+export class PollSlot {
+  private cur: { id: number; since: number; ctl: AbortController } | null = null;
+  private n = 0;
+
+  // a new poll → its id + signal; null = the one out is not stalled yet (skip this tick)
+  begin(now: number, every: number): { id: number; signal: AbortSignal } | null {
+    if (this.cur && now - this.cur.since < every * STALL_POLLS) return null;
+    this.cur?.ctl.abort();
+    const ctl = new AbortController();
+    this.cur = { id: ++this.n, since: now, ctl };
+    return { id: this.n, signal: ctl.signal };
+  }
+
+  // is this poll still the one out (not superseded, not stopped)? Its answer counts only then
+  current(id: number): boolean {
+    return this.cur?.id === id;
+  }
+
+  end(id: number) {
+    if (this.current(id)) this.cur = null;
+  }
+
+  stop() {
+    this.cur?.ctl.abort();
+    this.cur = null;
+  }
+}
+
 // One poll's answer: `rev` after `shown` → the revision now shown + the poll's error (null = in sync).
 export async function takeRev(
   shown: string | null,
@@ -59,24 +93,27 @@ export function useLiveRev<B extends { rev: string } = { rev: string }>(
     if (!revUrl) return;
     last.current = null;
     let stop = false;
-    let ctl: AbortController | null = null;
+    const slot = new PollSlot();
     const tick = async () => {
       if (stop || !shouldPoll(document.hidden, whileHidden, paused.current?.() ?? false)) return;
-      ctl?.abort();
-      ctl = new AbortController();
+      const poll = slot.begin(Date.now(), every);
+      if (!poll) return;
+      const live = () => !stop && slot.current(poll.id);
       try {
-        const body = await apiGet<B>(revUrl, ctl.signal);
-        if (stop) return;
+        const body = await apiGet<B>(revUrl, poll.signal);
+        if (!live()) return;
         const rev = body.rev;
         onRev.current?.(body);
         const out = await takeRev(last.current, rev, change.current);
-        if (stop) return;
+        if (!live()) return;
         last.current = out.shown;
         if (out.error) setState((s) => ({ ...s, error: out.error }));
         else setState({ at: Date.now(), error: null });
       } catch (e) {
-        if (!stop && !(e instanceof DOMException && e.name === "AbortError"))
+        if (live() && !(e instanceof DOMException && e.name === "AbortError"))
           setState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) }));
+      } finally {
+        slot.end(poll.id);
       }
     };
     void tick();
@@ -85,7 +122,7 @@ export function useLiveRev<B extends { rev: string } = { rev: string }>(
     document.addEventListener("visibilitychange", vis);
     return () => {
       stop = true;
-      ctl?.abort();
+      slot.stop();
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", vis);
     };

@@ -3,6 +3,17 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Faster on a slow connection: the web app sends its scripts, styles and every JSON answer gzipped (the board's data about 14× smaller, the app's code about 3×), the terminal's code loads only when a terminal opens, and the page shows the loading yak instead of a blank screen while the app downloads. Measured on a throttled "Slow 3G" link: a page is ready in 11 s instead of 32 s, first paint at 6 s instead of 15 s.
+
+### Fixed
+
+- The waiting widget's live poll no longer cancels itself on a slow connection (a poll still out is never restarted by the next one).
+- A slow connection no longer shows the page as reconnecting / "busyyaks is not answering": a health check may take up to 10 s (was 2.5 s, which a Slow 3G link already needed most of); a server that is gone is still reported at once.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

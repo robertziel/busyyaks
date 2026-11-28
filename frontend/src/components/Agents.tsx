@@ -14,7 +14,7 @@
 // Hide finished: a toggle beside the filters, remembered; it names how many it hides.
 // Open terminal: the session's live tmux pane in the row (LiveTerminal), read-only until Take control.
 import { ClaudeLink, CopyChip, ItermCopy, TerminalLink } from "./Copy";
-import { LiveTerminal } from "./LiveTerminal";
+import { LiveTerminal } from "./LazyTerminal";
 import { ProjectIcon } from "./ProjectIcon";
 import { ReapButton } from "./Reap";
 import { YakLoader } from "./YakLoader";

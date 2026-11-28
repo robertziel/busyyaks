@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Slow-network benchmark of the web app: each route opened with a cold cache in headless Chromium under DevTools'
+# "Fast 3G" / "Slow 3G" presets; prints one JSON line per route (first paint, load, network quiet, KB on the wire,
+# requests, the open page's poll traffic) and writes <out>/results.json + a screenshot every 3 s while it loads.
+#
+#   scripts/bench/slow-network <web url> <out dir>
+#     PROFILES  fast3g,slow3g (default both)       ROUTES  comma-separated paths (default: the main pages + a card)
+#     IDLE_S    seconds to keep each page open after it settles, counting its polls (default 0)
+#
+# Run it against a local stack, never a production URL (its page loads would count as visits): the README's demo stack
+# is one — README_DEMO_WEB_PORT=… README_DEMO_MCP_PORT=… scripts/readme-images/demo-stack up <workdir> — signed in by
+# auth none on 127.0.0.1. The routes are the demo's (acme/storefront); pass ROUTES for another stack.
+set -euo pipefail
+
+PLAYWRIGHT=mcr.microsoft.com/playwright:v1.63.0-noble   # scripts/readme-images/build's
+here=$(cd "$(dirname "$0")" && pwd)
+web=${1:?web url, e.g. http://127.0.0.1:<port> (a local stack)}
+mkdir -p "${2:?out dir}"
+out=$(cd "$2" && pwd)
+routes=${ROUTES:-/,/projects,/projects/acme/storefront?tab=board,/projects/acme/storefront?tab=board&card=1,/reports,/github,/settings}
+
+docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e WEB="$web" -e OUT=/out \
+  -e PROFILES="${PROFILES:-fast3g,slow3g}" -e ROUTES="$routes" -e IDLE_S="${IDLE_S:-0}" \
+  -v "$here:/s:ro" -v "$out:/out" "$PLAYWRIGHT" \
+  sh -euc 'mkdir -p /tmp/w && cd /tmp/w && npm init -y >/dev/null && npm install --silent playwright@1.63.0 >/dev/null &&
+    NODE_PATH=/tmp/w/node_modules node /s/slow-network.js'

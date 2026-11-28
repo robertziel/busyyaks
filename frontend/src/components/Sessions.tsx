@@ -27,7 +27,7 @@ import {
   refocusAfterTerminal,
 } from "../lib/sessionLanes";
 import type { AgentsData, LaunchesData, TmuxSession } from "../types";
-import { LiveTerminal } from "./LiveTerminal";
+import { LiveTerminal } from "./LazyTerminal";
 import { SessionLanesView } from "./SessionLanes";
 
 type Props = {
