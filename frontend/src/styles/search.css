@@ -68,7 +68,7 @@ body.search-open {
   z-index: 30;
   display: flex;
   justify-content: center;
-  background: var(--scrim, rgba(0, 0, 0, 0.32));
+  background: var(--scrim);
   animation: sp-in 0.12s ease-out;
 }
 @keyframes sp-in {
@@ -85,7 +85,7 @@ body.search-open {
   background: var(--mat-card);
   -webkit-backdrop-filter: var(--mat-blur);
   backdrop-filter: var(--mat-blur);
-  box-shadow: var(--shadow-menu, var(--shadow-card));
+  box-shadow: var(--shadow-card);
 }
 @media (min-width: 1200px) {
   .sp-panel {

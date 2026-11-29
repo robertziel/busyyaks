@@ -35,6 +35,7 @@ launchers:
 #   launchable      (optional) false = the Launch bar never offers it and the operator's launch is refused: only its
 #                   lead's kanban_spawn starts one (the worker, for a card). Needs `under`
 #   launch_label    (optional) the Launch bar button's text ("Launch team lead"); absent = the label
+#   description     (optional, busyyaks's) one line, ≤ 200 characters: what Settings → Agents shows on the type's tile; no session reads it
 #   model           null = Claude Code's own model choice; or `--model <id>` for every launcher; or a map launcher key
 #                   → id / null (null under a gateway launcher: a --model would override the gateway's model — Claude
 #                   Code takes the LAST --model)
@@ -51,6 +52,7 @@ launchers:
 agent_types:
   - key: lead
     label: Team lead
+    description: Owns the board — adopts every ownerless card past Backlog and starts one worker per card.
     launch_label: Launch team lead   # the Launch bar button; the label stays its name
     launchers: [claude]
     model: null
@@ -69,6 +71,7 @@ agent_types:
   # owns that card from its start. Under the lead: no lead running → no worker, from the Launch bar either.
   - key: worker
     label: Worker
+    description: The author of one card — branch, tests, PR, QA and review, then the handoff into your gate.
     launchable: false   # never on the Launch bar: only the lead's kanban_spawn starts a worker, for a card
     launchers: [claude]
     model: null
@@ -84,6 +87,7 @@ agent_types:
     max_per_project: 0
   - key: team
     label: Sub team
+    description: Reviews the repo read-only alongside the lead and files what it finds as cards.
     launchers: [claude]
     model: null
     under: lead   # a sub team runs only while the board's lead runs, on its launcher; another one asked for → 422

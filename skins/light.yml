@@ -33,3 +33,4 @@ tokens:
   "--bad": "#9f1239"
   "--accent": "#a8380a"
   "--working": "#2f6fdb" # the board's blue glow: a card whose agent works now
+  "--scrim": "rgba(22, 24, 29, 0.32)" # behind a modal dialog: the drawer, Clear idle, search

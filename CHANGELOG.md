@@ -8,6 +8,11 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `AGENTS.md`: the repo's conventions for any coding agent (contracts, layout, commands, definition of done, testing quirks, invariants).
+- Settings → Agents & launchers shows the agent types as tiles: face, name, a one-line description, and how many launchers, on-demand skills and column types each has. A tile opens the type's editor in a side drawer; **+ Create agent** asks for a key, a name and a description, or starts from a preset. An agent type may now carry that description (one line, up to 200 characters; no session reads it).
+
+### Changed
+
+- Modal backdrops (the agent drawer, Clear idle, search) follow the skin: a new `--scrim` token, set by both base skins.
 
 ## [0.3.1] - 2026-11-28
 

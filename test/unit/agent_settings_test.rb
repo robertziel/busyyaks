@@ -287,6 +287,45 @@ class AgentSettingsTest < Minitest::Test
     assert_equal "agent type worker: color must be one of #{S::COLORS.keys.join(', ')} (got \"#ff0000\")", out[:error]
   end
 
+  # `description` is busyyaks's key — one line the agent tile shows, checked and taken out before the engine
+  def test_a_type_description_is_one_line_kept_in_the_revision_and_never_the_engines
+    assert(S.template["agent_types"].all? { _1["description"].is_a?(String) }, "the template's types each say what they are")
+    d = doc
+    over = lambda { |v|
+      d.merge("agent_types" => d["agent_types"].map { |t| t["key"] == "worker" ? t.merge("description" => v) : t })
+    }
+    status, out = save(over.("Writes one card's change."))
+    assert_equal 200, status, out.inspect
+    assert_equal "Writes one card's change.", out[:doc]["agent_types"].find { _1["key"] == "worker" }["description"]
+    refute Busyyaks::Kanban.config.agent_type("worker").respond_to?(:description), "the engine never sees description"
+    ["two\nlines", "", "   ", "x" * 201, 7].each do |bad|
+      status, out = save(over.(bad), base: base)
+      assert_equal 422, status, bad.inspect
+      assert_match(/\Aagent type worker: description must be one line of 1\.\.200 characters/, out[:error])
+    end
+    status, = save(over.("x" * 200), base: base)
+    assert_equal 200, status, "200 characters is the most"
+  end
+
+  def test_a_preset_type_keeps_its_description
+    preset = Busyyaks::AgentPresets.load!.first
+    type = Busyyaks::AgentPresets.type(preset, launchers: ["claude"])
+    assert_equal preset["description"], type["description"]
+    assert_equal ["claude"], type["launchers"]
+  end
+
+  # the preset file is held to the type's rule (one definition): a preset whose description the save would refuse
+  # fails at load, never at the operator's first save after "Create from preset"
+  def test_a_preset_description_is_held_to_the_types_rule
+    pr = Busyyaks::AgentPresets
+    good = pr.load!.first
+    assert_equal good, pr.preset!(good, "p")
+    ["x" * 201, "two\nlines", " ", nil].each do |bad|
+      e = assert_raises(pr::Invalid) { pr.preset!(good.merge("description" => bad), "p") }
+      assert_equal "p.description must be one line of 1..200 characters", e.message
+    end
+  end
+
   def test_a_color_needs_no_theme_entry_and_a_file_with_no_theme_is_left_to_the_engine
     types = [{ "key" => "x", "color" => "teal" }, { "key" => "y" }, "not a hash"]
     assert_equal({ "--ak-face-type-x" => "var(--vivid-teal)" }, S.face_tokens(types))

@@ -51,7 +51,7 @@
   }
   body.agents-open .agents {
     transform: none;
-    box-shadow: var(--shadow-menu, var(--shadow-card));
+    box-shadow: var(--shadow-card);
   }
   .agents-toggle {
     display: inline-flex;
@@ -744,7 +744,7 @@
     content: "";
     position: fixed;
     inset: var(--top-h, 58px) 0 0 0;
-    background: var(--scrim, rgba(0, 0, 0, 0.32));
+    background: var(--scrim);
     z-index: 19;
   }
 }
@@ -800,10 +800,10 @@
   border-radius: var(--radius-card);
   background: var(--panel);
   color: var(--ink);
-  box-shadow: var(--shadow-menu, var(--shadow-card));
+  box-shadow: var(--shadow-card);
 }
 .reap-dialog::backdrop {
-  background: var(--scrim, rgba(0, 0, 0, 0.32));
+  background: var(--scrim);
 }
 .reap-dialog header {
   display: flex;
