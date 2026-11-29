@@ -9,6 +9,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - `AGENTS.md`: the repo's conventions for any coding agent (contracts, layout, commands, definition of done, testing quirks, invariants).
 - Settings → Agents & launchers shows the agent types as tiles: face, name, a one-line description, and how many launchers, on-demand skills and column types each has. A tile opens the type's editor in a side drawer; **+ Create agent** asks for a key, a name and a description, or starts from a preset. An agent type may now carry that description (one line, up to 200 characters; no session reads it).
+- Board column modes: a three-icon switch in the board header — all open · open on click (Backlog, Done and Cancelled start as narrow strips) · one at a time. A folded column shows its cards as small tiles (number, agent face, status); clicking a tile opens the column and brings that card into view. Opening and folding animate (none with reduced motion). Your choice is kept in this browser.
 
 ### Changed
 
