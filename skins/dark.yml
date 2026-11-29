@@ -33,3 +33,4 @@ tokens:
   "--bad": "#ff6b7a" # rose: never a second orange beside --accent
   "--accent": "#ff8a3d"
   "--working": "#5b9bff" # the board's blue glow: a card whose agent works now
+  "--scrim": "rgba(0, 0, 0, 0.5)" # behind a modal dialog: the drawer, Clear idle, search

@@ -37,9 +37,11 @@ export type AgentType = {
   opt_in?: boolean;
   // the faces' colour, a name of AgentSettingsData.colors (absent = the theme's, else a hue from the key)
   color?: string;
+  // one line the agent tile shows (busyyaks's key, never the engine's; absent = none)
+  description?: string;
 };
 // config/agent_presets.yml — an agent type without launchers (the lead's are filled in) + its description
-export type Preset = Omit<AgentType, "launchers"> & { description: string };
+export type Preset = Omit<AgentType, "launchers" | "description"> & { description: string };
 // one host-allowlisted invocation: a launcher must equal one of them (its key and label are the dashboard's)
 export type Invocation = { kind: string; command: string; args: string[]; via_shell: boolean };
 export type AgentDoc = { launchers: Launcher[]; agent_types: AgentType[] };
@@ -63,9 +65,10 @@ export const COLUMN_TYPES = ["parked", "queued", "working", "review", "gate", "d
 // In the form a type's model is always one field per launcher it runs ("" = Claude Code's own choice).
 export type TypeDraft = Omit<
   AgentType,
-  "model" | "prompt" | "under" | "standalone" | "launchable" | "launch_label" | "opt_in" | "color"
+  "model" | "prompt" | "under" | "standalone" | "launchable" | "launch_label" | "opt_in" | "color" | "description"
 > & {
   color: string; // "" = none of its own
+  description: string; // "" = none
   optIn: boolean; // kept through the form: a save never puts an opt-in type on every board
   standalone: boolean; // kept through the form: a save never drops it (plain would then be a type under no lead)
   launchable: boolean; // kept through the form: a save never puts a spawn-only type back on the Launch bar
@@ -104,6 +107,7 @@ export function toDraft(doc: AgentDoc): Draft {
       launchLabel: t.launch_label ?? "",
       optIn: t.opt_in === true,
       color: t.color ?? "",
+      description: t.description ?? "",
     })),
   };
 }
@@ -144,6 +148,7 @@ export function fromDraft(d: Draft): AgentDoc {
       if (t.launchLabel.trim()) out.launch_label = t.launchLabel.trim();
       if (t.optIn) out.opt_in = true;
       if (t.color) out.color = t.color;
+      if (t.description.trim()) out.description = t.description.trim();
       return out;
     }),
   };
@@ -222,6 +227,7 @@ export const newType = (launchers: Launcher[]): TypeDraft => ({
   launchLabel: "",
   optIn: false,
   color: "",
+  description: "",
 });
 
 // a preset as a draft type — it runs the launchers of the lead it is under (the engine's rule for a type
@@ -243,6 +249,7 @@ export function fromPreset(d: Draft, p: Preset): TypeDraft {
     under: p.under ?? null,
     launchable: p.launchable,
     opt_in: p.opt_in,
+    description: p.description,
   };
   return toDraft({ launchers: d.launchers, agent_types: [type] }).types[0]!;
 }
@@ -297,3 +304,49 @@ export function typeTags(t: TypeDraft): string[] {
   if (t.takes.length) tags.push(tr("agents.tagTakes", { columns: t.takes.join(" · ") }));
   return tags;
 }
+
+// --- the agent grid (one tile per type, a drawer to edit it) ---------------------------------------------
+
+// what Settings → Agent rules says a SAVED type's sessions get (GET /api/settings/agent-rules agent_types)
+export type TypeSkills = { key: string; on_demand?: string[] };
+
+// the tile's counts: launchers it may run, the on-demand skills its sessions may load, the column types it adopts
+// cards in. skills null = not known, never a 0; `unknown` says why: "unsaved" (a new or edited type: what its sessions
+// get is decided by the saved revision), "unread" (the rules read has not answered / failed: the page names which),
+// "missing" (saved, but the rules answer — read before the save — does not name it yet)
+export type SkillsUnknown = "unsaved" | "unread" | "missing";
+export type TypeCounts = { launchers: number; skills: string[] | null; unknown: SkillsUnknown | null; takes: number };
+export function typeCounts(t: TypeDraft, saved: boolean, skills: TypeSkills[] | null): TypeCounts {
+  const base = { launchers: t.launchers.length, takes: t.takes.length };
+  if (!saved) return { ...base, skills: null, unknown: "unsaved" };
+  if (!skills) return { ...base, skills: null, unknown: "unread" };
+  const own = skills.find((s) => s.key === t.key.trim());
+  if (!own?.on_demand) return { ...base, skills: null, unknown: "missing" };
+  return { ...base, skills: [...own.on_demand], unknown: null };
+}
+
+// per draft type (by index): true when it differs from the loaded revision's type of its key, or is new
+export function changedTypes(d: Draft, loaded: AgentDoc): boolean[] {
+  const before = new Map(toDraft(loaded).types.map((t) => [t.key, JSON.stringify(t)]));
+  return d.types.map((t) => before.get(t.key) !== JSON.stringify(t));
+}
+
+// the keys of the loaded revision: a type there is saved (its skills are known)
+export const savedKeys = (loaded: AgentDoc) => new Set(loaded.agent_types.map((t) => t.key));
+
+// "Create agent": why the dialog's Create is off, or null. Only what the page itself knows (blank, a key the draft
+// already has); every other rule is the server's, shown verbatim on Save
+export function createRefusal(d: Draft, key: string, label: string): string | null {
+  if (!key.trim()) return tr("agents.createNeedsKey");
+  if (d.types.some((t) => t.key.trim() === key.trim())) return tr("agents.createKeyTaken", { key: key.trim() });
+  if (!label.trim()) return tr("agents.createNeedsLabel");
+  return null;
+}
+
+// the new type "Create agent" adds: newType's defaults + what the dialog asked
+export const createdType = (d: Draft, key: string, label: string, description: string): TypeDraft => ({
+  ...newType(d.launchers),
+  key: key.trim(),
+  label: label.trim(),
+  description: description.trim(),
+});

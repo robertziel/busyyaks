@@ -3,6 +3,7 @@
 require "json"
 require "yaml"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/host_config"
+require_relative "agent_presets"
 require_relative "clock"
 require_relative "launcher_rules"
 
@@ -67,9 +68,9 @@ module Busyyaks
 
     # The engine's host config: the file's settings + a revision's launchers and agent types. The engine refuses a bad
     # value (AgentsKanban::ConfigError / Invalid) — its message is the refusal.
-    # busyyaks's own per-type keys `opt_in` and `color` are checked and taken out first: the engine never
-    # sees them. A type's colour goes into the theme as its face token (over the file's), so every face of the type —
-    # the board (its inline theme), the shell's :root, the lanes, the sidebar — wears it.
+    # busyyaks's own per-type keys `opt_in`, `color` and `description` are checked and taken out first: the engine
+    # never sees them. A type's colour goes into the theme as its face token (over the file's), so every face of the
+    # type — the board (its inline theme), the shell's :root, the lanes, the sidebar — wears it.
     def host(file, doc)
       d = doc!(doc)
       types = d["agent_types"]
@@ -92,6 +93,21 @@ module Busyyaks
     def busyyaks_keys!(t)
       opt_in!(t)
       color!(t)
+      description!(t)
+    end
+
+    # A type's one-line description: what the page's agent tile says a session of the type is for — the
+    # operator's words, shown as written. Absent = none (the tile says so). Never a prompt: no session reads it.
+    DESCRIPTION = "description"
+
+    def description!(t)
+      return unless t.key?(DESCRIPTION)
+
+      v = t[DESCRIPTION]
+      return if AgentPresets.description?(v)
+
+      raise AgentsKanban::ConfigError, "agent type #{t['key']}: description must be one line of " \
+                                       "1..#{AgentPresets::DESCRIPTION_MAX} characters (got #{v.inspect[0, 60]})"
     end
 
     # A type's face colour: one name of COLORS — skin tokens, so it reads in every skin; absent = the theme's
@@ -124,7 +140,7 @@ module Busyyaks
     # Launch bar a board did not ask for). Absent / false = every board runs it, as before.
     OPT_IN = "opt_in"
     # the per-type keys that are busyyaks's, never the engine's
-    OWN = [OPT_IN, COLOR].freeze
+    OWN = [OPT_IN, COLOR, DESCRIPTION].freeze
 
     def opt_in!(t)
       return unless t.key?(OPT_IN)

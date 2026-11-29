@@ -1,7 +1,12 @@
 // Settings → Agents & launchers: the revision ↔ form round trip and the edits that keep a type consistent.
 import { describe, expect, it } from "vitest";
 import {
+  changedTypes,
   colorClashes,
+  createRefusal,
+  createdType,
+  savedKeys,
+  typeCounts,
   faceColor,
   freeColor,
   typeTags,
@@ -184,6 +189,7 @@ describe("agent settings form", () => {
     ]);
     const saved = fromDraft({ ...d, types: [...d.types, t] }).agent_types.at(-1)!;
     expect([saved.opt_in, saved.launchable, saved.under]).toEqual([true, false, "lead"]);
+    expect(saved.description).toBe("Writes the words people read."); // the tile shows it
     expect(presetsLeft({ ...d, types: [...d.types, t] }, [preset])).toEqual([]);
     expect(presetsLeft(d, [preset])).toEqual([preset]);
     // no such lead in the draft: no launcher (the save is refused naming it), never one guessed
@@ -238,5 +244,58 @@ describe("type colours", () => {
       "opt-in per board",
       "takes working",
     ]);
+  });
+});
+
+describe("agent grid", () => {
+  it("a description round-trips trimmed; a blank one is left out", () => {
+    const d = toDraft(doc);
+    const withDesc = {
+      ...d,
+      types: d.types.map((t, i) => (i === 0 ? { ...t, description: "  Owns the board.  " } : t)),
+    };
+    const out = fromDraft(withDesc).agent_types;
+    expect(out[0]!.description).toBe("Owns the board.");
+    expect(out.slice(1).every((t) => !("description" in t))).toBe(true);
+    expect(toDraft(fromDraft(withDesc)).types[0]!.description).toBe("Owns the board.");
+    const blank = { ...d, types: d.types.map((t) => ({ ...t, description: "   " })) };
+    expect(fromDraft(blank).agent_types.every((t) => !("description" in t))).toBe(true);
+  });
+
+  it("counts: launchers and takes from the draft, skills only for a saved type the rules read names", () => {
+    const t = toDraft(doc).types[0]!;
+    const rules = [{ key: t.key, on_demand: ["qa", "reviewer"] }];
+    const base = { launchers: t.launchers.length, takes: t.takes.length };
+    expect(typeCounts(t, true, rules)).toEqual({ ...base, skills: ["qa", "reviewer"], unknown: null });
+    expect(typeCounts(t, false, rules)).toEqual({ ...base, skills: null, unknown: "unsaved" });
+    expect(typeCounts(t, true, null)).toEqual({ ...base, skills: null, unknown: "unread" }); // never 0
+    // saved, but the rules answer predates the save (a type created or re-keyed): not read yet, not "once saved"
+    expect(typeCounts(t, true, [{ key: "other", on_demand: [] }])).toEqual({
+      ...base,
+      skills: null,
+      unknown: "missing",
+    });
+    expect(typeCounts(t, true, [{ key: t.key, on_demand: [] }]).skills).toEqual([]);
+  });
+
+  it("a type is changed when it differs from the loaded revision's type of its key, or is new", () => {
+    const d = toDraft(doc);
+    expect(changedTypes(d, doc)).toEqual(d.types.map(() => false));
+    const edited = { ...d, types: d.types.map((t, i) => (i === 1 ? { ...t, label: "Renamed" } : t)) };
+    expect(changedTypes(edited, doc)).toEqual(d.types.map((_, i) => i === 1));
+    const added = { ...d, types: [...d.types, createdType(d, "scout", "Scout", "")] };
+    expect(changedTypes(added, doc).at(-1)).toBe(true);
+    expect(savedKeys(doc)).toEqual(new Set(doc.agent_types.map((t) => t.key)));
+  });
+
+  it("Create agent: a key, one the draft lacks, and a label; the new type takes newType's defaults", () => {
+    const d = toDraft(doc);
+    expect(createRefusal(d, " ", "X")).toBe("type a key");
+    expect(createRefusal(d, ` ${d.types[0]!.key} `, "X")).toBe(`${d.types[0]!.key} is already a type`);
+    expect(createRefusal(d, "scout", " ")).toBe("type a label");
+    expect(createRefusal(d, "scout", "Scout")).toBeNull();
+    const t = createdType(d, " scout ", " Scout ", " Looks around. ");
+    expect({ ...t, key: "", label: "", description: "" }).toEqual(newType(d.launchers));
+    expect([t.key, t.label, t.description]).toEqual(["scout", "Scout", "Looks around."]);
   });
 });

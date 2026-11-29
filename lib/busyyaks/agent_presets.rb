@@ -14,6 +14,9 @@ module Busyyaks
     # never a scratch tree's (the writer checks a save on a copy of skills/ only)
     HOME = File.expand_path("../..", __dir__)
     KEY = /\A[a-z][a-z0-9_-]{0,31}\z/
+    # a type's / preset's description: one line of 1..DESCRIPTION_MAX characters — the one definition,
+    # AgentSettings.description! checks a revision's types with it
+    DESCRIPTION_MAX = 200
     # what a preset carries: an agent type without `launchers` (the deployment's: the page fills the lead's) + the
     # page's one-line description
     KEYS = %w[key label description model prompt agent_name session_name takes max max_per_project under launchable
@@ -38,6 +41,8 @@ module Busyyaks
       raise Invalid, "#{file}: #{e.message}"
     end
 
+    def description?(v) = v.is_a?(String) && !v.strip.empty? && v.length <= DESCRIPTION_MAX && !v.match?(/[\r\n]/)
+
     def keys(checkout = HOME) = load!(checkout).map { |p| p["key"] }
 
     def preset!(p, where)
@@ -48,14 +53,15 @@ module Busyyaks
       raise Invalid, "#{where}: unknown keys #{unknown.join(', ')}" if unknown.any?
       raise Invalid, "#{where}: missing keys #{missing.join(', ')}" if missing.any?
       raise Invalid, "#{where}.key must match #{KEY.source}" unless p["key"].is_a?(String) && p["key"].match?(KEY)
-      raise Invalid,
-"#{where}.description must be one line" unless p["description"].is_a?(String) && !p["description"].include?("\n")
+      unless description?(p["description"])
+        raise Invalid, "#{where}.description must be one line of 1..#{DESCRIPTION_MAX} characters"
+      end
 
       p
     end
 
-    # The agent type a preset adds (what the page puts in the draft): the preset without its description, running the
-    # given launchers
-    def type(preset, launchers:) = preset.except("description").merge("launchers" => launchers)
+    # The agent type a preset adds (what the page puts in the draft): the preset running the given launchers; its
+    # description stays the type's (the agent tile shows it)
+    def type(preset, launchers:) = preset.merge("launchers" => launchers)
   end
 end
