@@ -3,6 +3,12 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `AGENTS.md`: the repo's conventions for any coding agent (contracts, layout, commands, definition of done, testing quirks, invariants).
+
 ## [0.3.1] - 2026-11-28
 
 ### Added
