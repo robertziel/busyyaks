@@ -104,7 +104,7 @@ class NoGlobalSkillTest < Minitest::Test
   # U1, the operator: "a session started from the terminal, not from busyyaks, should have no idea about any rules we've
   # got related to busyyaks" — the board workflow (kanban_handoff, kanban_spawn, kanban_claim, the approval flow) is
   # written in the skills only, which a launch stages per session; no file a CLI loads by itself, anywhere in this repo
-  # (this repo's own CLAUDE.md documents the system), holds a sentence of them
+  # (this repo's AGENTS.md holds its conventions, CLAUDE.md imports it), holds a sentence of them
   def test_the_board_workflow_lives_only_in_the_skills_never_in_a_file_a_cli_loads_by_itself
     skills = glob("skills/**/*.md", "skills-local/**/*.md")
     workflow = skills.map { text(_1) }.join("\n")
@@ -119,7 +119,8 @@ class NoGlobalSkillTest < Minitest::Test
     loaded = auto.select { File.file?(_1) }
     copied = loaded.flat_map { |f| norm.(text(f)).then { |t| sentences.select { t.include?(_1) }.map { "#{rel(f)}: #{_1}" } } }
     assert_empty copied, "a sentence of the board workflow in a file a CLI loads by itself"
-    assert_empty loaded.map { rel(_1) } - ["CLAUDE.md"], "the one auto-loaded file of this repo documents the system"
+    assert_includes loaded.map { rel(_1) }, "AGENTS.md", "the repo carries its conventions for any coding agent"
+    assert_empty loaded.map { rel(_1) } - AUTO_LOADED_HERE, "only AGENTS.md (conventions) and CLAUDE.md load by themselves"
   end
 
   # only the ROOT's data/, tmp/, coverage/, .git are left out: the same names deeper down are this repo's own files

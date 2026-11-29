@@ -182,8 +182,8 @@ The scanner reads every repo under `PROJECTS_ROOT` (mounted read-only) within `s
 Nothing goes into your Claude Code or Hermes settings. busyyaks hands each session it launches its own skill
 (`--plugin-dir`) and its own board MCP (`--mcp-config`, bearer `MCP_BOARD_TOKEN`), both in that session's private stage
 under `LAUNCHER_STATE_DIR`. A session you start yourself from a terminal gets none of it: no busyyaks skill, no board
-tool, no busyyaks text. Per-project agent rules live in that project's `.busyyaks/` directory (row Skills in
-CLAUDE.md / docs/DEPLOY.md § Skills).
+tool, no busyyaks text. Per-project agent rules live in that project's `.busyyaks/` directory (docs/DEPLOY.md
+§ Skills).
 
 Install the agent-session collector, then the host launcher (both systemd `--user`; host Ruby 3.2+, `tmux`, `claude`).
 Fill `.env` group 3 (`LAUNCHER_STATE_DIR`, `CLAUDE_SESSIONS_DIR`) first. Agents' board tools check the agent's tmux
@@ -830,7 +830,7 @@ The repo is built to be worked on by agents. A prompt to start from:
 
 ```text
 Set up busyyaks (this repo) on this machine and get its tests green.
-1. Read README.md and .env.example.
+1. Read README.md, AGENTS.md (the repo's conventions) and .env.example.
 2. Run bin/setup (copies .env.example and the two config examples, writes the secrets and HOST_UID/HOST_GID, lists
    what is left), then fill .env and the configs for this box (launch.commands: the invocations an agent launcher may
    be, as in the example; the launchers themselves are set on Settings → Agents & launchers):
@@ -854,6 +854,7 @@ QA, and `bin/rename-project` moves a project's slug in the database after a repo
 
 | Doc | |
 |---|---|
+| [`AGENTS.md`](AGENTS.md) | conventions for coding agents: contracts, layout, commands, testing quirks, invariants |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | localhost (default), same-host nginx + TLS, or an frp tunnel |
 | [`docs/AUTH.md`](docs/AUTH.md) | writing an auth provider |
 | [`docs/DAILY-REPORT.md`](docs/DAILY-REPORT.md) | how the daily report runs, tick by tick |

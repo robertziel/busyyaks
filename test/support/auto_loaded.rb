@@ -10,3 +10,7 @@
 # up to the root, and a rule file is safe there too — it lives under `.busyyaks/`, a name none of them reads anywhere.
 AUTO_LOADED = %w[CLAUDE.md CLAUDE.local.md AGENTS.md AGENTS.override.md HERMES.md .hermes.md SOUL.md .cursorrules
                  .claude .mcp.json .codex .hermes .agents .cursor].freeze
+
+# the auto-loaded files this repo itself carries: AGENTS.md = its conventions for any agent (no board workflow),
+# and a CLAUDE.md, where present, = Claude Code's entry, which imports AGENTS.md (Claude Code does not read AGENTS.md)
+AUTO_LOADED_HERE = %w[AGENTS.md CLAUDE.md].freeze
