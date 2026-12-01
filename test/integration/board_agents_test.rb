@@ -15,13 +15,13 @@ require "busyyaks/mcp_server"
 class BoardAgentsTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include HanamiDb
   include SignIn
 
   SOCK = ENV.fetch("LAUNCHER_SOCKET")
   ALLOW = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__)).dig("launch", "commands").freeze
   LEAD = "by_group_repo_teamlead"
-  def app = Hanami.app
-  def db = Hanami.app["db.gateway"].connection
   def k = Busyyaks::Kanban.default
 
   def setup

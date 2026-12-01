@@ -15,11 +15,11 @@ require_relative "../support/writer_server"
 class ProjectAgentsApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include HanamiDb
   include SignIn
 
   API = Busyyaks::ProjectAgentsAPI
-  def app = Hanami.app
-  def db = Hanami.app["db.gateway"].connection
 
   def setup
     super
@@ -81,6 +81,22 @@ class ProjectAgentsApiTest < Minitest::Test
                           "briefs" => { "notes" => "Write the notes.\n" }, })
     assert_equal 200, status, body.inspect
     assert_equal({ "notes" => true }, body[:briefs])
+    rules = assert_the_brief_is_an_agent_rules_file
+    assert_the_brief_saves_from_its_card_and_is_never_removed_there(rules)
+    sha = body[:sha]
+    status, body = save({ "base" => sha, "text" => "columns: {backlog: worker}\n" })
+    assert_equal 422, status
+    assert_match(/not written: .*backlog is a parked column/, body["error"])
+    status, body = save({ "base" => sha, "text" => "columns: {}\n" })
+    assert_equal 422, status
+    assert_match(/not written: .*agents\/notes.md: the brief of a role this file no longer has/, body["error"])
+    assert_equal [422, { error: "body must be an object {base, text, briefs}" }], save([])
+    assert_equal 404, launcher { API.save("nope", {}, by: "op", db: db) }.first
+    WriterServer.stop(@sock)
+    assert_raises(Busyyaks::WriterClient::Unavailable) { save({ "base" => nil, "text" => "{}" }) }
+  end
+
+  def assert_the_brief_is_an_agent_rules_file
     # QA round 2: the role's brief is one of the Agent rules editor's files, named as a role (its own card)
     rules = Busyyaks::LauncherClient.stub(:project_skills, ->(**) { { "ok" => false, "error" => "down" } }) do
       Busyyaks::ProjectAgentRulesAPI.show("app", db: db, skills: Busyyaks::Skills.settings!(SKILLS_SETTINGS), root: @root)
@@ -88,6 +104,10 @@ class ProjectAgentsApiTest < Minitest::Test
     assert_equal ["notes"], rules[:roles]
     assert_equal "Write the notes.\n", rules[:files]["agents/notes.md"][:body]
     assert_empty rules[:errors]
+    rules
+  end
+
+  def assert_the_brief_saves_from_its_card_and_is_never_removed_there(rules)
     # reviewer round 3: the brief saves from its card (the writer's check reads agents.yml beside the layer), and is
     # never removed while the file declares its role (every launch would be refused)
     skills = Busyyaks::Skills.settings!(SKILLS_SETTINGS)
@@ -106,17 +126,6 @@ class ProjectAgentsApiTest < Minitest::Test
     assert_match(/agents\/notes.md is the brief of role notes in .busyyaks\/agents.yml: remove the role there first/,
                  out["error"] || out[:error])
     assert File.exist?(File.join(@repo, ".busyyaks/skills/agents/notes.md")), "nothing removed"
-    sha = body[:sha]
-    status, body = save({ "base" => sha, "text" => "columns: {backlog: worker}\n" })
-    assert_equal 422, status
-    assert_match(/not written: .*backlog is a parked column/, body["error"])
-    status, body = save({ "base" => sha, "text" => "columns: {}\n" })
-    assert_equal 422, status
-    assert_match(/not written: .*agents\/notes.md: the brief of a role this file no longer has/, body["error"])
-    assert_equal [422, { error: "body must be an object {base, text, briefs}" }], save([])
-    assert_equal 404, launcher { API.save("nope", {}, by: "op", db: db) }.first
-    WriterServer.stop(@sock)
-    assert_raises(Busyyaks::WriterClient::Unavailable) { save({ "base" => nil, "text" => "{}" }) }
   end
 
   def test_the_routes_answer_signed_in

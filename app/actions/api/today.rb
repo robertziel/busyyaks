@@ -13,57 +13,85 @@ module Busyyaks
         def handle(_req, res)
           now = Busyyaks::Clock.now
           today = now.to_date.iso8601
-          midnight = Time.new(now.year, now.month, now.day).to_i
+          midnight = day_start(now)
           week = now.to_i - (7 * 86_400)
           projects = store.projects
-          remotes = projects.to_h { |p| [p[:slug], p[:remote]] }
           state = launch_state
-          reports = store.reports(date: today)
-          latest = reports.empty? ? store.reports(limit: 1).first : nil
-          today_activity = store.activity_since(midnight)
-          year = store.daily(mine_only: true)
-          scan = store.last_scan
+          reports = reports_json(today)
           window_days = Config.load.window_days
-          first = now.to_date - (window_days - 1) # the scanner keeps window_days × 24 h, so this whole local day is in it
-          from = Time.new(first.year, first.month, first.day).to_i
+          from = day_start(now.to_date - (window_days - 1)) # the scanner keeps window_days × 24 h: that whole local day
           window = store.commits(since: from, limit: 1_000_000)
-          gh_db = Busyyaks::GithubNetwork::Data.default.db
-          login = Busyyaks::GitHosts.github_login(gh_db) # nil: no GitHub connected — said, never 0 PRs
-          prs, pr_status = login ? Busyyaks::GithubPrs.read(gh_db, login: login, from: from) : [[], nil]
-          prs_since = pr_status && pr_status[:since] && Date.iso8601(pr_status[:since])
-          prs_today_known = prs_since && prs_since <= now.to_date
-          slugs = projects.each_with_object({}) do |p, h|
-            [p[:pr_remote], p[:remote]].each do |r|
-              (u = Busyyaks::Github.repo_url(r)) && (h[u.delete_prefix("https://github.com/")] ||= p[:slug])
-            end
-          end
+          login, prs, pr_status, prs_since = merged_prs(from)
+          prs_today = prs_since && prs_since <= now.to_date ? prs.count { |p| p[:merged_at] >= midnight } : nil
           active_projects = projects.select { |p| p[:last_commit_at].to_i >= week }
           json(res, {
                  today: today,
-                 stats: { repos: projects.size, active7: projects.count { |p| p[:last_commit_at].to_i >= week },
-                          commits_today: today_activity.sum { |r| r[:commits] },
-                          dirty: projects.count { |p| p[:dirty].positive? },
-                          unpushed: projects.count { |p| p[:unpushed].to_i.positive? },
-                          prs_today: prs_today_known ? prs.count { |p| p[:merged_at] >= midnight } : nil, },
+                 stats: stats(projects, active_projects, store.activity_since(midnight), prs_today),
                  days: Busyyaks::DailyStats.days(window, prs, today: now.to_date, days: window_days, prs_since: prs_since),
-                 merged_prs: prs.first(60).map do |p|
-                   p.slice(:repo, :number, :title, :url, :merged_at).merge(project_slug: slugs[p[:repo]])
-                 end,
+                 merged_prs: prs_json(prs.first(60), github_slugs(projects)),
                  merged_prs_total: prs.size,
                  pr_status: pr_status,
                  github_off: login ? nil : Busyyaks::GitHosts.not_connected,
-                 scan: scan && { started_at: scan[:started_at], finished_at: scan[:finished_at],
-                                 repos: scan[:repos], error: scan[:error], },
-                 year: year, year_total: Busyyaks::Heatmap.total(year), year_all: Busyyaks::Heatmap.total(store.daily),
-                 reports: reports.map { |r| Busyyaks::API.report(r, store) },
-                 latest: latest && Busyyaks::API.report(latest, store),
-                 today_commits: store.commits(since: midnight, limit: 60)
-                                     .map { |c| Busyyaks::API.commit(c, remotes[c[:project_slug]]) },
+                 scan: scan_json(store.last_scan),
+                 **year_json,
+                 **reports,
+                 today_commits: commits_json(midnight, projects),
                  week_activity: store.activity_since(week).first(14),
                  active_tree: Busyyaks::API.tree(Busyyaks::Tree.build(active_projects), state[:sessions]),
                  projects_total: projects.size,
                  **launch_json(state),
                })
+        end
+
+        private
+
+        def day_start(day) = Time.new(day.year, day.month, day.day).to_i
+
+        # → [login, merged PRs, the read's status, the first day they are complete from]
+        # login nil: no GitHub connected — said, never 0 PRs
+        def merged_prs(from)
+          gh_db = Busyyaks::GithubNetwork::Data.default.db
+          login = Busyyaks::GitHosts.github_login(gh_db)
+          prs, status = login ? Busyyaks::GithubPrs.read(gh_db, login: login, from: from) : [[], nil]
+          [login, prs, status, status && status[:since] && Date.iso8601(status[:since])]
+        end
+
+        # owner/repo on GitHub → the project's slug
+        def github_slugs(projects)
+          projects.each_with_object({}) do |p, h|
+            [p[:pr_remote], p[:remote]].each do |r|
+              (u = Busyyaks::Github.repo_url(r)) && (h[u.delete_prefix("https://github.com/")] ||= p[:slug])
+            end
+          end
+        end
+
+        def stats(projects, active, today_activity, prs_today)
+          { repos: projects.size, active7: active.size, commits_today: today_activity.sum { |r| r[:commits] },
+            dirty: projects.count { |p| p[:dirty].positive? },
+            unpushed: projects.count { |p| p[:unpushed].to_i.positive? }, prs_today: prs_today, }
+        end
+
+        # today's reports; none yet → the newest one
+        def reports_json(today)
+          reports = store.reports(date: today)
+          latest = reports.empty? ? store.reports(limit: 1).first : nil
+          { reports: reports.map { |r| Busyyaks::API.report(r, store) }, latest: latest && Busyyaks::API.report(latest, store) }
+        end
+
+        def year_json
+          year = store.daily(mine_only: true)
+          { year: year, year_total: Busyyaks::Heatmap.total(year), year_all: Busyyaks::Heatmap.total(store.daily) }
+        end
+
+        def scan_json(scan) = scan&.slice(:started_at, :finished_at, :repos, :error)
+
+        def prs_json(prs, slugs)
+          prs.map { |p| p.slice(:repo, :number, :title, :url, :merged_at).merge(project_slug: slugs[p[:repo]]) }
+        end
+
+        def commits_json(since, projects)
+          remotes = projects.to_h { |p| [p[:slug], p[:remote]] }
+          store.commits(since: since, limit: 60).map { |c| Busyyaks::API.commit(c, remotes[c[:project_slug]]) }
         end
       end
     end

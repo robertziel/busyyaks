@@ -7,6 +7,7 @@ require_relative "../support/green_ci"
 
 class McpKanbanTest < Minitest::Test
   include DBReset
+  include McpServerCase
   include Rack::Test::Methods
 
   TOKEN = "t" * 40
@@ -16,9 +17,7 @@ class McpKanbanTest < Minitest::Test
   def live_sessions = (@live_sessions ||= %w[tl_g_r lead_1])
 
   def app
-    Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> {
- 60 }, store: store, config: nil,
-                            sessions: lambda {
+    mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, sessions: lambda {
       raise Busyyaks::LauncherClient::Unavailable, "launcher not reachable at /x.sock: Errno::ENOENT" if live_sessions == :down
 
       live_sessions
@@ -79,7 +78,7 @@ class McpKanbanTest < Minitest::Test
       ENV["ATTACHMENTS_DIR"] = root
       ENV["ATTACHMENT_MAX_BYTES"] = "1000"
       ENV["ATTACHMENT_TYPES"] = "image/png,text/plain"
-      Busyyaks::Kanban.instance_variable_set(:@policy, nil)
+      Busyyaks::Kanban.reset_policy!
       kb = Busyyaks::Kanban.default
       card = kb.create(slug: "g/r", title: "T", by: "op")
       kb.set_owner(card, session: "tl_g_r", by: "op")
@@ -96,7 +95,7 @@ class McpKanbanTest < Minitest::Test
                    err("kanban_attach", id: card, author: "a", filename: "a.png", content_base64: ["hello"].pack("m0"))
     ensure
       env.each { |k, v| ENV[k] = v }
-      Busyyaks::Kanban.instance_variable_set(:@policy, nil)
+      Busyyaks::Kanban.reset_policy!
     end
   end
 
@@ -106,15 +105,7 @@ class McpKanbanTest < Minitest::Test
     c = ok("kanban_create", project: "g/r", title: "Fix login", author: "agent-a", tmux_session: "tl_g_r", labels: ["auth"],
                             priority: "high", description: "**why**")
     assert_equal ["backlog", 0, ["auth"]], [c["column"], c["position"], c["labels"]]
-    # an agent's card starts in Backlog, never straight in the work flow
-    assert_match(/agents create cards only in Backlog/,
-                 err("kanban_create", project: "g/r", title: "Other", author: "agent-a", tmux_session: "tl_g_r",
-                                      column: "todo"))
-    # Backlog is the operator's to leave — the agent neither moves nor claims its own card out of it
-    assert_match(/sits in Backlog: only the operator moves a card out of it/,
-                 err("kanban_move", id: c["id"], column: "todo", author: "tl_g_r"))
-    assert_match(/no agent claims a parked card/,
-                 err("kanban_claim", id: c["id"], assignee: "tl_g_r", tmux_session: "tl_g_r"))
+    assert_backlog_is_the_operators(c)
     Busyyaks::Kanban.default.move(c["id"], transition: "Prioritise", by: "operator")
     assert_equal "tl_g_r", ok("kanban_claim", id: c["id"], assignee: "tl_g_r", tmux_session: "tl_g_r")["assignee"]
     moved = ok("kanban_move", id: c["id"], column: "todo", position: 0, author: "tl_g_r")
@@ -125,6 +116,24 @@ class McpKanbanTest < Minitest::Test
     ok("kanban_move", id: c["id"], transition: "Start work", author: "tl_g_r")
     e = err("kanban_move", id: c["id"], column: "human_check", author: "tl_g_r")
     assert_includes e, "kanban_handoff"
+    hand_off_once_ci_is_green(c)
+
+    assert_the_handed_off_card_reads_back(c)
+  end
+
+  def assert_backlog_is_the_operators(c)
+    # an agent's card starts in Backlog, never straight in the work flow
+    assert_match(/agents create cards only in Backlog/,
+                 err("kanban_create", project: "g/r", title: "Other", author: "agent-a", tmux_session: "tl_g_r",
+                                      column: "todo"))
+    # Backlog is the operator's to leave — the agent neither moves nor claims its own card out of it
+    assert_match(/sits in Backlog: only the operator moves a card out of it/,
+                 err("kanban_move", id: c["id"], column: "todo", author: "tl_g_r"))
+    assert_match(/no agent claims a parked card/,
+                 err("kanban_claim", id: c["id"], assignee: "tl_g_r", tmux_session: "tl_g_r"))
+  end
+
+  def hand_off_once_ci_is_green(c)
     hand = { id: c["id"], qa: "Open /x at 375 px and 1280 px; 4 buttons in one row", pr_url: "https://github.com/o/r/pull/7",
              ci_url: "https://ci.example.com/job/r/7/", ui_change: false, author: "tl_g_r", }
     assert_match(/has no PR whose checks could be read/, err("kanban_handoff", **hand), "no PR assigned yet")
@@ -136,7 +145,9 @@ class McpKanbanTest < Minitest::Test
                                                             base: "main", draft: false, merge_state: "clean",
                                                             builds: JSON.generate([hand[:ci_url]])) # its build (card #470)
     ok("kanban_handoff", **hand)
+  end
 
+  def assert_the_handed_off_card_reads_back(c)
     board = ok("kanban_board", project: "g/r")
     assert_equal %w[backlog todo doing qa human_check ready merged], board["columns"].map { |col| col["column"] }
     assert_equal ["Fix login flow"], board["columns"][4]["cards"].map { |x| x["title"] }
@@ -213,6 +224,17 @@ class McpKanbanTest < Minitest::Test
     assert_equal "teal", ok("kanban_update", id: c["id"], cover: "teal", author: "a")["cover"]
     assert_equal %w[ui], ok("kanban_label_delete", project: "g/r", name: "defect", author: "a").map { |x| x["name"] }
 
+    list = work_a_checklist(c)
+
+    card = ok("kanban_card", id: c["id"])
+    assert_equal "Steps 2", card["card"]["checklists"][0]["title"]
+    refute card["card"].key?("description_html")
+    assert(card["activity"].none? { |e| e.key?("body_html") })
+    assert_equal %w[ui], card["card"]["labels"]
+    assert_equal [], ok("kanban_checklist_delete", checklist_id: list["id"], author: "a")["checklists"]
+  end
+
+  def work_a_checklist(c)
     cl = ok("kanban_checklist_add", id: c["id"], title: "Steps", items: ["one", "two `x`"], author: "a")
     assert_equal [0, 2], [cl["checklist_done"], cl["checklist_total"]]
     list = cl["checklists"][0]
@@ -228,13 +250,7 @@ class McpKanbanTest < Minitest::Test
     assert_equal ["two **bold**", "backlog"], [n["title"], n["column"]]
     r = ok("kanban_checklist_item_delete", item_id: list["items"][0]["id"], author: "a")
     assert_equal 1, r["checklist_total"]
-
-    card = ok("kanban_card", id: c["id"])
-    assert_equal "Steps 2", card["card"]["checklists"][0]["title"]
-    refute card["card"].key?("description_html")
-    assert(card["activity"].none? { |e| e.key?("body_html") })
-    assert_equal %w[ui], card["card"]["labels"]
-    assert_equal [], ok("kanban_checklist_delete", checklist_id: list["id"], author: "a")["checklists"]
+    list
   end
 
   def test_agent_cannot_convert_in_merged_and_human_check_rule_holds
@@ -355,6 +371,10 @@ err("kanban_move", id: c["id"], column: "qa", author: "lead"))
     c = ok("kanban_create", project: "g/r", title: "D", author: "claude-tl_g_r")
     assert_equal "tl_g_r", c["owner_session"]
 
+    assert_the_instructions_hold_no_board_workflow
+  end
+
+  def assert_the_instructions_hold_no_board_workflow
     # the instructions reach every session with this MCP, a terminal one too: no board workflow in them — it comes
     # only with the busyyaks skill busyyaks launches its sessions with
     init = rpc("initialize", { "protocolVersion" => "2025-06-18" })["result"]["instructions"]

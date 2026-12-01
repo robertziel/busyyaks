@@ -99,6 +99,10 @@ class HarnessesTest < Minitest::Test
     assert_equal [{ command: "ok", found: true, type: "file", path: "/h/bin/ok" },
                   { command: "myfn", found: true, type: "function", path: nil },
                   { command: "gone", found: false, type: nil, path: nil },], got[:commands]
+    assert_one_resolve_child_and_bare_version_runs(calls)
+  end
+
+  def assert_one_resolve_child_and_bare_version_runs(calls)
     # ONE resolve child: bash -ic, the names as positional args (never in the script), stderr dropped, the env over its own
     resolve = calls.first
     assert_equal ["bash", "-ic", H::SCRIPT, "_", "ok", "bad", "mute", "plain", "gone", "myfn", "myal"], resolve[:argv]

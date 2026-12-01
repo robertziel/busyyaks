@@ -101,11 +101,7 @@ class ScannerTest < Minitest::Test
   def test_local_enrolment_from_guard_config
     Dir.mktmpdir do |root|
       d = File.join(root, "widgets")
-      Dir.mkdir(d)
-      git(d, "init", "-q", "-b", "local")
-      git(d, "commit", "-q", "--allow-empty", "-m", "c")
-      git(d, "remote", "add", "origin", "https://u:tok@github.com/me/widgets_local.git")
-      git(d, "remote", "add", "upstream", "https://github.com/me/widgets.git")
+      init_widgets(d)
       config = scan_config([[root, ""]], owner_remotes: ["github.com/me/"])
       cols = %i[local_mode local_repo public_repo public_head local_base public_base local_error]
       scan = lambda do
@@ -123,18 +119,30 @@ class ScannerTest < Minitest::Test
       assert_equal ["upstream", "https://github.com/me/widgets_local.git", "https://github.com/me/widgets.git",
                     "git@github.com:me/widgets_fork.git", "local", "master", nil,],
                    scan.call
-      # the bases the PRs must be on — a publicBase of another remote, or unset keys, are said, never guessed
-      git(d, "config", "guard.publicBase", "origin/main")
-      assert_equal [nil, 'guard.publicBase "origin/main" is not a branch of guard.upstreamRemote "upstream"'],
-                   scan.call.last(2)
-      git(d, "config", "guard.publicBase", "upstream/")
-      assert_nil scan.call[-2], "a remote with no branch"
-      git(d, "config", "--unset", "guard.publicBase")
-      git(d, "config", "--unset", "guard.localBranch")
-      assert_equal [nil, nil, "guard.localBranch is not set; guard.publicBase is not set"], scan.call.last(3)
-      git(d, "config", "guard.mode", "weird")
-      assert_equal 'guard.mode is "weird", not own or upstream', scan.call.last
+      assert_wrong_or_unset_keys_are_said(d, scan)
     end
+  end
+
+  def init_widgets(d)
+    Dir.mkdir(d)
+    git(d, "init", "-q", "-b", "local")
+    git(d, "commit", "-q", "--allow-empty", "-m", "c")
+    git(d, "remote", "add", "origin", "https://u:tok@github.com/me/widgets_local.git")
+    git(d, "remote", "add", "upstream", "https://github.com/me/widgets.git")
+  end
+
+  def assert_wrong_or_unset_keys_are_said(d, scan)
+    # the bases the PRs must be on — a publicBase of another remote, or unset keys, are said, never guessed
+    git(d, "config", "guard.publicBase", "origin/main")
+    assert_equal [nil, 'guard.publicBase "origin/main" is not a branch of guard.upstreamRemote "upstream"'],
+                 scan.call.last(2)
+    git(d, "config", "guard.publicBase", "upstream/")
+    assert_nil scan.call[-2], "a remote with no branch"
+    git(d, "config", "--unset", "guard.publicBase")
+    git(d, "config", "--unset", "guard.localBranch")
+    assert_equal [nil, nil, "guard.localBranch is not set; guard.publicBase is not set"], scan.call.last(3)
+    git(d, "config", "guard.mode", "weird")
+    assert_equal 'guard.mode is "weird", not own or upstream', scan.call.last
   end
 
   # the repo the branch's work is pushed to (its PRs live there), not origin
@@ -255,21 +263,25 @@ class ScannerTest < Minitest::Test
       git(bad, "config", "core.worktree", good)
       git(good, "commit", "-q", "--allow-empty", "-m", "more")
       assert_equal 2, Busyyaks::Scanner.new(config, store).run
-      assert_match(/\A1 of 2 repos not read — bad: .*core\.worktree is set/, store.last_scan[:error])
-      after = store.project("bad")
-      assert_match(/core\.worktree is set/, after[:git_error])
-      assert_equal row.slice(:branches, :default_ref, :last_commit_at, :commits_window),
-after.slice(:branches, :default_ref, :last_commit_at, :commits_window)
-      assert_equal 2, store.project("good")[:commits_window], "the readable repo was scanned"
-      assert after[:present]
-      assert_equal ["bad"], store.commits(slug: "bad").map { |c| c[:subject] }, "a repo not read keeps its commits"
-      refute_empty store.daily(slug: "bad")
+      assert_bad_kept_its_last_read(row)
 
       git(bad, "config", "--unset", "core.worktree")
       Busyyaks::Scanner.new(config, store).run
       assert_nil store.project("bad")[:git_error]
       assert_nil store.last_scan[:error]
     end
+  end
+
+  def assert_bad_kept_its_last_read(row)
+    assert_match(/\A1 of 2 repos not read — bad: .*core\.worktree is set/, store.last_scan[:error])
+    after = store.project("bad")
+    assert_match(/core\.worktree is set/, after[:git_error])
+    assert_equal row.slice(:branches, :default_ref, :last_commit_at, :commits_window),
+after.slice(:branches, :default_ref, :last_commit_at, :commits_window)
+    assert_equal 2, store.project("good")[:commits_window], "the readable repo was scanned"
+    assert after[:present]
+    assert_equal ["bad"], store.commits(slug: "bad").map { |c| c[:subject] }, "a repo not read keeps its commits"
+    refute_empty store.daily(slug: "bad")
   end
 
   # a planted repo whose .git/config (or packed-refs, or an include target) is a FIFO never stalls the scan: that repo
@@ -478,12 +490,7 @@ after.slice(:branches, :default_ref, :last_commit_at, :commits_window)
       Dir.mkdir(app); git(app, "init", "-q", "-b", "main")
       git(app, "commit", "-q", "--allow-empty", "-m", "c")
       git(app, "worktree", "add", "-q", "-b", "card/1", File.join(root, "wt1"))
-      { "hostwt" => "gitdir: /host/p/app/.git/worktrees/wt1", "rel" => "gitdir: ../app/.git/worktrees/wt1",
-        "hostgone" => "gitdir: /host/p/app/.git/worktrees/gone",
-        "outside" => "gitdir: /nowhere-outside/app/.git/worktrees/x", }.each do |dir, line|
-        Dir.mkdir(File.join(root, dir))
-        File.write(File.join(root, dir, ".git"), "#{line}\n")
-      end
+      plant_gitdir_files(root)
       git(app, "clone", "-q", "--bare", app, File.join(root, "b.git"))
       git(File.join(root, "b.git"), "worktree", "add", "-q", "-b", "card/2", File.join(root, "bwt"))
       sep = File.join(root, "sepwt")
@@ -494,12 +501,7 @@ after.slice(:branches, :default_ref, :last_commit_at, :commits_window)
       Busyyaks::GitRead.stub(:mount, root) do
         Busyyaks::GitRead.stub(:host_root, "/host/p") do
           scanner = Busyyaks::Scanner.new(scan_config([[root, ""]]), store)
-          assert_equal :worktree, scanner.worktree(File.join(root, "hostwt"))&.first
-          assert_equal :worktree, scanner.worktree(File.join(root, "rel"))&.first
-          assert_equal :worktree, scanner.worktree(File.join(root, "bwt"))&.first
-          assert_equal :orphan, scanner.worktree(File.join(root, "hostgone"))&.first
-          assert_nil scanner.worktree(File.join(root, "outside"))
-          assert_nil scanner.worktree(sep)
+          assert_classified_by_the_disk(scanner, root, sep)
 
           scanner.run
         end
@@ -510,5 +512,23 @@ after.slice(:branches, :default_ref, :last_commit_at, :commits_window)
       assert_match(/outside: /, error, "a git dir out of sight is the repo's read error")
       refute_match(/outside →/, error, "never reported as gone")
     end
+  end
+
+  def plant_gitdir_files(root)
+    { "hostwt" => "gitdir: /host/p/app/.git/worktrees/wt1", "rel" => "gitdir: ../app/.git/worktrees/wt1",
+      "hostgone" => "gitdir: /host/p/app/.git/worktrees/gone",
+      "outside" => "gitdir: /nowhere-outside/app/.git/worktrees/x", }.each do |dir, line|
+      Dir.mkdir(File.join(root, dir))
+      File.write(File.join(root, dir, ".git"), "#{line}\n")
+    end
+  end
+
+  def assert_classified_by_the_disk(scanner, root, sep)
+    assert_equal :worktree, scanner.worktree(File.join(root, "hostwt"))&.first
+    assert_equal :worktree, scanner.worktree(File.join(root, "rel"))&.first
+    assert_equal :worktree, scanner.worktree(File.join(root, "bwt"))&.first
+    assert_equal :orphan, scanner.worktree(File.join(root, "hostgone"))&.first
+    assert_nil scanner.worktree(File.join(root, "outside"))
+    assert_nil scanner.worktree(sep)
   end
 end

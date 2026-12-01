@@ -81,20 +81,24 @@ module Busyyaks
         Dir.children(top).sort.each do |f|
           path = "#{d}/#{f}"
           full = File.join(top, f)
-          if File.symlink?(full)
-            errors[path] = "#{rel(path)} is a symlink: skills are read from real files only"
-          elsif !File.file?(full)
-            errors[path] = "#{rel(path)} is not a regular file"
-          elsif !path.match?(FILE)
-            errors[path] = "#{rel(path)}: not a file a launch reads (agents/<type>.md or <skill>/<file>.md)"
-          else
-            paths << path
-          end
+          why = not_a_rule_file(path, full)
+          why ? errors[path] = why : paths << path
         end
       end
       [paths, errors]
     rescue Skills::Invalid => e
       raise Refused, e.message
+    end
+
+    # why a launch does not read this file of the layer, or nil
+    def not_a_rule_file(path, full)
+      if File.symlink?(full)
+        "#{rel(path)} is a symlink: skills are read from real files only"
+      elsif !File.file?(full)
+        "#{rel(path)} is not a regular file"
+      elsif !path.match?(FILE)
+        "#{rel(path)}: not a file a launch reads (agents/<type>.md or <skill>/<file>.md)"
+      end
     end
 
     def real_dir?(path) = File.directory?(path) && !File.symlink?(path)

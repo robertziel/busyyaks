@@ -11,6 +11,7 @@ require_relative "../support/writer_server"
 # service. Each case drives the writer's sync or its socket the way bin/writer and the web do.
 class WorkflowFilesTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   WF = Busyyaks::WorkflowFiles
   GIT_ENV = { "GIT_CONFIG_GLOBAL" => "/dev/null", "GIT_CONFIG_NOSYSTEM" => "1", "GIT_AUTHOR_NAME" => "A",
@@ -33,7 +34,6 @@ class WorkflowFilesTest < Minitest::Test
     super
   end
 
-  def db = Hanami.app["db.gateway"].connection
   def project = db[:projects].where(slug: "g/r").first
   def file = File.join(@dir, ".busyyaks/workflow.yml")
   def doc = YAML.safe_load_file(file)
@@ -88,6 +88,14 @@ class WorkflowFilesTest < Minitest::Test
     @w.sync(project)
     assert_equal 3_000, row[:error_at], "the same refusal keeps its time"
 
+    assert_malformed_files_refused
+
+    File.write(file, WF.dump(kb.board_of("g/r").to_h))
+    assert_equal "applied", @w.sync(project)
+    assert_nil row[:error]
+  end
+
+  def assert_malformed_files_refused
     File.write(file, "columns: [")
     assert_match(/refused: .*not valid YAML/, @w.sync(project))
     File.write(file, "columns: []\ntransitions: []\nextra: 1\n")
@@ -96,10 +104,6 @@ class WorkflowFilesTest < Minitest::Test
     assert_match(/missing transitions/, @w.sync(project))
     File.write(file, "- 1\n")
     assert_match(/not a mapping/, @w.sync(project))
-
-    File.write(file, WF.dump(kb.board_of("g/r").to_h))
-    assert_equal "applied", @w.sync(project)
-    assert_nil row[:error]
   end
 
   def test_a_board_reshaped_outside_the_file_is_written_back
@@ -258,15 +262,41 @@ class WorkflowFilesTest < Minitest::Test
     assert_match(/unknown key nope/, body[:error])
     File.write(file, WF.dump(kb.board_of("g/r").to_h))
     @w.sync(project)
+  end
 
+  # the board and its file as an editor's save, then a hand edit of the file, left them → the board the editor saved
+  def saved_then_hand_edited
+    shape = kb.board_of("g/r").to_h
+    shape["columns"].find { |c| c["key"] == "qa" }["label"] = "Review"
+    assert_equal 200, @w.save("g/r", shape, by: "owner@example.com")[0], "the editor's save"
+    edit! { |d| d["columns"].first["label"] = "Hand" }
+    assert_equal "applied", @w.sync(project), "the hand edit is the board"
+    shape
+  end
+
+  def relabelled(shape, label) = shape.merge("columns" => shape["columns"].map { |c| c.merge("label" => label) })
+
+  # the writer's record, with the block run in place of its 2nd call: 1 = the sync's look, 2 = the save's row
+  def record_failing_on_the_saves_row
+    record = @w.method(:record)
+    calls = 0
+    lambda do |p, **f|
+      calls += 1
+      yield if calls == 2
+
+      record.call(p, **f)
+    end
+  end
+
+  def test_a_hand_edit_landing_during_an_editor_save_is_kept
+    shape = saved_then_hand_edited
     write = WF.method(:write!)
     hand = lambda do |p, text, expected:|
       File.write(file, "# a hand edit landing during the save\n")
       write.call(p, text, expected: expected)
     end
     WF.stub(:write!, hand) do
-      status, body = @w.save("g/r", shape.merge("columns" => shape["columns"].map { |c| c.merge("label" => "Y") }),
-                             by: "owner@example.com")
+      status, body = @w.save("g/r", relabelled(shape, "Y"), by: "owner@example.com")
       assert_equal 409, status
       assert_match(/changed on disk during the write: not overwritten/, body[:error])
     end
@@ -275,28 +305,25 @@ class WorkflowFilesTest < Minitest::Test
     File.delete(file)
     WF.stub(:write!, hand) { assert_equal "changed", @w.sync(project) } # an export meeting a hand edit leaves it too
     assert_equal "# a hand edit landing during the save\n", File.read(file)
-    File.write(file, WF.dump(kb.board_of("g/r").to_h))
-    @w.sync(project)
+  end
 
-    # the row (or the COMMIT) fails after the rename: the file is put back, the board stays — tables and file, or neither
+  # the row (or the COMMIT) fails after the rename: the file is put back, the board stays — tables and file, or neither
+  def test_a_row_failing_after_the_rename_puts_the_file_back
+    z = relabelled(saved_then_hand_edited, "Z")
     kept = File.read(file)
-    record = @w.method(:record)
-    calls = 0
-    failing = lambda do |p, **f|
-      calls += 1
-      raise Sequel::DatabaseError, "disk I/O error" if calls == 2 # 1 = the sync's look, 2 = the save's row
-
-      record.call(p, **f)
-    end
-    z = shape.merge("columns" => shape["columns"].map { |c| c.merge("label" => "Z") })
-    @w.stub(:record, failing) do
+    @w.stub(:record, record_failing_on_the_saves_row { raise Sequel::DatabaseError, "disk I/O error" }) do
       status, body = @w.save("g/r", z, by: "owner@example.com")
       assert_equal 500, status
       assert_match(/not saved: disk I.O error \(.busyyaks.workflow.yml put back as it was\)/, body[:error])
     end
     assert_equal [kept, "Hand"], [File.read(file), kb.board_of("g/r").label("backlog")]
-    calls = 0
-    @w.stub(:record, failing) do
+  end
+
+  def test_a_failed_put_back_is_said
+    z = relabelled(saved_then_hand_edited, "Z")
+    kept = File.read(file)
+    write = WF.method(:write!)
+    @w.stub(:record, record_failing_on_the_saves_row { raise Sequel::DatabaseError, "disk I/O error" }) do
       WF.stub(:write!, lambda { |p, text, expected:|
         raise Errno::EROFS if text == kept # the put-back fails
 
@@ -307,17 +334,14 @@ class WorkflowFilesTest < Minitest::Test
         assert_match(/could not be put back.*applies the file on its next look/, body[:error])
       end
     end
-    File.write(file, kept)
-    @w.sync(project)
-    # a hand edit lands after the rename, then the row fails: the edit is kept, never overwritten by the put-back
-    calls = 0
-    meanwhile = lambda do |p, **f|
-      calls += 1
-      if calls == 2
-        File.write(file, "# edited after the rename\n")
-        raise Sequel::DatabaseError, "disk I/O error"
-      end
-      record.call(p, **f)
+  end
+
+  # a hand edit lands after the rename, then the row fails: the edit is kept, never overwritten by the put-back
+  def test_a_hand_edit_after_the_rename_is_kept_when_the_row_fails
+    z = relabelled(saved_then_hand_edited, "Z")
+    meanwhile = record_failing_on_the_saves_row do
+      File.write(file, "# edited after the rename\n")
+      raise Sequel::DatabaseError, "disk I/O error"
     end
     @w.stub(:record, meanwhile) do
       status, body = @w.save("g/r", z, by: "owner@example.com")
@@ -325,9 +349,11 @@ class WorkflowFilesTest < Minitest::Test
       assert_match(/changed on disk meanwhile: kept/, body[:error])
     end
     assert_equal "# edited after the rename\n", File.read(file)
-    File.write(file, kept)
-    @w.sync(project)
-    # a failure before any rename (the engine's save) with a hand edit meanwhile: nothing is put back
+  end
+
+  # a failure before any rename (the engine's save) with a hand edit meanwhile: nothing is put back
+  def test_a_failure_before_the_rename_puts_nothing_back
+    z = relabelled(saved_then_hand_edited, "Z")
     WF.stub(:write!, lambda { |*, **|
       File.write(file, "# edited during the engine save\n")
       raise Sequel::DatabaseError, "lock timeout"
@@ -335,24 +361,30 @@ class WorkflowFilesTest < Minitest::Test
       assert_raises(Sequel::DatabaseError) { @w.save("g/r", z, by: "owner@example.com") }
     end
     assert_equal ["# edited during the engine save\n", "Hand"], [File.read(file), kb.board_of("g/r").label("backlog")]
-    File.write(file, kept)
-    @w.sync(project)
+  end
 
+  def test_a_file_that_cannot_be_written_rolls_the_save_back
+    shape = saved_then_hand_edited
     WF.stub(:write!, ->(*) { raise Errno::ENOSPC }) do
-      status, body = @w.save("g/r", shape.merge("columns" => shape["columns"].map { |c| c.merge("label" => "Z") }),
-                             by: "owner@example.com")
+      status, body = @w.save("g/r", relabelled(shape, "Z"), by: "owner@example.com")
       assert_equal 422, status
       assert_match(/No space left/, body[:error])
     end
     assert_equal "Hand", kb.board_of("g/r").label("backlog"), "a file that cannot be written rolls the save back"
+  end
 
+  def test_an_editor_reset_and_the_saves_that_find_no_project_or_a_changed_file
+    shape = saved_then_hand_edited
     status, = @w.reset("g/r", by: "owner@example.com")
     assert_equal 200, status
     assert_equal kb.board_template.to_h, doc
     assert_equal 404, @w.save("nope", shape, by: "x")[0]
     @w.stub(:sync_one, "changed") { assert_equal 409, @w.save("g/r", shape, by: "x")[0] }
+  end
 
-    # a hand-made file in a repo whose exclude rule is gone: the rule is written back, then the file applied
+  # a hand-made file in a repo whose exclude rule is gone: the rule is written back, then the file applied
+  def test_a_hand_made_file_gets_its_exclude_rule_back
+    @w.sync(project)
     excl = File.join(@dir, ".git/info/exclude")
     File.write(excl, File.read(excl).sub("/.busyyaks/workflow.yml\n", ""))
     edit! { |d| d["columns"].first["label"] = "Again" }

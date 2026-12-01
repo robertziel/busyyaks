@@ -15,9 +15,9 @@ require "busyyaks/kanban"
 class TerminalApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
   include SignIn
 
-  def app = Hanami.app
   def kb = Busyyaks::Kanban.default
 
   def setup

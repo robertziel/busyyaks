@@ -260,19 +260,7 @@ class LaunchTrustTest < Minitest::Test
   def test_a_clone_needing_credentials_fails_fast
     server = TCPServer.new("127.0.0.1", 0)
     port = server.addr[1]
-    t = Thread.new do
-      loop do
-        c = server.accept
-        loop do
-          l = c.gets
-          break if l.nil? || l == "\r\n"
-        end
-        c.write("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\n\r\n")
-        c.close
-      end
-    rescue IOError
-      nil
-    end
+    t = ask_credentials_of_every_request(server)
     argv = T.clone_argv("http://127.0.0.1:#{port}/you/app.git", File.join(@tmp, "dest"))
     argv.insert(1, "-c", "protocol.http.allow=always") # http only for this local server (the launcher's is https)
     env = T.clone_env(Dir.mktmpdir("h", @tmp), Dir.mktmpdir("t", @tmp))
@@ -287,5 +275,21 @@ class LaunchTrustTest < Minitest::Test
   ensure
     server&.close
     t&.kill
+  end
+
+  def ask_credentials_of_every_request(server)
+    Thread.new do
+      loop do
+        c = server.accept
+        loop do
+          l = c.gets
+          break if l.nil? || l == "\r\n"
+        end
+        c.write("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\n\r\n")
+        c.close
+      end
+    rescue IOError
+      nil
+    end
   end
 end

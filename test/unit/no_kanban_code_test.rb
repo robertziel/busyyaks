@@ -82,6 +82,17 @@ class NoKanbanCodeTest < Minitest::Test
                  "one lead per board; nothing else capped"
     assert_equal [0, 0, 0, 0], cfg["agent_types"].map { |t| t["max"] }
     assert_equal 0, cfg["concurrency"]["max_sessions"], "0 = no cap"
+    assert_no_type_overrides_a_gateway_model(cfg)
+    # a worker / sub team runs only under the board's running lead, on its launcher (localclaude lead → localclaude
+    # sessions); nothing picks a launcher (no spawn_launcher)
+    assert_equal [nil, "lead", "lead", nil], cfg["agent_types"].map { |t| t["under"] }
+    assert_equal [%w[fullclaude localclaude]] * 4, cfg["agent_types"].map { |t| t["launchers"] }
+    assert(cfg["agent_types"].none? { |t| t.key?("spawn_launcher") || t.key?("spawns_for") })
+    assert_equal "", cfg["table_prefix"], "busyyaks's tables keep their names"
+    refute_empty cfg["theme"]
+  end
+
+  def assert_no_type_overrides_a_gateway_model(cfg)
     assert_equal ["localclaude"], cfg["launchers"].select { |l| l["via_shell"] }.map { |l| l["key"] }
     gw = { "fullclaude" => "opus", "localclaude" => nil }
     assert_equal [nil, gw, gw, nil], cfg["agent_types"].map { |t| t["model"] }, "the model each type starts with"
@@ -92,13 +103,6 @@ class NoKanbanCodeTest < Minitest::Test
     kc.agent_types.each do |t|
       (t.launchers & shell).each { |k| assert_nil t.model_for(k), "#{t.key} on #{k}: --model would override its gateway model" }
     end
-    # a worker / sub team runs only under the board's running lead, on its launcher (localclaude lead → localclaude
-    # sessions); nothing picks a launcher (no spawn_launcher)
-    assert_equal [nil, "lead", "lead", nil], cfg["agent_types"].map { |t| t["under"] }
-    assert_equal [%w[fullclaude localclaude]] * 4, cfg["agent_types"].map { |t| t["launchers"] }
-    assert(cfg["agent_types"].none? { |t| t.key?("spawn_launcher") || t.key?("spawns_for") })
-    assert_equal "", cfg["table_prefix"], "busyyaks's tables keep their names"
-    refute_empty cfg["theme"]
   end
 
   # config/kanban.example.yml is what a stranger copies (README Quickstart) and config/agents.template.yml the agent

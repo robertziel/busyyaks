@@ -13,6 +13,7 @@ require_relative "../../scripts/readme-images/load-dump"
 # time derives from NOW, never the real clock. Required once (never re-loaded), so its coverage counts are stable.
 class ReadmeLoadDumpTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   SLUG = "busyyaks_dumptest"
   AT = 1_700_000_000 # the dump's time: far in the past, so the shift is large and positive
@@ -71,8 +72,6 @@ class ReadmeLoadDumpTest < Minitest::Test
   rescue Busyyaks::ReadmeLoadDump::Refused => e
     [e.message, false]
   end
-
-  def db = Hanami.app["db.gateway"].connection
 
   def test_loads_every_table_with_its_ids_and_moves_every_time_by_one_shift
     out, status = load!

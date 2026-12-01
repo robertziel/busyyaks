@@ -13,6 +13,7 @@ require "busyyaks/mcp_server"
 # subject that looks like a command is only text in the facts.
 class DailyReportDryRunTest < Minitest::Test
   include DBReset
+  include McpServerCase
   include Rack::Test::Methods
 
   TOKEN = "t" * 40
@@ -20,8 +21,7 @@ class DailyReportDryRunTest < Minitest::Test
   HOSTILE = "fix $(touch /tmp/pwned) `id`"
 
   def app
-    Busyyaks::McpServer.new(token: TOKEN, report_token: "r" * 40, board_token: BOARD_TOKEN, scan_interval: -> {
- 60 }, store: store, config: nil)
+    mcp_server(token: TOKEN, board_token: BOARD_TOKEN)
   end
 
   def tool(name, args = {})

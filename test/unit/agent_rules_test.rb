@@ -16,6 +16,7 @@ require_relative "../support/writer_server"
 # mount, a git repo, scanned as a project: the way the busyyaks checkout sits under PROJECTS_ROOT on a host.
 class AgentRulesTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   API = Busyyaks::AgentRulesAPI
   S = Busyyaks::Skills
@@ -24,7 +25,6 @@ class AgentRulesTest < Minitest::Test
   GIT_ENV = { "GIT_CONFIG_GLOBAL" => "/dev/null", "GIT_CONFIG_NOSYSTEM" => "1", "GIT_AUTHOR_NAME" => "t",
               "GIT_AUTHOR_EMAIL" => "t@example.test", "GIT_COMMITTER_NAME" => "t",
               "GIT_COMMITTER_EMAIL" => "t@example.test", }.freeze
-  def db = Hanami.app["db.gateway"].connection
 
   def setup
     super

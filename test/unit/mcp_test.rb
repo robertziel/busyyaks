@@ -7,16 +7,13 @@ require_relative "../support/green_ci"
 
 class McpTest < Minitest::Test
   include DBReset
+  include McpServerCase
   include Rack::Test::Methods
 
   TOKEN = "t" * 40
   BOARD_TOKEN = "b" * 40
   REPORT_TOKEN = "r" * 40
-  def app
-    Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> {
- 60 }, store: store,
-                                    config: nil, sessions: -> { %w[proj_2] })
-  end
+  def app = mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, sessions: -> { %w[proj_2] })
 
   def rpc(method, params = {}, id: 1, auth: TOKEN)
     header "Authorization", "Bearer #{auth}"
@@ -147,9 +144,9 @@ class McpTest < Minitest::Test
              "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
              "launch" => LAUNCH_CLAUDE, }
     runners = [{ "type" => "hermes", "command" => "hermes", "home" => "/h" }]
-    server = ->(cfg) { Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> { 60 }, store: store, config: cfg) }
+    server = ->(cfg) { mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, config: cfg) }
     with = server.(Busyyaks::Config.new(base.merge("daily_report_runners" => runners)))
-    call = ->(s) { JSON.parse(s.send(:call_tool, "daily_report_config", {})) }
+    call = ->(s) { JSON.parse(s.call_tool("daily_report_config", {})) }
 
     assert_equal({ "configured" => false, "reason" => "no daily report settings saved: Settings → Daily report" }, call.(with))
     Busyyaks::DailyReportSettings.save!(store.db, doc: dr, base: nil, author: "op", runners: runners)
@@ -203,6 +200,23 @@ out.dig("config", "runner"))
 
   def test_daily_facts_counts_both_windows_human_check_and_previous_figures
     t = Busyyaks::Clock.epoch
+    seed_two_repos(t)
+    id, held = seed_human_check(t)
+    seed_reports
+
+    res = tool("daily_facts", hours: 24, series: "Daily report")
+    assert_equal false, res["isError"], res["content"][0]["text"]
+    f = JSON.parse(res["content"][0]["text"])
+    assert_repo_figures(f)
+    assert_gate_lists(f, id, held)
+    assert_an_approved_card_has_its_own_list(t, id)
+    assert_equal "Daily report 2026-11-01", f["previous_report"]["title"]
+    assert_equal [{ "label" => "Uncommitted", "value" => "9", "tone" => "neutral", "delta" => nil, "good" => nil }],
+                 f["previous_report"]["figures"]
+    assert_equal true, tool("daily_facts", hours: 0, series: "x")["isError"]
+  end
+
+  def seed_two_repos(t)
     store.upsert_project(slug: "a", path: "/a", remote: nil, branch: "main", own: true, last_commit_at: t, commits_window: 3,
                          mine_window: 3, dirty: 4, unpushed: nil, scanned_at: t,
                          dirty_paths: JSON.generate([" M app/a.rb", "?? db/migrate/1_x.rb"]))
@@ -212,6 +226,10 @@ out.dig("config", "runner"))
     row = ->(sha, ago, mine) { { sha: sha, author: "r", email: "r@x", committed_at: t - ago, subject: "s #{sha}", mine: mine } }
     store.replace_commits("a", [row.("a1", 3600, true), row.("a2", 7200, true), row.("a3", 30 * 3600, true)], t - (90 * 86_400))
     store.replace_commits("b", [row.("b1", 40 * 3600, false), row.("b2", 50 * 3600, false)], t - (90 * 86_400))
+  end
+
+  # two cards in Human Check → [approvable, held by a running CI]
+  def seed_human_check(t)
     k = Busyyaks::Kanban.default
     GreenCi.on!(k, "a") # its gates ask CI
     id = k.create(slug: "a", title: "check me", by: "agent", column: "qa")
@@ -225,15 +243,18 @@ out.dig("config", "runner"))
                                finished_at: state == "success" ? t : nil, base: "main", draft: false, merge_state: "clean")
       k.assign_pr(card, url: "https://github.com/o/a/pull/#{n}", role: "pr", by: "agent")
     end
+    [id, held]
+  end
+
+  def seed_reports
     store.add_report(date: "2026-11-01", title: "Daily report 2026-11-01", author: "x",
                      body_md: "```tl:stats\n- { label: Uncommitted, value: 9 }\n```\n")
     store.add_report(date: "2026-11-01", title: "Daily report 2026-11-01 FAILED", author: "x", body_md: "log")
     store.add_report(date: "2026-11-01", title: "Daily report 2026-11-01 NOT RUN — local vLLM offline all day", author: "x",
                      body_md: "x")
+  end
 
-    res = tool("daily_facts", hours: 24, series: "Daily report")
-    assert_equal false, res["isError"], res["content"][0]["text"]
-    f = JSON.parse(res["content"][0]["text"])
+  def assert_repo_figures(f)
     assert_equal({ "commits" => 2, "mine" => 2, "repos_active" => 1 }, f["totals"])
     assert_equal({ "commits" => 2, "mine" => 1, "repos_active" => 2 }, f["previous_window"])
     assert_equal [["a", 2, 1, false]], f["repos"].map { |r| [r["repo"], r["commits"], r["prev"], r["upstream"]] }
@@ -243,23 +264,26 @@ out.dig("config", "runner"))
     assert_equal [nil, "d" * 40], listed.find { |p| p["slug"] == "a" }.values_at("branch", "detached_sha")
     assert_equal [" M app/a.rb", "?? db/migrate/1_x.rb"], f["repos"][0]["dirty_paths"], "uncommitted paths come over MCP"
     assert_equal [4, 2], [f["pending"]["dirty_files"], f["pending"]["unpushed_commits"]]
+  end
+
+  def assert_gate_lists(f, id, held)
     assert_equal [[id, "check me"]], f["human_check"].map { |c| [c["card"], c["title"]] }
     refute_nil f["human_check"][0]["since"]
     assert_equal [[held, "PR #8: CI is still running"]], f["waiting_for_ci"].map { |c| [c["card"], c["hold"]] },
                  "not approvable now: waiting for CI, not in human_check"
     assert_equal 2, f["kanban_columns"]["Human Check"]
     assert_equal [], f["approved"]
+  end
+
+  def assert_an_approved_card_has_its_own_list(t, id)
     # approved in Ready to merge, its agent merging — not human_check, its own list
-    merging = k.create(slug: "a", title: "merging", by: "agent", column: "ready")
+    merging = Busyyaks::Kanban.default.create(slug: "a", title: "merging", by: "agent", column: "ready")
+    db = Hanami.app["db.gateway"].connection
     db[:cards].where(id: merging).update(approved_at: t, approved_by: "op", owner_session: "a_lead")
     g = JSON.parse(tool("daily_facts", hours: 24, series: "Daily report")["content"][0]["text"])
     assert_equal [id], g["human_check"].map { |c| c["card"] }
     assert_equal [[merging, "Ready to merge", "op", "a_lead", "Merged"]],
                  g["approved"].map { |c| c.values_at("card", "column", "approved_by", "owner_session", "next") }
-    assert_equal "Daily report 2026-11-01", f["previous_report"]["title"]
-    assert_equal [{ "label" => "Uncommitted", "value" => "9", "tone" => "neutral", "delta" => nil, "good" => nil }],
-                 f["previous_report"]["figures"]
-    assert_equal true, tool("daily_facts", hours: 0, series: "x")["isError"]
   end
 
   def test_claim_refuses_a_session_that_is_not_running
@@ -294,6 +318,10 @@ out.dig("config", "runner"))
     assert_equal [[b, "In progress", "CI runner down", "https://ci.example.com/job/x/3/", "agent"]],
                  f["blocked_external"].map { |c| c.values_at("card", "column", "reason", "url", "by") }
     refute_nil f["blocked_external"][0]["since"]
+    assert_a_stale_card_is_only_in_no_progress(k, id)
+  end
+
+  def assert_a_stale_card_is_only_in_no_progress(k, id)
     # a work card the progress watch escalated (no progress for 3 periods) waits for the operator: no_progress
     q = k.create(slug: "a", title: "quiet", by: "agent", column: "doing")
     k.db[:cards].where(id: q).update(progress_at: 1_000, progress_pinged_at: 2_800, progress_commented_at: 4_600,

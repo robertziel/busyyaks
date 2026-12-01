@@ -32,13 +32,7 @@ class PrStatesTest < Minitest::Test
                 "{\"message\":\"API rate limit exceeded for user\"}",]
       end
       return [500, {}, "{\"message\":\"Server Error\"}"] if m && @events == :fail
-      if m
-        n = m[1].to_i
-        pages = @events.fetch(n) { [[{ "event" => "closed", "actor" => { "login" => "octo" } }]] }
-        i = (m[2] || 1).to_i
-        link = i < pages.size ? { "link" => "<https://api.github.com/repos/x/issues/#{n}/events?per_page=100&page=#{i + 1}>; rel=\"next\"" } : {}
-        return [200, link, JSON.generate(pages[i - 1])]
-      end
+      return events_page(m[1].to_i, (m[2] || 1).to_i) if m
 
       body = case url
              when %r{/pulls\?state=all&head=([^&]+)}
@@ -53,6 +47,12 @@ class PrStatesTest < Minitest::Test
       return [304, {}, ""] if headers["If-None-Match"] == etag # GitHub: unchanged since that ETag, not rate-counted
 
       [200, { "etag" => etag }, json]
+    end
+
+    def events_page(n, i)
+      pages = @events.fetch(n) { [[{ "event" => "closed", "actor" => { "login" => "octo" } }]] }
+      link = i < pages.size ? { "link" => "<https://api.github.com/repos/x/issues/#{n}/events?per_page=100&page=#{i + 1}>; rel=\"next\"" } : {}
+      [200, link, JSON.generate(pages[i - 1])]
     end
   end
 
@@ -493,6 +493,15 @@ class PrStatesTest < Minitest::Test
                   last[:struck],]
     assert_equal ["migration · #{Time.at(2).strftime('%Y-%m-%d %H:%M:%S %Z')}", why],
                  detail(last).values_at("Removed", "Why")
+    assert_a_removed_row_says_its_year_or_only_removed(meta, gone)
+    refute(out.any? { |l| l.key?(:struck) }, "an assigned PR is not struck")
+    assert_equal 4, @db[:gh_pr_states].count, "a removed PR is never polled"
+    refute links_for(ENROLLED.merge(local_error: "x"), [], metadata: meta).last.key?(:unassign), "the config row does not"
+    old = { "prs" => [{ "url" => "https://github.com/o/widgets_local/pull/5", "role" => "local" }] } # migrated: no by/at
+    assert_equal "not recorded", detail(links_for(ENROLLED, [], metadata: old)[0])["Assigned"]
+  end
+
+  def assert_a_removed_row_says_its_year_or_only_removed(meta, gone)
     # another year than the clock's: the year is said (server zone, as the hover's time)
     later = @now + (400 * 86_400)
     other_year = gone.merge("prs_removed" => [gone["prs_removed"].first.merge("removed_at" => later)])
@@ -500,11 +509,6 @@ class PrStatesTest < Minitest::Test
                  links_for(ENROLLED, [], metadata: other_year).last[:tags].map { |t| t[:text] }
     bare = meta.merge("prs_removed" => [{ "url" => "https://github.com/o/cf_local/pull/4" }])
     assert_equal [%w[removed muted]], links_for(ENROLLED, [], metadata: bare).last[:tags].map { |t| t.values_at(:text, :tone) }
-    refute(out.any? { |l| l.key?(:struck) }, "an assigned PR is not struck")
-    assert_equal 4, @db[:gh_pr_states].count, "a removed PR is never polled"
-    refute links_for(ENROLLED.merge(local_error: "x"), [], metadata: meta).last.key?(:unassign), "the config row does not"
-    old = { "prs" => [{ "url" => "https://github.com/o/widgets_local/pull/5", "role" => "local" }] } # migrated: no by/at
-    assert_equal "not recorded", detail(links_for(ENROLLED, [], metadata: old)[0])["Assigned"]
   end
 
   # no PR assigned → no row and nothing asked (a placeholder is not a pull request, a branch name is not guessed); the

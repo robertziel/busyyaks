@@ -9,18 +9,16 @@ require "busyyaks/github_network"
 # into the gh_* tables (the collector itself: github_network_test.rb).
 class McpGithubTest < Minitest::Test
   include DBReset
+  include McpServerCase
   include Rack::Test::Methods
+  include HanamiDb
 
   TOKEN = "t" * 40
   BOARD_TOKEN = "b" * 40
   REPORT_TOKEN = "r" * 40
   AV = "https://avatars.githubusercontent.com/u/1?v=4"
 
-  def app
-    Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> {
- 60 }, store: store,
-                                    config: nil)
-  end
+  def app = mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN)
 
   def tool(name, args = {})
     header "Authorization", "Bearer #{TOKEN}"
@@ -28,8 +26,6 @@ class McpGithubTest < Minitest::Test
          "CONTENT_TYPE" => "application/json"
     JSON.parse(last_response.body)["result"]
   end
-
-  def db = Hanami.app["db.gateway"].connection
 
   def setup
     super

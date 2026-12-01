@@ -9,13 +9,12 @@ require "busyyaks/kanban"
 class AttachmentsApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
   include SignIn
 
   PNG = "\x89PNG\r\n\x1A\n\x00\x00\x00\rIHDR".b + ("\x00".b * 40)
   MP4 = "\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2".b + (0...100).map(&:chr).join.b
   WEBM = "\x1A\x45\xDF\xA3\x9F\x42\x86\x81\x01\x42\xF7\x81\x01\x42\x82\x84webm\x42\x87\x81\x04".b + ("\x00".b * 40)
-
-  def app = Hanami.app
 
   def setup
     super
@@ -26,7 +25,7 @@ class AttachmentsApiTest < Minitest::Test
     ENV["ATTACHMENTS_DIR"] = @root
     ENV["ATTACHMENT_MAX_BYTES"] = "2000"
     ENV["ATTACHMENT_TYPES"] = "image/png,image/svg+xml,text/html,text/plain,video/mp4,video/webm"
-    Busyyaks::Kanban.instance_variable_set(:@policy, nil) # the policy is memoised from env at boot; this test sets its own
+    Busyyaks::Kanban.reset_policy! # the policy is memoised from env at boot; this test sets its own
     store.upsert_project(slug: "g/r", path: @dir, remote: nil, branch: "main", own: true, last_commit_at: 1,
                          commits_window: 0, mine_window: 0, dirty: 0, unpushed: nil, scanned_at: 1)
     @card = Busyyaks::Kanban.default.create(slug: "g/r", title: "T", by: "op")
@@ -37,7 +36,7 @@ class AttachmentsApiTest < Minitest::Test
 
   def teardown
     @env.each { |k, v| ENV[k] = v }
-    Busyyaks::Kanban.instance_variable_set(:@policy, nil)
+    Busyyaks::Kanban.reset_policy!
     FileUtils.rm_rf([@root, @dir, @files])
     super
   end
@@ -60,6 +59,24 @@ class AttachmentsApiTest < Minitest::Test
                  "the client's type is ignored"
     assert_equal "![shot.png](/api/attachments/#{a['id']})", a["markdown"]
 
+    assert_served_inline_and_cached(a)
+
+    get a["download_url"]
+    assert_match(/\Aattachment; /, last_response.headers["Content-Disposition"])
+
+    assert_on_the_card_and_its_board(a)
+
+    delete a["url"], {}, "HTTP_X_CSRF_TOKEN" => @csrf, "HTTP_ACCEPT" => "application/json"
+    assert_equal 200, last_response.status
+    d = JSON.parse(last_response.body)
+    assert_empty d["card"]["attachments"]
+    assert_equal "deleted attachment shot.png", d["activity"].last["body"]
+    get a["url"]
+    assert_equal 404, last_response.status
+    assert_match "was deleted", JSON.parse(last_response.body)["error"]
+  end
+
+  def assert_served_inline_and_cached(a)
     get a["url"]
     assert_equal 200, last_response.status
     assert_equal PNG, last_response.body.b
@@ -72,23 +89,13 @@ class AttachmentsApiTest < Minitest::Test
     assert_equal %("#{a['sha256']}"), h["ETag"]
     get a["url"], {}, "HTTP_IF_NONE_MATCH" => h["ETag"]
     assert_equal 304, last_response.status
+  end
 
-    get a["download_url"]
-    assert_match(/\Aattachment; /, last_response.headers["Content-Disposition"])
-
+  def assert_on_the_card_and_its_board(a)
     card = JSON.parse(get("/api/cards/#{@card}").body)["card"]
     assert_equal [a["id"]], card["attachments"].map { |x| x["id"] }
     board = JSON.parse(get("/api/projects/g/r/board").body)
     assert_equal 1, board["columns"][0]["cards"][0]["attachments"]
-
-    delete a["url"], {}, "HTTP_X_CSRF_TOKEN" => @csrf, "HTTP_ACCEPT" => "application/json"
-    assert_equal 200, last_response.status
-    d = JSON.parse(last_response.body)
-    assert_empty d["card"]["attachments"]
-    assert_equal "deleted attachment shot.png", d["activity"].last["body"]
-    get a["url"]
-    assert_equal 404, last_response.status
-    assert_match "was deleted", JSON.parse(last_response.body)["error"]
   end
 
   # card 694: the web app gzips JSON (Rack::Deflater), but never an attachment — a JSON attachment is served as the
@@ -96,7 +103,7 @@ class AttachmentsApiTest < Minitest::Test
   # whole middleware stack: this fails if config/app.rb stops passing Busyyaks::Compression::WHEN.
   def test_an_attachment_is_never_gzipped_whole_or_by_range
     ENV["ATTACHMENT_TYPES"] = "#{ENV.fetch('ATTACHMENT_TYPES')},application/json"
-    Busyyaks::Kanban.instance_variable_set(:@policy, nil)
+    Busyyaks::Kanban.reset_policy!
     json = JSON.generate({ "rows" => (1..20).map { |i| { "n" => i, "v" => "same text" } } }) # < ATTACHMENT_MAX_BYTES
     a = upload("data.json", json)["attachment"]
     assert_equal "application/json", a["content_type"], a.inspect
@@ -127,6 +134,13 @@ class AttachmentsApiTest < Minitest::Test
     assert_equal "default-src 'none'; sandbox", h["Content-Security-Policy"]
     assert_equal "nosniff", h["X-Content-Type-Options"]
 
+    assert_byte_ranges(a)
+
+    get a["url"], {}, "HTTP_RANGE" => "bytes=0-9", "HTTP_IF_NONE_MATCH" => h["ETag"]
+    assert_equal [304, ""], [last_response.status, last_response.body], "a cached copy is never re-sent in parts"
+  end
+
+  def assert_byte_ranges(a)
     size = MP4.bytesize
     { "bytes=0-9" => [0, 9], "bytes=10-" => [10, size - 1], "bytes=-5" => [size - 5, size - 1],
       "bytes=100-100000" => [100, size - 1], "bytes=-100000" => [0, size - 1], }.each do |range, (first, last)|
@@ -142,10 +156,9 @@ class AttachmentsApiTest < Minitest::Test
       assert_equal "bytes */#{size}", last_response.headers["Content-Range"], range
       assert_match "unsatisfiable range", JSON.parse(last_response.body)["error"], range
     end
+  end
 
-    get a["url"], {}, "HTTP_RANGE" => "bytes=0-9", "HTTP_IF_NONE_MATCH" => h["ETag"]
-    assert_equal [304, ""], [last_response.status, last_response.body], "a cached copy is never re-sent in parts"
-
+  def test_a_webm_plays_inline_and_downloads
     w = upload("rec.webm", WEBM)["attachment"]
     assert_equal ["video/webm", true], w.values_at("content_type", "video")
     get w["url"]

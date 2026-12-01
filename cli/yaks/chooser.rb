@@ -286,14 +286,7 @@ module Busyyaks
           r = nil # the watcher closes it
           return unless ready?(fwd, ports["web_port"], pid)
 
-          opened = @lock.synchronize do
-            next false unless current?(fwd)
-
-            fwd.state = "connected"
-            fwd.detail = nil
-            true
-          end
-          window(fwd.url) if opened
+          window(fwd.url) if connected!(fwd)
         rescue Refused => e
           fail_forward(fwd, e.message)
         rescue StandardError => e # an Errno from spawn, a pipe: the row says what, never stays on connecting
@@ -301,6 +294,17 @@ module Busyyaks
         ensure
           w&.close unless w&.closed?
           r&.close unless r&.closed?
+        end
+
+        # false: disconnected meanwhile
+        def connected!(fwd)
+          @lock.synchronize do
+            next false unless current?(fwd)
+
+            fwd.state = "connected"
+            fwd.detail = nil
+            true
+          end
         end
 
         # `yaks env --ports` over ssh as a child of this forward (its pid in fwd.pid while it runs): Disconnect and the

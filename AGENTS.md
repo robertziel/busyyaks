@@ -111,7 +111,7 @@ docker compose run --rm --build test bundle exec rake test TEST=test/unit/scanne
 - **Never exclude a check.** No `skip`, `.only`, `rubocop:disable`, `eslint-disable`, `@ts-ignore`, todo / baseline
   file, per-file `Exclude:`, lowered coverage floor (line 95 % / branch 84 %), `--no-verify`, `|| true`. Fix the code;
   a rule wrong for the project changes in its config for everyone, with the reason.
-- **Lint**: RuboCop with Cookpad's guide + performance / rake / sequel / thread_safety, 0 offenses; ESLint
+- **Lint**: RuboCop with Cookpad's guide + performance / rake / sequel / thread_safety, methods ≤ 30 lines, 0 offenses; ESLint
   `recommendedTypeChecked` + react-hooks, `noInlineConfig`, 0 warnings; Prettier `printWidth: 120`. `docs/LINT.md`.
 - **Process spawning**: argv arrays only, never a shell string. Services never spawn a host program; they ask the
   launcher over its socket. Host programs (`bin/launcher`, `bin/collector`, `cli/`) use stdlib only.

@@ -41,7 +41,7 @@ class PrivateSocketTest < Minitest::Test
     end
     assert_equal 0o077, seen
   ensure
-    UNIXServer.singleton_class.send(:remove_method, :new)
+    UNIXServer.singleton_class.remove_method(:new)
   end
 
   def test_the_umask_is_restored_when_the_bind_fails

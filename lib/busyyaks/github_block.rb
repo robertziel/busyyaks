@@ -208,13 +208,8 @@ module Busyyaks
       raise Invalid, "feed.activity must be a mapping category → count" unless activity.is_a?(Hash)
       raise Invalid, "feed.more must be a mapping {items?, pushes?}" unless more.is_a?(Hash)
 
-      since = f["since"] && (%(<span class="ghn-note" title="GitHub keeps the last 300 feed events: ) +
-                             %(the feed is complete from the first stored one on">since #{e(gh_time(f["since"]))}</span>))
-      gap = f["gap"] && (%(<span class="ghn-note ghn-gapnote" title="more than 300 events between two reads: ) +
-                         %(some may be missing">gap at #{e(gh_time(f["gap"]))}</span>))
-      notes = [since, gap].compact.join
-      count = items.size + more["items"].to_i
-      out = head ? %(<h4 class="ghn-sub">#{GH_ICON[:pulse]}Feed <span>#{count}</span>#{notes}</h4>) : ""
+      top = gh_feed_head(f, items.size + more["items"].to_i) # its times are checked with or without the heading
+      out = head ? top : ""
       if f["error"]
         out += %(<div class="ghn-error" role="alert">#{GH_ICON[:alert]}<span><b>feed</b> #{e(f["error"])}</span></div>)
       end
@@ -222,11 +217,7 @@ module Busyyaks
       out += gh_more(more["items"], "feed item")
       out += gh_pushes_html(pushes, network) unless pushes.empty?
       out += gh_more(more["pushes"], "pushed repo")
-      parts = activity.map do |k, n|
-        one, many = ACTIVITY_LABEL[k.to_s] || raise(Invalid, "feed.activity: unknown category #{k.to_s.inspect}")
-        n = int!(n, "feed.activity.#{k}")
-        %(<span><b>#{n}</b> #{n == 1 ? one : many}</span>)
-      end
+      parts = gh_activity_parts(activity)
       unless parts.empty?
         out += %(<p class="ghn-activity">#{GH_ICON[:pulse]}<span class="ghn-alab">also</span>#{parts.join}) +
                %(<a href="/github">by repo on /github</a></p>)
@@ -235,6 +226,22 @@ module Busyyaks
         out += %(<p class="ghn-empty">no feed events in #{e(window)}</p>)
       end
       out
+    end
+
+    def gh_feed_head(f, count)
+      since = f["since"] && (%(<span class="ghn-note" title="GitHub keeps the last 300 feed events: ) +
+                             %(the feed is complete from the first stored one on">since #{e(gh_time(f["since"]))}</span>))
+      gap = f["gap"] && (%(<span class="ghn-note ghn-gapnote" title="more than 300 events between two reads: ) +
+                         %(some may be missing">gap at #{e(gh_time(f["gap"]))}</span>))
+      %(<h4 class="ghn-sub">#{GH_ICON[:pulse]}Feed <span>#{count}</span>#{[since, gap].compact.join}</h4>)
+    end
+
+    def gh_activity_parts(activity)
+      activity.map do |k, n|
+        one, many = ACTIVITY_LABEL[k.to_s] || raise(Invalid, "feed.activity: unknown category #{k.to_s.inspect}")
+        n = int!(n, "feed.activity.#{k}")
+        %(<span><b>#{n}</b> #{n == 1 ? one : many}</span>)
+      end
     end
 
     def gh_feed_item(i, network)
@@ -257,36 +264,45 @@ module Busyyaks
       end
       line, body =
         case kind
-        when "release"
-          tag = req(i, "tag").to_s
-          title = i["name"].to_s.strip.empty? ? tag : i["name"].to_s
-          owner, short = repo.split("/", 2)
-          rel = "https://github.com/#{repo}/releases/tag/#{ERB::Util.url_encode(tag)}"
-          tail = %(<a class="ghn-rl" href="#{e(rel)}" target="_blank" rel="noopener">#{e(title)}</a> of #{link})
-          badge = i["prerelease"] ? '<span class="ghn-pre">Pre-release</span>' : '<span class="ghn-latest">Release</span>'
-          [gh_actor_line(actor, network, "released", GH_ICON[:tag], tail: tail, at: at),
-           %(<article class="ghn-card ghn-release"><header>) +
-             %(<a class="ghn-name" href="https://github.com/#{e(repo)}" target="_blank" rel="noopener">) +
-             %(<span class="ghn-o">#{e(owner)}</span><span class="ghn-sl">/</span><b>#{e(short)}</b></a></header>) +
-             %(<p class="ghn-relname"><a href="#{e(rel)}" target="_blank" rel="noopener">#{e(title)}</a></p>) +
-             %(<footer><span class="ghn-tag">#{GH_ICON[:tag]}#{e(tag)}</span>#{badge}</footer></article>),]
+        when "release" then gh_release(i, repo, link, actor, network, at)
         when "repo"
           [gh_actor_line(actor, network, "created a repository", GH_ICON[:repo], tail: link, at: at), card.call(repo)]
         when "public" then [gh_actor_line(actor, network, "made public", GH_ICON[:eye], tail: link, at: at), card.call(repo)]
-        when "fork"
-          forkee = req(i, "forkee").to_s
-          tail = "#{gh_repo_link(forkee)} from #{link}"
-          [gh_actor_line(actor, network, "forked", GH_ICON[:fork], tail: tail, at: at), card.call(forkee)]
-        when "member"
-          m = gh_login!(req(i, "member"))
-          tail = %(<a class="ghn-actor" href="https://github.com/#{e(m)}" target="_blank" rel="noopener">#{e(m)}</a> to #{link})
-          [gh_actor_line(actor, network, "added", GH_ICON[:person], tail: tail, at: at), ""]
+        when "fork" then [gh_fork_line(i, link, actor, network, at), card.call(req(i, "forkee").to_s)]
+        when "member" then [gh_member_line(i, link, actor, network, at), ""]
         when "tag"
           tail = %(<b class="ghn-ref">#{e(req(i, 'ref'))}</b> in #{link})
           [gh_actor_line(actor, network, "created tag", GH_ICON[:tag], tail: tail, at: at), ""]
         when "star" then [gh_actor_line(actor, network, "starred", GH_ICON[:star], tail: link, at: at), ""]
         end
       %(<li class="ghn-item ghn-k-#{kind}">#{line}#{body}</li>)
+    end
+
+    def gh_fork_line(i, link, actor, network, at)
+      tail = "#{gh_repo_link(req(i, 'forkee').to_s)} from #{link}"
+      gh_actor_line(actor, network, "forked", GH_ICON[:fork], tail: tail, at: at)
+    end
+
+    def gh_member_line(i, link, actor, network, at)
+      m = gh_login!(req(i, "member"))
+      tail = %(<a class="ghn-actor" href="https://github.com/#{e(m)}" target="_blank" rel="noopener">#{e(m)}</a> to #{link})
+      gh_actor_line(actor, network, "added", GH_ICON[:person], tail: tail, at: at)
+    end
+
+    # a release item: [its line, its card]
+    def gh_release(i, repo, link, actor, network, at)
+      tag = req(i, "tag").to_s
+      title = i["name"].to_s.strip.empty? ? tag : i["name"].to_s
+      owner, short = repo.split("/", 2)
+      rel = "https://github.com/#{repo}/releases/tag/#{ERB::Util.url_encode(tag)}"
+      tail = %(<a class="ghn-rl" href="#{e(rel)}" target="_blank" rel="noopener">#{e(title)}</a> of #{link})
+      badge = i["prerelease"] ? '<span class="ghn-pre">Pre-release</span>' : '<span class="ghn-latest">Release</span>'
+      [gh_actor_line(actor, network, "released", GH_ICON[:tag], tail: tail, at: at),
+       %(<article class="ghn-card ghn-release"><header>) +
+         %(<a class="ghn-name" href="https://github.com/#{e(repo)}" target="_blank" rel="noopener">) +
+         %(<span class="ghn-o">#{e(owner)}</span><span class="ghn-sl">/</span><b>#{e(short)}</b></a></header>) +
+         %(<p class="ghn-relname"><a href="#{e(rel)}" target="_blank" rel="noopener">#{e(title)}</a></p>) +
+         %(<footer><span class="ghn-tag">#{GH_ICON[:tag]}#{e(tag)}</span>#{badge}</footer></article>),]
     end
 
     def gh_pushes_html(pushes, network)
@@ -436,11 +452,8 @@ module Busyyaks
       end
     end
 
-    # every feed item is a stored event of that kind, actor and repo (and tag / fork / member / ref); pushes and activity
-    # counts are at most what the window [to - window, to] holds (events arriving late can only add to the store)
-    def feed_unverified(d, db, login, where)
-      f = d["feed"]
-      items = Array(f["items"]).select { |i| i.is_a?(Hash) }.filter_map do |i|
+    def feed_items_unverified(f, db, login, where)
+      Array(f["items"]).select { |i| i.is_a?(Hash) }.filter_map do |i|
         row = db[:gh_events].where(login: login, id: i["id"].to_s).first
         label = "#{where}: feed #{i['kind']} #{i['repo']} (event #{i['id'].inspect})"
         next "#{label} — no stored event" unless row
@@ -452,6 +465,13 @@ module Busyyaks
         bad = want.reject { |k, v| i[k].to_s == v.to_s }.keys
         "#{label} — #{bad.join(', ')} not as stored" unless bad.empty?
       end
+    end
+
+    # every feed item is a stored event of that kind, actor and repo (and tag / fork / member / ref); pushes and activity
+    # counts are at most what the window [to - window, to] holds (events arriving late can only add to the store)
+    def feed_unverified(d, db, login, where)
+      f = d["feed"]
+      items = feed_items_unverified(f, db, login, where)
       pushes = Array(f["pushes"]).select { |x| x.is_a?(Hash) }
       activity = f["activity"].is_a?(Hash) ? f["activity"] : {}
       return items if pushes.empty? && activity.empty?

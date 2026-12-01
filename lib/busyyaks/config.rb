@@ -49,6 +49,26 @@ module Busyyaks
     def initialize(hash)
       raise Invalid, "config must be a mapping" unless hash.is_a?(Hash)
 
+      moved!(hash)
+      keys!(hash)
+      @roots = parse_roots(hash["roots"])
+      read_launch(hash)
+      read_scan(hash)
+      read_auth(hash)
+      read_parts(hash)
+    end
+
+    private
+
+    # a part's own validator: its refusal is this config's
+    def part(error)
+      yield
+    rescue error => e
+      raise Invalid, e.message
+    end
+
+    # blocks that live in the database now
+    def moved!(hash)
       if hash.key?("daily_report")
         raise Invalid, "daily_report moved to the database: Settings → Daily report edits it. Move it: " \
                        "1. copy the daily_report block into a file; 2. replace it here by daily_report_runners: " \
@@ -61,39 +81,30 @@ module Busyyaks
                        "(the old .env DICTATION_URL / DICTATION_TOKEN); 2. delete it here; 3. restart web; " \
                        "4. `bin/dictation-settings import < file` (docs/DEPLOY.md § Dictation)"
       end
+    end
+
+    def keys!(hash)
       unknown = hash.keys - KEYS - OPTIONAL
       missing = KEYS - hash.keys
       raise Invalid, "unknown keys: #{unknown.join(', ')}" if unknown.any?
       raise Invalid, "missing keys: #{missing.join(', ')}" if missing.any?
+    end
 
-      @roots = parse_roots(hash["roots"])
+    def read_launch(hash)
       # launch.trusted_paths: whose folder-trust prompt bin/launcher answers (LaunchTrust; [] = none)
-      @trusted_paths = begin
-        LaunchTrust.parse!(hash["launch"])
-      rescue LaunchTrust::Invalid => e
-        raise Invalid, e.message
-      end
+      @trusted_paths = part(LaunchTrust::Invalid) { LaunchTrust.parse!(hash["launch"]) }
       # launch.commands: the command names any launcher may run on this host (AgentSettings)
-      @launch_commands = begin
-        AgentSettings.commands!(hash["launch"]["commands"])
-      rescue AgentSettings::Error => e
-        raise Invalid, e.message
-      end
+      @launch_commands = part(AgentSettings::Error) { AgentSettings.commands!(hash["launch"]["commands"]) }
       # launch.start_seconds: how long bin/launcher waits for a started claude to come up (LauncherRules)
-      @launch_start_seconds = begin
-        LauncherRules.start_seconds!(hash["launch"]["start_seconds"])
-      rescue LauncherRules::Invalid => e
-        raise Invalid, e.message
-      end
+      @launch_start_seconds = part(LauncherRules::Invalid) { LauncherRules.start_seconds!(hash["launch"]["start_seconds"]) }
       # launch.scopes: each session in its own systemd user scope, the lead oomd's last pick (LauncherRules)
-      @launch_scopes = begin
-        raise Invalid, "launch.scopes is required (null = no systemd user manager on this host)" \
-          unless hash["launch"].key?("scopes")
+      raise Invalid, "launch.scopes is required (null = no systemd user manager on this host)" \
+        unless hash["launch"].key?("scopes")
 
-        LauncherRules.scopes!(hash["launch"]["scopes"])
-      rescue LauncherRules::Invalid => e
-        raise Invalid, e.message
-      end
+      @launch_scopes = part(LauncherRules::Invalid) { LauncherRules.scopes!(hash["launch"]["scopes"]) }
+    end
+
+    def read_scan(hash)
       @search_depth = hash["search_depth"]
       raise Invalid, "search_depth must be an integer >= 0" unless @search_depth.is_a?(Integer) && @search_depth >= 0
       @owner_remotes = parse_owner_remotes(hash["owner_remotes"])
@@ -104,60 +115,33 @@ module Busyyaks
       unless @reap_protect.is_a?(Array) && @reap_protect.all? { |x| x.is_a?(String) && !x.empty? }
         raise Invalid, "reap_protect must be a list of tmux session name patterns (globs; [] for none)"
       end
+    end
+
+    def read_auth(hash)
       # sign-in: {provider: none} or {provider: <dir>, …its settings}; Busyyaks::Auth.build validates the rest
       @auth = hash["auth"]
       unless @auth.is_a?(Hash) && @auth["provider"].is_a?(String) && !@auth["provider"].empty?
         raise Invalid, "auth must be a mapping with a provider key: none, or a provider directory (README \"Sign-in\")"
       end
-      begin
-        @agent_collector = AgentCollector.parse(hash["agents"]) # nil = collector: none (bin/launcher checks the paths)
-      rescue AgentCollector::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        @engines = Engines.load(hash["engines"])
-      rescue Engines::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # an agent's live terminal in the dashboard (Terminal): {public_host: allow|deny, max_open}
-        @terminal = Terminal.parse!(hash["terminal"])
-      rescue Terminal::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # GitHub webhooks wake the PR / CI pollers (GithubHook; card #472): none, or {max_body_bytes, wake_seconds}
-        @github_hook = GithubHook.parse!(hash["github_hook"])
-      rescue GithubHook::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # how the github service reads a PR's CI (CiSettings; card #470): {max_pending_minutes, required}
-        @ci = CiSettings.parse!(hash["ci"])
-      rescue CiSettings::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # the skills bin/launcher hands each session it starts (Skills)
-        @skills = Skills.settings!(hash["skills"])
-      rescue Skills::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # where `yaks update` / Settings → Updates take this checkout's updates from (Updates; card 536)
-        @updates = Updates.parse!(hash["updates"])
-      rescue Updates::Invalid => e
-        raise Invalid, e.message
-      end
-      begin
-        # what a daily report runner may execute on this host (DailyReportSettings); absent = none
-        @daily_report_runners = DailyReportSettings.runners!(hash["daily_report_runners"])
-      rescue DailyReportSettings::Error => e
-        raise Invalid, e.message
-      end
     end
 
-    private
+    def read_parts(hash)
+      # nil = collector: none (bin/launcher checks the paths)
+      @agent_collector = part(AgentCollector::Invalid) { AgentCollector.parse(hash["agents"]) }
+      @engines = part(Engines::Invalid) { Engines.load(hash["engines"]) }
+      # an agent's live terminal in the dashboard (Terminal): {public_host: allow|deny, max_open}
+      @terminal = part(Terminal::Invalid) { Terminal.parse!(hash["terminal"]) }
+      # GitHub webhooks wake the PR / CI pollers (GithubHook; card #472): none, or {max_body_bytes, wake_seconds}
+      @github_hook = part(GithubHook::Invalid) { GithubHook.parse!(hash["github_hook"]) }
+      # how the github service reads a PR's CI (CiSettings; card #470): {max_pending_minutes, required}
+      @ci = part(CiSettings::Invalid) { CiSettings.parse!(hash["ci"]) }
+      # the skills bin/launcher hands each session it starts (Skills)
+      @skills = part(Skills::Invalid) { Skills.settings!(hash["skills"]) }
+      # where `yaks update` / Settings → Updates take this checkout's updates from (Updates; card 536)
+      @updates = part(Updates::Invalid) { Updates.parse!(hash["updates"]) }
+      # what a daily report runner may execute on this host (DailyReportSettings); absent = none
+      @daily_report_runners = part(DailyReportSettings::Error) { DailyReportSettings.runners!(hash["daily_report_runners"]) }
+    end
 
     # roots: [{path:, prefix:}] — prefix namespaces the slugs of a nested root ("acme/" → acme/x),
     # so two repos with the same directory name in different roots never collide. Both keys required.

@@ -181,6 +181,10 @@ class TerminalEndpointTest < Minitest::Test
     assert_equal ["opened the terminal (read-only)", "took control of the terminal", "released control of the terminal"],
                  @store.events.map(&:last)
 
+    assert_the_exit_closes_the_terminal(app, far)
+  end
+
+  def assert_the_exit_closes_the_terminal(app, far)
     far.puts(JSON.generate(exit: "the tmux client ended"))
     assert_equal({ "exit" => "the tmux client ended" }, recv_json)
     far.close

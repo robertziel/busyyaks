@@ -667,11 +667,7 @@ class CliTest < Minitest::Test
     assert_equal 0, code, out
     assert_match(/^ok    agent collector\s+none: the agents sidebar is off\s+the agents sidebar/, out)
 
-    snap = File.join(@home, "c/sessions.json")
-    sock = File.join(@home, "c/read.sock")
-    FileUtils.mkdir_p(File.dirname(snap))
-    collector = { "snapshot" => snap, "read_socket" => sock, "tmux_timeout_seconds" => 1, "answer_timeout_seconds" => 5 }
-    File.write(File.join(@home, "config/busyyaks.yml"), YAML.dump("agents" => { "collector" => collector }))
+    snap, sock = configure_the_collector
     code, out, = yaks("doctor")
     assert_equal 1, code
     assert_match(/^FAIL  agent collector\s+snapshot #{Regexp.escape(snap)} unreadable \(Errno::ENOENT\)/, out)
@@ -683,32 +679,10 @@ class CliTest < Minitest::Test
       _, out, = yaks("doctor")
       assert_match(/^FAIL  agent collector\s+no socket at #{Regexp.escape(sock)}/, out)
       server = UNIXServer.new(sock)
-      # a socket that takes the connection and never answers: FAIL by name (card #479 review round 1), at the
-      # answer deadline (the clock moved past it)
-      silent = Thread.new { server.accept }
-      calls = 0
-      Busyyaks::Clock.stub(:monotonic, -> { (calls += 1) == 1 ? 0.0 : 100.0 }) do
-        code, out, = yaks("doctor")
-        assert_equal 1, code
-        assert_match(/^FAIL  agent collector\s+#{Regexp.escape(sock)} does not answer \(no reply within 5s\)/, out)
-      end
-      Wait.join(silent, "the silent accept", seconds: 10).value.close
+      assert_a_silent_socket_fails(server, sock)
       # it answers the ping (any collector's JSON object counts)
-      answers = Thread.new do
-        loop do
-          c = server.accept
-          c.gets
-          c.write("{\"ok\":true}\n")
-          c.close
-        end
-      end
-      code, out, = yaks("doctor")
-      assert_equal 0, code, out
-      assert_match(/^ok    agent collector\s+snapshot 2s old · 2 sessions · busyyaks-collector.service active\s/, out)
-      @runner = FakeRunner.new(answers: { %w[docker compose version] => ["2.32.4\n", true],
-                                          %w[systemctl --user is-active] => ["inactive\n", false], })
-      _, out, = yaks("doctor")
-      assert_match(/^ok    agent collector\s+snapshot 2s old · 2 sessions · busyyaks-collector.service inactive\s/, out)
+      answers = answer_every_ping(server)
+      assert_an_answering_collector_is_ok
       answers.kill
       server.close
     end
@@ -716,10 +690,56 @@ class CliTest < Minitest::Test
       _, out, = yaks("doctor")
       assert_match(/^FAIL  agent collector\s+snapshot 18s old \(stale\)/, out)
     end
+  end
 
+  def test_doctor_fails_a_config_whose_agents_is_no_mapping
+    @runner = FakeRunner.new(answers: { %w[docker compose version] => ["2.32.4\n", true] })
     File.write(File.join(@home, "config/busyyaks.yml"), "roots: []\n")
     _, out, = yaks("doctor")
     assert_match(/^FAIL  agent collector\s+agents.collector: agents must be a mapping/, out)
+  end
+
+  def configure_the_collector
+    snap = File.join(@home, "c/sessions.json")
+    sock = File.join(@home, "c/read.sock")
+    FileUtils.mkdir_p(File.dirname(snap))
+    collector = { "snapshot" => snap, "read_socket" => sock, "tmux_timeout_seconds" => 1, "answer_timeout_seconds" => 5 }
+    File.write(File.join(@home, "config/busyyaks.yml"), YAML.dump("agents" => { "collector" => collector }))
+    [snap, sock]
+  end
+
+  def assert_a_silent_socket_fails(server, sock)
+    # a socket that takes the connection and never answers: FAIL by name (card #479 review round 1), at the
+    # answer deadline (the clock moved past it)
+    silent = Thread.new { server.accept }
+    calls = 0
+    Busyyaks::Clock.stub(:monotonic, -> { (calls += 1) == 1 ? 0.0 : 100.0 }) do
+      code, out, = yaks("doctor")
+      assert_equal 1, code
+      assert_match(/^FAIL  agent collector\s+#{Regexp.escape(sock)} does not answer \(no reply within 5s\)/, out)
+    end
+    Wait.join(silent, "the silent accept", seconds: 10).value.close
+  end
+
+  def answer_every_ping(server)
+    Thread.new do
+      loop do
+        c = server.accept
+        c.gets
+        c.write("{\"ok\":true}\n")
+        c.close
+      end
+    end
+  end
+
+  def assert_an_answering_collector_is_ok
+    code, out, = yaks("doctor")
+    assert_equal 0, code, out
+    assert_match(/^ok    agent collector\s+snapshot 2s old · 2 sessions · busyyaks-collector.service active\s/, out)
+    @runner = FakeRunner.new(answers: { %w[docker compose version] => ["2.32.4\n", true],
+                                        %w[systemctl --user is-active] => ["inactive\n", false], })
+    _, out, = yaks("doctor")
+    assert_match(/^ok    agent collector\s+snapshot 2s old · 2 sessions · busyyaks-collector.service inactive\s/, out)
   end
 
   def test_the_real_runner_finds_programs_on_path_and_refuses_the_rest

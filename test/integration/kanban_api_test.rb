@@ -12,9 +12,10 @@ require_relative "../support/green_ci"
 class KanbanApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include JsonApi
   include SignIn
 
-  def app = Hanami.app
   def kb = Busyyaks::Kanban.default
 
   def setup
@@ -34,14 +35,6 @@ class KanbanApiTest < Minitest::Test
     WriterServer.stop(@writer)
     FileUtils.rm_rf(@dir)
     super
-  end
-
-  def api(verb, path, body = nil)
-    send(verb, path, body && JSON.generate(body),
-         "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json", "HTTP_X_CSRF_TOKEN" => @csrf)
-    assert_equal "application/json", last_response.content_type.split(";").first,
-                 "#{verb} #{path}: #{last_response.body[0, 200]}"
-    JSON.parse(last_response.body)
   end
 
   def test_unauthenticated_is_json_401
@@ -74,6 +67,10 @@ class KanbanApiTest < Minitest::Test
     m = api(:post, "/api/cards/#{id}/move", column: "merged") # the operator may merge
     assert_equal "merged", m["card"]["column"]
 
+    assert_edits_reach_the_card_and_the_boards(id)
+  end
+
+  def assert_edits_reach_the_card_and_the_boards(id)
     u = api(:patch, "/api/cards/#{id}", title: "A2", labels: [], priority: nil)
     assert_equal ["A2", [], nil], u["card"].values_at("title", "labels", "priority")
     assert_equal "tl_g_r", api(:post, "/api/cards/#{id}/assign", assignee: "tl_g_r")["card"]["assignee"]
@@ -207,32 +204,12 @@ class KanbanApiTest < Minitest::Test
     assert_equal({ "waiting_columns" => %w[human_check ready], "total" => 0, "projects" => [], "held" => [], "external" => [],
                    "approved" => [], "workerless" => [], "launch_failures" => [], "lead_ends" => [], },
                  api(:get, "/api/waiting"))
-    # a session whose start failed (claude never came up) is in the list the layout's alert modal reads
-    kb.register_session(session: "g_r_teamlead", project: "g/r", type: "lead", launcher: "fullclaude", by: "op")
-    kb.end_session("g_r_teamlead", reason: "start failed: Temp directory is owned by uid 0", by: "op")
-    f = api(:get, "/api/waiting")["launch_failures"]
-    assert_equal [["g_r_teamlead", "g/r", "lead", "Temp directory is owned by uid 0"]],
-                 f.map { |x| x.values_at("session", "project", "type", "reason") }
+    assert_a_failed_start_is_listed
     r0 = api(:get, "/api/waiting/rev")["rev"]
     id = kb.create(slug: "g/r", title: "check me", by: "op", column: "human_check")
     kb.create(slug: "g/r", title: "busy", by: "op", column: "doing")
-    w = api(:get, "/api/waiting")
-    assert_equal [0, [[id, "no PR whose checks could be read"]]], [w["total"], w["held"][0]["cards"].map { |c|
- c.values_at("id", "gate_hold") },],
-                 "card #248: a gate card that cannot be approved now waits for CI, not for you"
-    assert_equal [["held"], true], [w["held"][0]["cards"].map { |c| c["kind"] }, w["held"][0].key?("icon")],
-                 "the widget's external segment reads held cards with their kind and project icon"
-    kb.set_owner(id, session: "worker_2", by: "lead")
-    held = api(:get, "/api/waiting")["held"][0]["cards"][0]
-    assert_equal ["worker_2", nil], held.values_at("owner_session", "since"), "no hand-off yet: its age is unknown"
-    Hanami.app["db.gateway"].connection[:cards].where(id: id).update(handoff_at: 1_700_000_000)
-    assert_equal Time.at(1_700_000_000).iso8601, api(:get, "/api/waiting")["held"][0]["cards"][0]["since"],
-                 "a held card is as old as its hand-off"
-    t = Busyyaks::Clock.epoch # its PR, read green by the github service
-    Hanami.app["db.gateway"].connection[:gh_pr_checks].insert(repo: "o/r", ref: "pr:3", requested_at: t, checked_at: t,
-                                                             number: 3, state: "success", finished_at: t,
-                                                             base: "main", draft: false, merge_state: "clean")
-    kb.assign_pr(id, url: "https://github.com/o/r/pull/3", role: "pr", by: "agent")
+    assert_a_gate_card_without_green_ci_is_held(id)
+    assign_green_pr(id)
     w = api(:get, "/api/waiting")
     assert_equal [1, "g/r", 1], [w["total"], w["projects"][0]["slug"], w["projects"][0]["count"]]
     assert_equal [id, "check me", "human_check", "Human Check", nil],
@@ -242,6 +219,45 @@ class KanbanApiTest < Minitest::Test
     # blocked_external waits for the world: in `external`, not in the list, a gate card too
     assert_equal "review", w["projects"][0]["cards"][0]["kind"]
     assert w["projects"][0].key?("icon")
+    assert_asks_reviews_and_external_cards(id)
+    clear_cookies
+    get "/api/waiting", nil, "HTTP_ACCEPT" => "application/json"
+    assert_equal 401, last_response.status
+  end
+
+  def assert_a_failed_start_is_listed
+    # a session whose start failed (claude never came up) is in the list the layout's alert modal reads
+    kb.register_session(session: "g_r_teamlead", project: "g/r", type: "lead", launcher: "fullclaude", by: "op")
+    kb.end_session("g_r_teamlead", reason: "start failed: Temp directory is owned by uid 0", by: "op")
+    f = api(:get, "/api/waiting")["launch_failures"]
+    assert_equal [["g_r_teamlead", "g/r", "lead", "Temp directory is owned by uid 0"]],
+                 f.map { |x| x.values_at("session", "project", "type", "reason") }
+  end
+
+  def assert_a_gate_card_without_green_ci_is_held(id)
+    w = api(:get, "/api/waiting")
+    assert_equal [0, [[id, "no PR whose checks could be read"]]], [w["total"], w["held"][0]["cards"].map { |c|
+      c.values_at("id", "gate_hold") },],
+                 "card #248: a gate card that cannot be approved now waits for CI, not for you"
+    assert_equal [["held"], true], [w["held"][0]["cards"].map { |c| c["kind"] }, w["held"][0].key?("icon")],
+                 "the widget's external segment reads held cards with their kind and project icon"
+    kb.set_owner(id, session: "worker_2", by: "lead")
+    held = api(:get, "/api/waiting")["held"][0]["cards"][0]
+    assert_equal ["worker_2", nil], held.values_at("owner_session", "since"), "no hand-off yet: its age is unknown"
+    Hanami.app["db.gateway"].connection[:cards].where(id: id).update(handoff_at: 1_700_000_000)
+    assert_equal Time.at(1_700_000_000).iso8601, api(:get, "/api/waiting")["held"][0]["cards"][0]["since"],
+                 "a held card is as old as its hand-off"
+  end
+
+  def assign_green_pr(id)
+    t = Busyyaks::Clock.epoch # its PR, read green by the github service
+    Hanami.app["db.gateway"].connection[:gh_pr_checks].insert(repo: "o/r", ref: "pr:3", requested_at: t, checked_at: t,
+                                                             number: 3, state: "success", finished_at: t,
+                                                             base: "main", draft: false, merge_state: "clean")
+    kb.assign_pr(id, url: "https://github.com/o/r/pull/3", role: "pr", by: "agent")
+  end
+
+  def assert_asks_reviews_and_external_cards(id)
     ask = kb.create(slug: "g/r", title: "which?", by: "op", column: "doing")
     kb.set_owner(ask, session: "lead_1", by: "lead")
     kb.ask(ask, question: "A or B?", by: "lead")
@@ -259,9 +275,6 @@ class KanbanApiTest < Minitest::Test
     assert_equal [%w[external external], true], [ext.map { |c| c["kind"] }, w["external"][0].key?("icon")]
     kb.set_owner(blocked, session: "worker_1", by: "lead")
     assert_equal ["worker_1", nil], api(:get, "/api/waiting")["external"][0]["cards"].map { |c| c.fetch("owner_session") }
-    clear_cookies
-    get "/api/waiting", nil, "HTTP_ACCEPT" => "application/json"
-    assert_equal 401, last_response.status
   end
 
   # a gate card the operator approved whose next step is its agent's (Ready to merge → Merged: the agent
@@ -460,14 +473,36 @@ ans.values_at("body", "author")
     assert_equal 7, j["types"].size
     db = Hanami.app["db.gateway"].connection
     assert_equal 1, db[:boards].where(project_slug: "g/r").count
-    strict = tpl.merge("transitions" => [
-                         { "name" => "Start work", "from" => "todo", "to" => "doing", "by" => "any" },
-                         { "name" => "Approve", "from" => "human_check", "to" => "ready", "by" => "operator" },
-                       ])
+    strict = strict_shape(tpl)
 
     j = api(:post, "/api/projects/g/r/workflow", strict)
     assert_equal [200, "owner@example.com", strict["transitions"]], [last_response.status, j["updated_by"], j["transitions"]]
     assert_equal 2, db[:board_transitions].where(project_slug: "g/r").count
+    assert_invalid_shapes_are_refused(strict)
+
+    assert_moves_follow_the_saved_graph
+    assert_a_column_with_cards_cannot_be_dropped(strict)
+    shape = save_a_renamed_and_reordered_board(strict)
+
+    # the file holds what the editor saved (card #429)
+    file = YAML.safe_load_file(File.join(@dir, ".busyyaks/workflow.yml"))
+    assert_equal shape.slice("columns", "transitions"), file
+
+    j = api(:delete, "/api/projects/g/r/workflow")
+    assert_equal [200, tpl["transitions"], "owner@example.com"], [last_response.status, j["transitions"], j["updated_by"]]
+    assert_equal tpl["transitions"], YAML.safe_load_file(File.join(@dir, ".busyyaks/workflow.yml"))["transitions"]
+    assert_equal 404, (api(:get, "/api/projects/nope/workflow") && last_response.status)
+    assert_equal 404, (api(:post, "/api/projects/nope/workflow", shape) && last_response.status)
+  end
+
+  def strict_shape(tpl)
+    tpl.merge("transitions" => [
+      { "name" => "Start work", "from" => "todo", "to" => "doing", "by" => "any" },
+      { "name" => "Approve", "from" => "human_check", "to" => "ready", "by" => "operator" },
+    ])
+  end
+
+  def assert_invalid_shapes_are_refused(strict)
     j = api(:post, "/api/projects/g/r/workflow",
             strict.merge("transitions" => [{ "name" => "X", "from" => "nope", "to" => "doing", "by" => "any" }]))
     assert_equal 422, last_response.status
@@ -476,7 +511,9 @@ ans.values_at("body", "author")
             strict.merge("columns" => strict["columns"].map { |c| c.merge("type" => "done") }))
     assert_equal 422, last_response.status
     assert_match(/at most one done column|are both done/, j["error"])
+  end
 
+  def assert_moves_follow_the_saved_graph
     id = api(:post, "/api/projects/g/r/board", { title: "a", column: "todo" })["card"]["id"]
     j = api(:post, "/api/cards/#{id}/move", { column: "merged" })
     assert_equal 422, last_response.status
@@ -484,6 +521,10 @@ ans.values_at("body", "author")
                  j["error"])
     j = api(:post, "/api/cards/#{id}/move", { transition: "Start work" })
     assert_equal [200, "doing"], [last_response.status, j["card"]["column"]]
+  end
+
+  def assert_a_column_with_cards_cannot_be_dropped(strict)
+    db = Hanami.app["db.gateway"].connection
     # a column with a card cannot be dropped: refused with the card id, nothing changed (the shape validates first:
     # a gate on a host whose handoff config is set needs nothing more; two done columns are refused as a shape)
     qa_id = api(:post, "/api/projects/g/r/board", { title: "in review", column: "qa" })["card"]["id"]
@@ -503,6 +544,9 @@ ans.values_at("body", "author")
     assert_match(/the board has no done column/, j["error"])
     assert_equal 7, db[:board_columns].where(project_slug: "g/r").count
     api(:post, "/api/cards/#{qa_id}/archive", { archived: true })
+  end
+
+  def save_a_renamed_and_reordered_board(strict)
     # a renamed, retyped and reordered board renders on the board JSON
     renamed = strict["columns"].map { |c| c["key"] == "qa" ? c.merge("label" => "Code review") : c }
     shape = strict.merge("columns" => renamed[0..1] + [renamed[3], renamed[2]] + renamed[4..])
@@ -512,16 +556,7 @@ ans.values_at("body", "author")
                  b["columns"].map { |c| c["label"] }
 
     assert_equal shape["columns"], b["board"]["columns"]
-
-    # the file holds what the editor saved (card #429)
-    file = YAML.safe_load_file(File.join(@dir, ".busyyaks/workflow.yml"))
-    assert_equal shape.slice("columns", "transitions"), file
-
-    j = api(:delete, "/api/projects/g/r/workflow")
-    assert_equal [200, tpl["transitions"], "owner@example.com"], [last_response.status, j["transitions"], j["updated_by"]]
-    assert_equal tpl["transitions"], YAML.safe_load_file(File.join(@dir, ".busyyaks/workflow.yml"))["transitions"]
-    assert_equal 404, (api(:get, "/api/projects/nope/workflow") && last_response.status)
-    assert_equal 404, (api(:post, "/api/projects/nope/workflow", shape) && last_response.status)
+    shape
   end
   # the project page's Settings tab over HTTP: the rules per agent type are the repo's .busyyaks/skills/agents/<type>.md
   # — read by the web, written by the writer service; the launcher says what a launch does with them; CSRF, a stale
@@ -533,29 +568,9 @@ ans.values_at("body", "author")
     assert_equal %w[lead worker team plain], j["types"].map { _1["key"] }
     assert_equal "unknown", j["launches"]["state"], "no launcher answers: never guessed"
     assert_match(/launcher not reachable/, j["launches"]["reason"])
-    with_launcher({ ok: true, project_skills: "left: #{@dir} is not trusted", budget: { lead: 100 },
-checkout: false, }) do |reqs|
-      plan = { "agents/lead.md": { base: nil, body: "Plan before you code.\n" } }
-      j = api(:post, "/api/projects/g/r/agent-rules", files: plan)
-      assert_equal 200, last_response.status, j.inspect
-      assert_equal "Plan before you code.\n", File.read(file)
-      assert_equal "Plan before you code.\n", j["files"]["agents/lead.md"]["body"]
-      assert_equal({ "state" => "left", "reason" => "#{@dir} is not trusted", "budget" => { "lead" => 100 },
-                     "replace_budget" => nil, "layers" => nil, "checkout" => false, }, j["launches"])
-      assert_equal ["project_skills", @dir], reqs.last.values_at("op", "path")
-      assert_equal %w[doc id], reqs.last["settings"].keys.sort, "the agent settings revision, as a launch sends it"
-    end
+    j = save_agent_rules_through_the_launcher(file)
     sha = j["files"]["agents/lead.md"]["sha"]
-    send(:post, "/api/projects/g/r/agent-rules", JSON.generate(files: { "agents/lead.md": { base: sha, body: "x\n" } }),
-         "CONTENT_TYPE" => "application/json")
-    assert_equal 403, last_response.status, "no CSRF token"
-    j = api(:post, "/api/projects/g/r/agent-rules", files: { "agents/lead.md": { base: nil, body: "x\n" } })
-    assert_equal 409, last_response.status
-    assert_match(/lead\.md was made on disk since the editor read it/, j["error"])
-    j = api(:post, "/api/projects/g/r/agent-rules", files: { "agents/boss.md": { base: nil, body: "x\n" } })
-    assert_equal [422, ".busyyaks/skills/agents/boss.md: boss is not an agent type (lead, worker, team, plain)"],
-                 [last_response.status, j["error"]]
-    assert_equal 404, (api(:get, "/api/projects/nope/agent-rules") && last_response.status)
+    assert_agent_rules_saves_are_refused(sha)
     assert_equal "Plan before you code.\n", File.read(file)
     late = ->(*, **) { raise Busyyaks::WriterClient::NoAnswer, "the writer did not answer within 30 s" }
     Busyyaks::WriterClient.stub(:agent_rules_save, late) do
@@ -568,6 +583,36 @@ checkout: false, }) do |reqs|
     assert_equal 503, last_response.status
     assert_match(/writer not reachable/, j["error"])
     assert_equal "Plan before you code.\n", File.read(file)
+  end
+
+  def save_agent_rules_through_the_launcher(file)
+    j = nil
+    with_launcher({ ok: true, project_skills: "left: #{@dir} is not trusted", budget: { lead: 100 },
+      checkout: false, }) do |reqs|
+      plan = { "agents/lead.md": { base: nil, body: "Plan before you code.\n" } }
+      j = api(:post, "/api/projects/g/r/agent-rules", files: plan)
+      assert_equal 200, last_response.status, j.inspect
+      assert_equal "Plan before you code.\n", File.read(file)
+      assert_equal "Plan before you code.\n", j["files"]["agents/lead.md"]["body"]
+      assert_equal({ "state" => "left", "reason" => "#{@dir} is not trusted", "budget" => { "lead" => 100 },
+                     "replace_budget" => nil, "layers" => nil, "checkout" => false, }, j["launches"])
+      assert_equal ["project_skills", @dir], reqs.last.values_at("op", "path")
+      assert_equal %w[doc id], reqs.last["settings"].keys.sort, "the agent settings revision, as a launch sends it"
+    end
+    j
+  end
+
+  def assert_agent_rules_saves_are_refused(sha)
+    send(:post, "/api/projects/g/r/agent-rules", JSON.generate(files: { "agents/lead.md": { base: sha, body: "x\n" } }),
+         "CONTENT_TYPE" => "application/json")
+    assert_equal 403, last_response.status, "no CSRF token"
+    j = api(:post, "/api/projects/g/r/agent-rules", files: { "agents/lead.md": { base: nil, body: "x\n" } })
+    assert_equal 409, last_response.status
+    assert_match(/lead\.md was made on disk since the editor read it/, j["error"])
+    j = api(:post, "/api/projects/g/r/agent-rules", files: { "agents/boss.md": { base: nil, body: "x\n" } })
+    assert_equal [422, ".busyyaks/skills/agents/boss.md: boss is not an agent type (lead, worker, team, plain)"],
+                 [last_response.status, j["error"]]
+    assert_equal 404, (api(:get, "/api/projects/nope/agent-rules") && last_response.status)
   end
 
   # card #429: the board's workflow-file line, and a down writer refuses the editor's save (503) — nothing saved
@@ -609,11 +654,7 @@ checkout: false, }) do |reqs|
     # a gate asks CI only when its column says requires_green_ci — the fixture's never do: Approve passes
     api(:post, "/api/projects/g/r/workflow", GreenCi.fixture("local_v4", on: false))
     assert_equal 200, last_response.status
-    plain = api(:post, "/api/projects/g/r/board", { title: "no ci", column: "local_human_review" })["card"]["id"]
-    c = api(:post, "/api/cards/#{plain}/approve", { approved: true })["card"]
-    assert_equal [200, "local_merged_pr"], [last_response.status, c["column"]], "no PR, no CI read: approved"
-    api(:post, "/api/cards/#{plain}/approve", { approved: false })
-    api(:post, "/api/cards/#{plain}/move", { column: "todo" })
+    assert_approved_without_ci
     j = api(:post, "/api/projects/g/r/workflow", GreenCi.fixture("local_v4"))
     assert_equal 200, last_response.status
     assert_equal [%w[local_human_review local_merged_pr deploy_check], %w[deploy_check public_create_pr public_agent_review],
@@ -630,6 +671,22 @@ checkout: false, }) do |reqs|
     assert_equal [200, "local_merged_pr", "owner@example.com"], [last_response.status, c["column"], c["approved_by"]]
     c = api(:post, "/api/cards/#{id}/approve", { approved: false })["card"]
     assert_equal ["local_human_review", nil], c.values_at("column", "approved_by")
+    assert_force_approves_without_ci(id)
+    api(:post, "/api/cards/#{id}/move", { column: "public_human_review" })
+    c = api(:post, "/api/cards/#{id}/approve", {})["card"]
+    assert_equal %w[awaiting_merge owner@example.com], c.values_at("column", "approved_by")
+    assert_only_a_gate_card_is_approved
+  end
+
+  def assert_approved_without_ci
+    plain = api(:post, "/api/projects/g/r/board", { title: "no ci", column: "local_human_review" })["card"]["id"]
+    c = api(:post, "/api/cards/#{plain}/approve", { approved: true })["card"]
+    assert_equal [200, "local_merged_pr"], [last_response.status, c["column"]], "no PR, no CI read: approved"
+    api(:post, "/api/cards/#{plain}/approve", { approved: false })
+    api(:post, "/api/cards/#{plain}/move", { column: "todo" })
+  end
+
+  def assert_force_approves_without_ci(id)
     # Force approves without the green-CI gate — the card's PR red now, the plain Approve refused
     checks = Hanami.app["db.gateway"].connection[:gh_pr_checks]
     checks.where(ref: "pr:9").update(state: "failure")
@@ -642,14 +699,14 @@ checkout: false, }) do |reqs|
     assert_match(/\(forced: CI not asked\)\z/, kb.activity(id).reverse.find { |a| a[:kind] == "approve" }[:body])
     api(:post, "/api/cards/#{id}/approve", { approved: false })
     checks.where(ref: "pr:9").update(state: "success")
-    api(:post, "/api/cards/#{id}/move", { column: "public_human_review" })
-    c = api(:post, "/api/cards/#{id}/approve", {})["card"]
-    assert_equal %w[awaiting_merge owner@example.com], c.values_at("column", "approved_by")
+  end
+
+  def assert_only_a_gate_card_is_approved
     todo = api(:post, "/api/projects/g/r/board", { title: "b", column: "todo" })["card"]["id"]
     j = api(:post, "/api/cards/#{todo}/approve", {})
     assert_equal 422, last_response.status
     assert_match(/only a card in Local: Human review or Local: Deploy check or Public: Human review can be approved/,
-j["error"])
+      j["error"])
   end
 
   # the final Approve through the API (green CI, the approval bookkeeping) puts the card in Awaiting merge, approved, and

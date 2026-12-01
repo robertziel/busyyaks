@@ -152,7 +152,7 @@ class GitHostsTest < Minitest::Test
     path = File.join(@dir, "gh.sock")
     server = UNIXServer.new(path)
     H::Server.new(db: @db, store: @store, socket: server, http: @gh).start
-    ENV["GIT_HOSTS_SOCKET"] = path
+    env = TestEnv.set("GIT_HOSTS_SOCKET" => path)
     status, body = H::Client.connect("github", "ghp_secret_abcd", by: "op")
     assert_equal [200, "octocat"], [status, body["current"]["login"]]
     assert_equal [200, { "ok" => true, "login" => "octocat", "same" => true }], H::Client.test(by: "op")
@@ -162,11 +162,11 @@ class GitHostsTest < Minitest::Test
     assert_equal 400, H::Client.call({ op: "connect", provider: "github", token: "t" }).first, "who acts is required"
   ensure
     server&.close
-    ENV.delete("GIT_HOSTS_SOCKET")
+    TestEnv.restore(env) if env
   end
 
   def test_the_api_relays_a_down_service_as_503_and_shows_the_connection
-    ENV["GIT_HOSTS_SOCKET"] = File.join(@dir, "none.sock")
+    env = TestEnv.set("GIT_HOSTS_SOCKET" => File.join(@dir, "none.sock"))
     status, body = Busyyaks::GitHostsAPI.connect({ "provider" => "github", "token" => "t" }, by: "op")
     assert_equal 503, status
     assert_match(/github service is not running \(.* missing\): start it/, body[:error])
@@ -180,7 +180,7 @@ class GitHostsTest < Minitest::Test
     assert_equal "octocat", show[:current][:login]
     assert_equal({ ok: false, error: "GitHub unreachable", at: 2 }, show[:collector])
   ensure
-    ENV.delete("GIT_HOSTS_SOCKET")
+    TestEnv.restore(env) if env
   end
 
   def test_the_socket_answers_a_bad_request_and_a_failure_with_their_reason
@@ -218,13 +218,13 @@ class GitHostsTest < Minitest::Test
   def test_a_socket_that_never_answers_is_no_answer
     path = File.join(@dir, "mute.sock")
     mute = UNIXServer.new(path)
-    ENV["GIT_HOSTS_SOCKET"] = path
+    env = TestEnv.set("GIT_HOSTS_SOCKET" => path)
     e = assert_raises(H::Client::NoAnswer) { H::Client.call({ op: "disconnect", by: "op" }, timeout: 0.05) }
     assert_match(/did not answer/, e.message)
     assert_equal 504, Busyyaks::GitHostsAPI.relay { raise H::Client::NoAnswer, "x" }.first
   ensure
     mute&.close
-    ENV.delete("GIT_HOSTS_SOCKET")
+    TestEnv.restore(env) if env
   end
 
   def test_the_setup_check_calls_github_optional_until_it_is_connected

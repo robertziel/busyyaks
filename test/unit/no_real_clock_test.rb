@@ -234,23 +234,7 @@ class NoRealClockTest < Minitest::Test
   def test_only_the_clocks_own_bodies_read_and_only_pause_and_stopwatch_wait
     Dir.mktmpdir do |dir|
       at = ->(src, name = "x_test.rb") { File.join(dir, name).tap { File.write(_1, src) } }
-      # Busyyaks::Clock reopened outside lib/busyyaks/clock.rb: every read and sleep flagged (delta check 3's probes)
-      { "module Busyyaks\n  module Clock\n    def self.sneaky = Time.now\n  end\nend\n" => 1,
-        "module Busyyaks\n  module Clock\n    def self.sneaky = sleep(5)\n  end\nend\n" => 1,
-        "module Busyyaks::Clock\n  def self.m = Process.clock_gettime(Process::CLOCK_MONOTONIC)\nend\n" => 1,
-        "module Clock\n  def now = Time.now\nend\n" => 1,
-        "module Busyyaks\n  module Clock\n    T = Time.now\n  end\nend\n" => 1,
-        "module Busyyaks\n  module Other\n    def now = Time.now\n  end\nend\n" => 1,
-        "_, s = Busyyaks::Clock.stopwatch { 1 }\n" => 0,
-        "Busyyaks::Clock.pause(0.1)\n" => 1, }.each do |src, n|
-        assert_equal n, hits(at.(src), sleeps: true).size, src
-      end
-      %w[x.rb lib_x.rb].each do |code|
-        assert_equal 1, hits(at.("module Busyyaks\n  module Clock\n    def self.sneaky = sleep(5)\n  end\nend\n", code),
-                             sleeps: false).size, "#{code}: a reopening's sleep in code too"
-        assert_equal 1, hits(at.("module Busyyaks\n  module Clock\n    def self.sneaky = Time.now\n  end\nend\n", code),
-                             sleeps: false).size, "#{code}: a reopening's read in code too"
-      end
+      assert_a_reopened_clock_is_flagged(at)
       assert_empty hits(File.join(ROOT, CLOCK), sleeps: false), "the seam itself, in its own file"
       wait = File.read(File.join(ROOT, "test/support/wait.rb"))
       assert_empty hits(at.(wait, "wait.rb"), sleeps: true, as: WAIT), "wait.rb as it is"
@@ -265,6 +249,26 @@ class NoRealClockTest < Minitest::Test
 "t = Busyyaks::Clock.monotonic\nvalue = yield\ntook = 0")
       refute_equal wait, mono
       assert_equal 1, hits(at.(mono, "wait.rb"), sleeps: true, as: WAIT).size, "Clock.monotonic in wait.rb"
+    end
+  end
+
+  def assert_a_reopened_clock_is_flagged(at)
+    # Busyyaks::Clock reopened outside lib/busyyaks/clock.rb: every read and sleep flagged (delta check 3's probes)
+    { "module Busyyaks\n  module Clock\n    def self.sneaky = Time.now\n  end\nend\n" => 1,
+      "module Busyyaks\n  module Clock\n    def self.sneaky = sleep(5)\n  end\nend\n" => 1,
+      "module Busyyaks::Clock\n  def self.m = Process.clock_gettime(Process::CLOCK_MONOTONIC)\nend\n" => 1,
+      "module Clock\n  def now = Time.now\nend\n" => 1,
+      "module Busyyaks\n  module Clock\n    T = Time.now\n  end\nend\n" => 1,
+      "module Busyyaks\n  module Other\n    def now = Time.now\n  end\nend\n" => 1,
+      "_, s = Busyyaks::Clock.stopwatch { 1 }\n" => 0,
+      "Busyyaks::Clock.pause(0.1)\n" => 1, }.each do |src, n|
+      assert_equal n, hits(at.(src), sleeps: true).size, src
+    end
+    %w[x.rb lib_x.rb].each do |code|
+      assert_equal 1, hits(at.("module Busyyaks\n  module Clock\n    def self.sneaky = sleep(5)\n  end\nend\n", code),
+                           sleeps: false).size, "#{code}: a reopening's sleep in code too"
+      assert_equal 1, hits(at.("module Busyyaks\n  module Clock\n    def self.sneaky = Time.now\n  end\nend\n", code),
+                           sleeps: false).size, "#{code}: a reopening's read in code too"
     end
   end
 

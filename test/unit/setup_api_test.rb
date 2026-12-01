@@ -7,6 +7,7 @@ require "busyyaks/github_network"
 # the first-run hello screen — real boot checks, the projects dir (changed through bin/launcher), the completion row.
 class SetupAPITest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   API = Busyyaks::SetupAPI
 
@@ -40,7 +41,6 @@ class SetupAPITest < Minitest::Test
     def harnesses = raise(Busyyaks::LauncherClient::Unavailable, "launcher socket missing")
   end
 
-  def db = Hanami.app["db.gateway"].connection
   def github = Busyyaks::GithubNetwork::Data.new(db)
 
   def show(launcher: Up.new([{ "name" => "a" }, { "name" => "b" }]))

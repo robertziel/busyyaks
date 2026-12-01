@@ -170,6 +170,33 @@ class CodexLab < Harness
   end
 end
 
+# a message while a turn is held: the turn is kept, the message arrives after it, the turn's own answer stays
+def midturn(lab, r)
+  lab.paste("LAB_SLOW")
+  held = lab.wait("slow turn", 15) { File.exist?(lab.path("holding")) }
+  lab.paste("LAB_PING") if held
+  sleep 2
+  r[:ping_kept_turn] = held && !lab.asked?("LAB_PING")
+  lab.snap("6-midturn")
+  File.write(lab.path("release"), "1")
+  r[:ping_delivered_after] = lab.wait("ping arrives", 20) { lab.asked?("LAB_PING") }
+  r[:slow_answer_kept] = lab.rows.any? { |x| x["text"].to_s.include?("LAB_PING") && x["history_has_slow_answer"] }
+  r[:slow_answer_on_screen] = lab.wait("slow turn's own answer", 5) { lab.screen.include?("LAB_SLOW_DONE") }
+  lab.snap("7-after")
+end
+
+# the dialog before a shell command, and its approval
+def shell_dialog(lab, h, r)
+  lab.paste("LAB_SHELL")
+  r[:dialog_before_shell] = lab.wait("dialog", 15) { h.dialog?(lab.screen) && !File.exist?(lab.path("shell-ran")) }
+  lab.snap("4-dialog")
+  sleep 1.5 # a dialog takes keys only once it has drawn
+  h.approve
+  r[:shell_after_approve] = lab.wait("shell ran", 15) { File.exist?(lab.path("shell-ran")) }
+  r[:shell_answered] = lab.wait("shell turn done", 10) { lab.screen.scan("LAB_DONE").size >= 2 }
+  lab.snap("5-shell")
+end
+
 def run_harness(key, klass, out)
   lab = Lab.new(key, out)
   h = klass.new(lab)
@@ -191,26 +218,9 @@ def run_harness(key, klass, out)
   r[:mcp_tool] = lab.wait("mcp call") { lab.rows.any? { |x| x["mcp"] == "tools/call" } }
   r[:mcp_answered] = lab.wait("mcp done", 10) { lab.screen.include?("LAB_DONE") }
   lab.snap("3-mcp")
-  lab.paste("LAB_SHELL")
-  r[:dialog_before_shell] = lab.wait("dialog", 15) { h.dialog?(lab.screen) && !File.exist?(lab.path("shell-ran")) }
-  lab.snap("4-dialog")
-  sleep 1.5 # a dialog takes keys only once it has drawn
-  h.approve
-  r[:shell_after_approve] = lab.wait("shell ran", 15) { File.exist?(lab.path("shell-ran")) }
-  r[:shell_answered] = lab.wait("shell turn done", 10) { lab.screen.scan("LAB_DONE").size >= 2 }
-  lab.snap("5-shell")
+  shell_dialog(lab, h, r)
   sleep 1
-  lab.paste("LAB_SLOW")
-  held = lab.wait("slow turn", 15) { File.exist?(lab.path("holding")) }
-  lab.paste("LAB_PING") if held
-  sleep 2
-  r[:ping_kept_turn] = held && !lab.asked?("LAB_PING")
-  lab.snap("6-midturn")
-  File.write(lab.path("release"), "1")
-  r[:ping_delivered_after] = lab.wait("ping arrives", 20) { lab.asked?("LAB_PING") }
-  r[:slow_answer_kept] = lab.rows.any? { |x| x["text"].to_s.include?("LAB_PING") && x["history_has_slow_answer"] }
-  r[:slow_answer_on_screen] = lab.wait("slow turn's own answer", 5) { lab.screen.include?("LAB_SLOW_DONE") }
-  lab.snap("7-after")
+  midturn(lab, r)
   r[:mock_clean] = lab.rows.none? { |x| x.key?("error") || x["side"] == "no_tools" }
   r
 ensure

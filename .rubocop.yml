@@ -42,3 +42,8 @@ ThreadSafety:
 # right tool for each; what a thread SHARES is what the other ThreadSafety cops check, and those stay on.
 ThreadSafety/NewThread:
   Enabled: false
+
+# A method is at most 30 lines of code (blank and comment lines not counted), tests included: a longer one is split.
+Metrics/MethodLength:
+  Enabled: true
+  Max: 30

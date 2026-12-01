@@ -16,12 +16,11 @@ require "busyyaks/sqlite"
 # The suite runs on both adapters (CI ruby + ruby-pg): the writer processes' test holds on each.
 class DatabaseConcurrencyTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   WRITERS = 6
   ITERATIONS = 40
   WRITER = File.expand_path("../support/database_writer.rb", __dir__)
-
-  def db = Hanami.app["db.gateway"].connection
 
   def sqlite? = ENV.fetch("DATABASE_ADAPTER") == "sqlite"
 
@@ -92,19 +91,11 @@ class DatabaseConcurrencyTest < Minitest::Test
     writers = []
     Dir.mktmpdir("sqlite-writers-") do |dir|
       go = File.join(dir, "go")
-      writers = Array.new(WRITERS) do |i|
-        stdin, stdout, wait = Open3.popen2e(RbConfig.ruby, WRITER, go, "g/r", ITERATIONS.to_s, "writer-#{i}")
-        stdin.close
-        [stdout, wait]
-      end
+      writers = start_writers(go)
       # every writer booted and connected before any starts: they write at the same moment
       writers.each { |stdout, wait| assert_ready(stdout, wait) }
       File.write(go, "")
-      results = writers.map do |stdout, wait|
-        output = read_until_eof(stdout, wait)
-        assert wait.value.success?, "a writer process failed:\n#{output}"
-        JSON.parse(output.lines.last)
-      end
+      results = results_of(writers)
       errors = results.flat_map { _1["errors"] }
       assert_empty errors, "#{errors.size} of #{WRITERS * ITERATIONS} writes failed (#{WRITERS} processes x " \
                            "#{ITERATIONS} create+comment):\n#{errors.tally.map { |m, n| "#{n}x #{m}" }.join("\n")}"
@@ -120,6 +111,22 @@ class DatabaseConcurrencyTest < Minitest::Test
       Process.kill("KILL", wait.pid) if wait.alive?
     rescue Errno::ESRCH # exited between alive? and kill: nothing to stop — never masks the test's own failure
       nil
+    end
+  end
+
+  def start_writers(go)
+    Array.new(WRITERS) do |i|
+      stdin, stdout, wait = Open3.popen2e(RbConfig.ruby, WRITER, go, "g/r", ITERATIONS.to_s, "writer-#{i}")
+      stdin.close
+      [stdout, wait]
+    end
+  end
+
+  def results_of(writers)
+    writers.map do |stdout, wait|
+      output = read_until_eof(stdout, wait)
+      assert wait.value.success?, "a writer process failed:\n#{output}"
+      JSON.parse(output.lines.last)
     end
   end
 

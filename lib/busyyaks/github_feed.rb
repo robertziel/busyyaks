@@ -99,21 +99,21 @@ module Busyyaks
         had = !mine.empty?
         known = ids.empty? ? Set.new : mine.where(id: ids).select_map(:id).to_set
         fresh = events.reject { |e| known.include?(e["id"].to_s) }.uniq { |e| e["id"].to_s }
-        @data.db.transaction do
-          fresh.each do |e|
-            type = e["type"].to_s
-            p = e["payload"] || {}
-            @data.db[:gh_events].insert(
-              login: @login, id: e["id"].to_s, type: type, action: p["action"], actor: e.dig("actor", "login").to_s,
-              actor_avatar: e.dig("actor", "avatar_url"), repo: e.dig("repo", "name").to_s, public: e["public"],
-              created_at: Time.iso8601(e["created_at"]).to_i, first_seen_at: now,
-              digest: JSON.generate(GithubNetwork.feed_digest(type, p))
-            )
-          end
-        end
+        @data.db.transaction { fresh.each { |e| store_event(e, now) } }
         fresh.each { |e| feed_repo(e, now) }
         saves.each { |u, etag, nxt| @data.save_page(u, etag, now, items: { "next" => nxt }) }
         [fresh.size, had && unchanged.zero? && !events.empty? && known.empty?]
+      end
+
+      def store_event(e, now)
+        type = e["type"].to_s
+        p = e["payload"] || {}
+        @data.db[:gh_events].insert(
+          login: @login, id: e["id"].to_s, type: type, action: p["action"], actor: e.dig("actor", "login").to_s,
+          actor_avatar: e.dig("actor", "avatar_url"), repo: e.dig("repo", "name").to_s, public: e["public"],
+          created_at: Time.iso8601(e["created_at"]).to_i, first_seen_at: now,
+          digest: JSON.generate(GithubNetwork.feed_digest(type, p))
+        )
       end
 
       # a new repo / a repo made public / a fork: its card (description, language, stars, owner avatar) once

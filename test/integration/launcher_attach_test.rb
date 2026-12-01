@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require_relative "../support/wait"
+require_relative "../support/launcher_env"
 require "tmpdir"
 require "fileutils"
 require "open3"
@@ -35,6 +36,15 @@ class LauncherAttachTest < Minitest::Test
       FileUtils.mkdir_p(File.dirname(File.join(@co, f)))
       FileUtils.cp_r(File.join(ROOT, f), File.join(@co, f))
     end
+    write_config
+    write_env
+    spawn_agents
+    stub("tmux", tmux_queries + tmux_client + tmux_keys)
+    record_launches
+    start
+  end
+
+  def write_config
     FileUtils.cp(File.join(ROOT, "test/fixtures/kanban.yml"), File.join(@co, "config/kanban.yml"))
     File.write(File.join(@co, "config/busyyaks.yml"), YAML.dump(
       "roots" => [{ "path" => "/projects", "prefix" => "" }], "search_depth" => 2,
@@ -46,21 +56,24 @@ class LauncherAttachTest < Minitest::Test
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
       "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "scopes" => nil }
     ))
-    File.write(File.join(@co, ".env"), <<~ENV)
-      PROJECTS_ROOT=#{File.join(@base, 'projects')}
-      PROJECTS_MOUNT=/projects
-      LAUNCHER_RUN_DIR=#{File.join(@base, 'run')}
-      LAUNCHER_STATE_DIR=#{File.join(@base, 'state')}
-      CLAUDE_SESSIONS_DIR=#{File.join(@base, 'sessions')}
-      CLAUDE_SESSION_URL=https://claude.example/{id}
-    ENV
+  end
+
+  def write_env
+    LauncherEnv.write(@co, base: @base)
+  end
+
+  def spawn_agents
     # the agent: a copy of bash named claude (so /proc shows that argv); a plain sleep is a pane with no agent
     FileUtils.cp(Open3.capture2("sh", "-c", "command -v bash").first.strip, File.join(@bin, "claude"))
     # each its own process group: teardown ends the agent's `sleep` too, not only its shell
     @agent = Process.spawn(File.join(@bin, "claude"), "-c", "sleep 300; :", %i[out err] => File::NULL, pgroup: true)
     @plain = Process.spawn("sleep", "300", pgroup: true)
+  end
+
+  # every call recorded; sessions, panes, sizes
+  def tmux_queries
     b = @base
-    stub("tmux", <<~SH)
+    <<~SH
       echo "$*" >> #{b}/tmux.log
       echo "TMUX=${TMUX:-unset}" >> #{b}/tmux.env
       t=""; for a; do case "$a" in =*) t=${a#=}; t=${t%:} ;; esac; done
@@ -75,30 +88,47 @@ class LauncherAttachTest < Minitest::Test
             *pane_pid*) [ "$t" = by_agent_s ] && echo #{@agent} || echo #{@plain} ;;
             *window_width*) cat #{b}/size 2>/dev/null || echo "80 23 on" ;;
           esac; exit 0 ;;
-        capture-pane) printf 'SCREEN\\nline2\\n'; exit 0 ;;
-        attach-session)
-          : > #{b}/typed; tty > #{b}/client_tty; echo "$t" > #{b}/client_session
-          # "chatty": a session that redraws all the time (its checks must still run)
-          # once tmux "moved" the client (moves), what it draws is ANOTHER session's screen
-          [ -e #{b}/chatty ] && ( while [ -e #{b}/chatty ]; do
-            if [ -e #{b}/moves ]; then printf 'OTHER-SESSION\\r\\n'; else printf 'tick\\r\\n'; fi; sleep 0.1; done ) &
-          printf 'DRAWN\\r\\n'
-          while IFS= read -r l; do echo "$l" >> #{b}/typed; printf 'typed:%s\\r\\n' "$l"; done; exit 0 ;;
-        copy-mode)
-          # `copy-mode -q -t T ; send-keys …` (one command): the mode cancel recorded, the keys after it as before
-          [ "$2" = -q ] && [ "$5" = ";" ] && [ "$6" = send-keys ] || { echo "copy-mode without the send: $*" >&2; exit 1; }
-          echo "cancel $4" >> #{b}/modes
-          [ -e #{b}/pane_gone ] && { echo "can't find pane: $t" >&2; exit 1; }
-          # the whole line in one write (the test reads the file while this runs)
-          shift 6; l=""; for a; do l="$l[$a]"; done; printf '%s\\n' "$l" >> #{b}/sent; exit 0 ;;
-        send-keys) echo "send-keys without the mode cancel: $*" >&2; exit 1 ;;
-        list-clients)
-          [ -e #{b}/moves ] && echo by_lead_s > #{b}/client_session
-          printf '%s %s\\n' "$(cat #{b}/client_tty)" "$(cat #{b}/client_session)"; exit 0 ;;
-        detach-client) echo detached > #{b}/client_session; exit 0 ;;
-      esac
-      exit 1
     SH
+  end
+
+  # the pane's screen and the tmux client
+  def tmux_client
+    b = @base
+    <<~SH
+      capture-pane) printf 'SCREEN\\nline2\\n'; exit 0 ;;
+      attach-session)
+        : > #{b}/typed; tty > #{b}/client_tty; echo "$t" > #{b}/client_session
+        # "chatty": a session that redraws all the time (its checks must still run)
+        # once tmux "moved" the client (moves), what it draws is ANOTHER session's screen
+        [ -e #{b}/chatty ] && ( while [ -e #{b}/chatty ]; do
+          if [ -e #{b}/moves ]; then printf 'OTHER-SESSION\\r\\n'; else printf 'tick\\r\\n'; fi; sleep 0.1; done ) &
+        printf 'DRAWN\\r\\n'
+        while IFS= read -r l; do echo "$l" >> #{b}/typed; printf 'typed:%s\\r\\n' "$l"; done; exit 0 ;;
+    SH
+  end
+
+  # the keys typed into the pane, and where the client is
+  def tmux_keys
+    b = @base
+    <<~SH
+      copy-mode)
+        # `copy-mode -q -t T ; send-keys …` (one command): the mode cancel recorded, the keys after it as before
+        [ "$2" = -q ] && [ "$5" = ";" ] && [ "$6" = send-keys ] || { echo "copy-mode without the send: $*" >&2; exit 1; }
+        echo "cancel $4" >> #{b}/modes
+        [ -e #{b}/pane_gone ] && { echo "can't find pane: $t" >&2; exit 1; }
+        # the whole line in one write (the test reads the file while this runs)
+        shift 6; l=""; for a; do l="$l[$a]"; done; printf '%s\\n' "$l" >> #{b}/sent; exit 0 ;;
+      send-keys) echo "send-keys without the mode cancel: $*" >&2; exit 1 ;;
+      list-clients)
+        [ -e #{b}/moves ] && echo by_lead_s > #{b}/client_session
+        printf '%s %s\\n' "$(cat #{b}/client_tty)" "$(cat #{b}/client_session)"; exit 0 ;;
+      detach-client) echo detached > #{b}/client_session; exit 0 ;;
+    esac
+    exit 1
+    SH
+  end
+
+  def record_launches
     # both sessions busyyaks launched: a stage each with the launch's record of its pane (pid + start time)
     { "by_agent_s" => @agent, "by_plain_s" => @plain }.each do |n, pid|
       dir = File.join(@base, "state/skills", n)
@@ -106,7 +136,6 @@ class LauncherAttachTest < Minitest::Test
       ticks = Integer(File.read("/proc/#{pid}/stat").then { |t| t[(t.rindex(")") + 2)..].split[19] }, 10)
       File.write(File.join(dir, "launched.json"), JSON.generate("pane_pid" => pid, "start_ticks" => ticks))
     end
-    start
   end
 
   def teardown

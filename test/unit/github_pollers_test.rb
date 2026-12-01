@@ -73,6 +73,20 @@ class GithubPollersTest < Minitest::Test
     reader = Busyyaks::PrStates::Reader.new(db: @db, stale_after: 180, wanted_for: 600, clock: -> { @now })
     assert_match(/GitHub read failed: polling paused until /, reader.lookup("o/r", "pr:1")[:error])
 
+    assert_still_paused_before(reset)
+
+    @now = reset + 1
+    want!
+    tick
+    assert_equal 1 + 5, @http.requests.size, "after the reset: PR + status + check runs, then two PR states"
+    assert_equal [nil, nil, nil], errors
+    assert_equal %w[open open], @db[:gh_pr_states].order(:id).select_map(:state)
+    assert_nil @gate.status[:paused_until]
+    assert_nil @gate.paused
+    assert_equal [5, 4000], @gate.status.values_at(:calls, :rate_remaining)
+  end
+
+  def assert_still_paused_before(reset)
     @http.limited = nil
     @now += 600
     want!
@@ -85,16 +99,6 @@ class GithubPollersTest < Minitest::Test
                                                                                          now: @now)[:pollers]
     assert_equal reset, pollers[:paused_until]
     assert_match(/rate limited/, pollers[:error])
-
-    @now = reset + 1
-    want!
-    tick
-    assert_equal 1 + 5, @http.requests.size, "after the reset: PR + status + check runs, then two PR states"
-    assert_equal [nil, nil, nil], errors
-    assert_equal %w[open open], @db[:gh_pr_states].order(:id).select_map(:state)
-    assert_nil @gate.status[:paused_until]
-    assert_nil @gate.paused
-    assert_equal [5, 4000], @gate.status.values_at(:calls, :rate_remaining)
   end
 
   # a secondary limit names its end in Retry-After (x-ratelimit-remaining is not 0)

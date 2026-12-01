@@ -12,10 +12,10 @@ require_relative "../support/collector_sandbox"
 class SessionIsolationTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include JsonApi
   include SignIn
   include CollectorSandbox
-
-  def app = Hanami.app
 
   def setup
     super
@@ -35,12 +35,6 @@ class SessionIsolationTest < Minitest::Test
     Busyyaks::LauncherClient.forget_agents_snapshot!
     sandbox_down!
     super
-  end
-
-  def api(verb, path, body = nil)
-    send(verb, path, body && JSON.generate(body),
-         "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json", "HTTP_X_CSRF_TOKEN" => @csrf)
-    JSON.parse(last_response.body)
   end
 
   def tmux_calls = File.read(File.join(@base, "tmux.log"))

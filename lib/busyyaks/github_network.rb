@@ -343,28 +343,36 @@ module Busyyaks
           return added if page.not_modified?
 
           etag_first = page.etag if url == first
-          stop = page.next_url.nil?
-          @data.db.transaction do
-            page.body.each do |s|
-              at = Time.iso8601(s["starred_at"]).to_i
-              r = s["repo"]
-              if @data.star?(who, r["full_name"])
-                stop = true
-                store_repo(r, now)
-                next
-              end
-              if at < cutoff
-                stop = true
-                next
-              end
-              store_repo(r, now)
-              added += 1 if @data.add_star(who, r["full_name"], at, now)
-            end
-          end
-          url = stop ? nil : page.next_url
+          n, seen = store_stars(who, page.body, cutoff, now)
+          added += n
+          url = seen ? nil : page.next_url
         end
         @data.save_page(first, etag_first, now)
         added
+      end
+
+      # → [stars added, whether the page reached one already stored or older than the cutoff]
+      def store_stars(who, stars, cutoff, now)
+        added = 0
+        seen = false
+        @data.db.transaction do
+          stars.each do |s|
+            at = Time.iso8601(s["starred_at"]).to_i
+            r = s["repo"]
+            if @data.star?(who, r["full_name"])
+              seen = true
+              store_repo(r, now)
+              next
+            end
+            if at < cutoff
+              seen = true
+              next
+            end
+            store_repo(r, now)
+            added += 1 if @data.add_star(who, r["full_name"], at, now)
+          end
+        end
+        [added, seen]
       end
 
       def store_repo(r, now)

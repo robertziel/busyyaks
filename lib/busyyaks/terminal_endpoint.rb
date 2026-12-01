@@ -99,15 +99,7 @@ module Busyyaks
         release_slot
         return refuse(404, "session #{session}'s registration ended: no terminal")
       end
-      begin
-        io = env["rack.hijack"].call
-        io.write(WebSocket.handshake(key))
-      rescue StandardError
-        conn.close
-        io&.close
-        release_slot
-        raise
-      end
+      io = upgrade(env, key, conn)
       # logged only once the socket is upgraded; past the hijack a refusal is a close frame, never a Rack response
       ws = WebSocket.new(io, max: Terminal::MAX_LINE)
       begin
@@ -119,6 +111,18 @@ module Busyyaks
       end
       Thread.new { relay(ws, conn, hello, Ctx.new(email, session, socket, store)) }
       [200, {}, []] # ignored after the full hijack
+    end
+
+    # the hijacked socket with the handshake written; a failure frees the slot and both ends, and is raised
+    def upgrade(env, key, conn)
+      io = env["rack.hijack"].call
+      io.write(WebSocket.handshake(key))
+      io
+    rescue StandardError
+      conn.close
+      io&.close
+      release_slot
+      raise
     end
 
     Ctx = Struct.new(:email, :session, :socket, :store)

@@ -12,11 +12,10 @@ require "busyyaks/dictation_settings"
 class DictationApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
   include SignIn
 
   D = Busyyaks::Dictation
-
-  def app = Hanami.app
 
   def wav(seconds = 1)
     data = "\0".b * (seconds * 16_000 * 2)

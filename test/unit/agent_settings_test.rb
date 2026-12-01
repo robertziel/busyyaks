@@ -2,18 +2,19 @@
 
 require "test_helper"
 require "open3"
+require "minitest/mock"
 require "busyyaks/agent_settings_api"
 
 # the launchers + agent types are revisions in the database, edited on Settings → Agents & launchers; every
 # launcher's command must be on the host allowlist (config/busyyaks.yml launch.commands).
 class AgentSettingsTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   S = Busyyaks::AgentSettings
   API = Busyyaks::AgentSettingsAPI
   ALLOW = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__)).dig("launch", "commands").freeze
 
-  def db = Hanami.app["db.gateway"].connection
   def doc = JSON.parse(JSON.generate(AgentSettingsFixture::DOC))
   def base = S.current_id(db)
   def save(d, base: self.base, commands: ALLOW) = API.save({ "base" => base, "doc" => d }, by: "op", db: db, commands: commands)
@@ -65,11 +66,21 @@ class AgentSettingsTest < Minitest::Test
     assert_equal body[:revision][:id], Busyyaks::Kanban.config_revision[:id]
   end
 
+  # the session port Kanban.api hands the engine's API
+  def launch_port_of_a_new_api
+    ports = []
+    build = Busyyaks::LauncherClient::LaunchPort.method(:new)
+    Busyyaks::LauncherClient::LaunchPort.stub(:new, ->(*a, **k) { build.call(*a, **k).tap { ports << _1 } }) do
+      Busyyaks::Kanban.api
+    end
+    ports.fetch(0)
+  end
+
   # a launch is planned and registered on the api's config: its start carries THAT revision, even when a newer one was
   # saved in between (the launcher never runs a revision the registration was not made for)
   def test_a_launch_starts_with_the_revision_its_api_was_built_on
     planned = Busyyaks::Kanban.config_revision
-    api = Busyyaks::Kanban.api
+    port = launch_port_of_a_new_api
     d = doc
     d["agent_types"].find { |t| t["key"] == "lead" }["label"] = "Lead it"
     assert_equal 200, save(d).first
@@ -78,7 +89,7 @@ class AgentSettingsTest < Minitest::Test
     client.alias_method(:call_unstubbed, :call)
     client.define_method(:call) { |req| sent << req and { "ok" => true } }
     begin
-      api.instance_variable_get(:@launcher).start(session: "s", project: { path: "/p" }, type: "lead", launcher: "fullclaude",
+      port.start(session: "s", project: { path: "/p" }, type: "lead", launcher: "fullclaude",
                                                   argv: [], prompt_template: nil, vars: {}, lead_key: nil, lead: nil)
     ensure
       client.alias_method(:call, :call_unstubbed)
@@ -124,14 +135,7 @@ class AgentSettingsTest < Minitest::Test
     assert_equal 422, status
     assert_includes body[:error], "launcher fullclaude (claude_code: bash --permission-mode bypassPermissions): not an " \
                                   "invocation on this host's allowlist"
-    # the command allowlisted, an argument the host did not list: refused the same way (a --settings
-    # with hooks, an --mcp-config, a permission mode would otherwise reach the host through an allowed command)
-    d = doc
-    d["launchers"][0]["args"] += ["--settings", "{}"]
-    status, body = save(d)
-    assert_equal 422, status
-    assert_includes body[:error], "launcher fullclaude (claude_code: claude --permission-mode bypassPermissions " \
-                                  "--settings {}): not an invocation"
+    assert_an_argument_off_the_allowlist_is_refused
     d = doc
     d["launchers"][1]["via_shell"] = false
     assert_equal 422, save(d).first, "via_shell is part of the invocation"
@@ -149,6 +153,17 @@ class AgentSettingsTest < Minitest::Test
     assert_equal 422, save(doc.merge("extra" => 1)).first
     assert_equal 422, API.save({ "doc" => doc }, by: "op", db: db, commands: ALLOW).first, "base is required"
     assert_equal 1, db[:agent_settings].count
+  end
+
+  def assert_an_argument_off_the_allowlist_is_refused
+    # the command allowlisted, an argument the host did not list: refused the same way (a --settings
+    # with hooks, an --mcp-config, a permission mode would otherwise reach the host through an allowed command)
+    d = doc
+    d["launchers"][0]["args"] += ["--settings", "{}"]
+    status, body = save(d)
+    assert_equal 422, status
+    assert_includes body[:error], "launcher fullclaude (claude_code: claude --permission-mode bypassPermissions " \
+                                  "--settings {}): not an invocation"
   end
 
   # the host allowlist shrank after a revision was saved: the page says why it does not run, nothing is repaired
