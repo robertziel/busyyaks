@@ -7,10 +7,12 @@ require "minitest/mock"
 
 # daily_facts' churn: computed from the repo (a GitRead child, libgit2), so the report model never adds lines up.
 class McpChurnTest < Minitest::Test
+  include McpServerCase
+
+  def store = Object.new
+
   def server
-    Busyyaks::McpServer.new(token: "x" * 32, report_token: "r" * 32, board_token: "b" * 32, scan_interval: -> {
- 60 }, store: Object.new,
-                                       config: nil)
+    mcp_server
   end
 
   def git(dir, *a) = Open3.capture2("git", "-C", dir, *a).first.strip
@@ -30,12 +32,12 @@ class McpChurnTest < Minitest::Test
       git(d, "commit", "-qam", "two")
       s2 = git(d, "rev-parse", "HEAD")
       root = File.dirname(File.realpath(d))
-      c = server.send(:churn, d, [s1, s2], root: root)
+      c = server.churn(d, [s1, s2], root: root)
       assert_equal({ files: 2, add: 4, del: 2, top: ["app/", "README.md"], binary: 0 }, c.except(:commits))
       assert_equal [{ sha: s1[0, 9], paths: ["README.md", "app/a.rb"], more: 0 },
                     { sha: s2[0, 9], paths: ["app/a.rb"], more: 0 },],
                    c[:commits], "9-char shas, the same as daily_facts subjects"
-      assert_equal 1, server.send(:churn, d, [s2], root: root)[:files]
+      assert_equal 1, server.churn(d, [s2], root: root)[:files]
     end
   end
 
@@ -50,7 +52,7 @@ class McpChurnTest < Minitest::Test
       n.times { |i| File.write(format("#{d}/f%02d", i), "x\n") }
       git(d, "add", ".")
       git(d, "commit", "-qm", "many")
-      c = server.send(:churn, d, [git(d, "rev-parse", "HEAD")], root: File.dirname(File.realpath(d)))[:commits].first
+      c = server.churn(d, [git(d, "rev-parse", "HEAD")], root: File.dirname(File.realpath(d)))[:commits].first
       assert_equal [Busyyaks::McpServer::CHURN_PATHS_MAX, 3], [c[:paths].size, c[:more]]
     end
   end
@@ -67,7 +69,7 @@ class McpChurnTest < Minitest::Test
       File.write("#{d}/a.txt", "1\n")
       git(d, "add", ".")
       git(d, "commit", "-qm", "one")
-      c = server.send(:churn, d, [git(d, "rev-parse", "HEAD")], root: File.dirname(File.realpath(d)))
+      c = server.churn(d, [git(d, "rev-parse", "HEAD")], root: File.dirname(File.realpath(d)))
       assert_equal 2, c[:files]
       refute_path_exists "#{d}/ran-textconv"
       refute_path_exists "#{d}/ran-external"
@@ -75,14 +77,14 @@ class McpChurnTest < Minitest::Test
   end
 
   def test_git_failure_is_an_error_never_a_number
-    c = server.send(:churn, "/nonexistent-repo", ["d" * 40], root: "/")
+    c = server.churn("/nonexistent-repo", ["d" * 40], root: "/")
     assert_match(/nonexistent-repo/, c[:error])
     refute c.key?(:add)
     # a commit id is 40 hex digits, looked up as an object — never a revision expression
     Dir.mktmpdir do |d|
       git(d, "init", "-q")
       %w[HEAD HEAD~1 :/fix deadbeef].each do |rev|
-        assert_match(/not a 40-hex commit id/, server.send(:churn, d, [rev], root: File.dirname(File.realpath(d)))[:error], rev)
+        assert_match(/not a 40-hex commit id/, server.churn(d, [rev], root: File.dirname(File.realpath(d)))[:error], rev)
       end
     end
   end

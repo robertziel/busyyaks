@@ -8,10 +8,9 @@ require_relative "../support/green_ci"
 class GithubApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include HanamiDb
   include SignIn
-
-  def app = Hanami.app
-  def db = Hanami.app["db.gateway"].connection
 
   def get_json(path)
     get path, nil, { "HTTP_ACCEPT" => "application/json" }

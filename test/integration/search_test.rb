@@ -7,8 +7,8 @@ require "busyyaks/kanban"
 
 class SearchTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
-  def db = Hanami.app["db.gateway"].connection
   def search(q, **kw)
     Busyyaks::Search.new(db, kanban_columns: Busyyaks::Kanban.columns, tables: Busyyaks::Kanban.default.tables).run(q, **kw)
   end

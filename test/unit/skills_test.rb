@@ -6,11 +6,13 @@ require "fileutils"
 require "yaml"
 require "json"
 require_relative "../../lib/busyyaks/skills"
+require_relative "../support/refusal"
 
 # The skills bin/launcher hands each session (lib/busyyaks/skills.rb) — the layer shape
 # (core · agents/<type>.md · on-demand dirs) and every refusal, the selection per agent type, the three layers, the
 # trust rule, the stage per CLI kind. Host-side code: no app.
 class SkillsTest < Minitest::Test
+  include Refusal
   S = Busyyaks::Skills
   ROOT = File.expand_path("../..", __dir__)
   TYPES = %w[lead worker team plain].freeze
@@ -46,10 +48,7 @@ class SkillsTest < Minitest::Test
     dir
   end
 
-  def refused(pattern, &)
-    e = assert_raises(S::Invalid, &)
-    assert_match(pattern, e.message)
-  end
+  def refused(pattern, &) = assert_refused_with(S::Invalid, pattern, &)
 
   def load_own(settings = SET) = S.busyyaks!(@co, types: TYPES, settings: settings)
 
@@ -376,6 +375,10 @@ e.message)
               role: "changelog")
     end
     assert_match(/role changelog: the repo's .busyyaks\/skills is left: not trusted — its brief cannot load/, e.message)
+    assert_a_replacing_or_undeclared_role_brief_is_refused(pdir)
+  end
+
+  def assert_a_replacing_or_undeclared_role_brief_is_refused(pdir)
     agent(pdir, "changelog", "---\nmode: replace\n---\nOnly this.\n")
     e = assert_raises(S::Invalid) do
       S.plan!(checkout: @co, repo: @repo, type: "worker", types: TYPES, settings: SET, trust_refusal: nil, role: "changelog")
@@ -495,6 +498,10 @@ e.message)
     File.symlink(File.join(out, "agents/lead.md"), File.join(pdir, "agents/lead.md"))
     refused(%r{agents/lead.md: agents/ holds <agent type>.md files only}) { plan }
     File.unlink(File.join(pdir, "agents/lead.md"))
+    assert_linked_skills_refused(out)
+  end
+
+  def assert_linked_skills_refused(out)
     # a skill dir a link out, a skill file a link out
     File.symlink(File.join(out, "secret"), File.join(pdir, "secret"))
     refused(%r{skills/secret is a symlink}) { plan }

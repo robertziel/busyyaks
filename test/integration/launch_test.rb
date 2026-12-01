@@ -12,10 +12,11 @@ require_relative "../support/green_ci"
 class LaunchTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include JsonApi
   include SignIn
 
   SOCK = ENV.fetch("LAUNCHER_SOCKET")
-  def app = Hanami.app
 
   # the card the fake launcher's busy session's running tool names (its verdict's `card`); a test sets it to its own card
   TOOL_CARD = 7
@@ -40,14 +41,7 @@ class LaunchTest < Minitest::Test
     super
   end
 
-  def api(verb, path, body = nil, csrf: @csrf)
-    headers = { "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json" }
-    headers["HTTP_X_CSRF_TOKEN"] = csrf if csrf
-    send(verb, path, body && JSON.generate(body), headers)
-    assert_equal "application/json", last_response.content_type.split(";").first,
-                 "#{verb} #{path}: #{last_response.body[0, 200]}"
-    JSON.parse(last_response.body)
-  end
+  def api(verb, path, body = nil, csrf: @csrf) = json_request(verb, path, body, csrf)
 
   # A fake bin/launcher: records requests, answers like the real one.
   def fake_launcher
@@ -73,53 +67,81 @@ class LaunchTest < Minitest::Test
       n = ((@names ||= Hash.new(0))[req["base"]] += 1)
       { ok: true, session: n == 1 ? req["base"] : "#{req["base"]}_#{n - 1}" }
     when "launch"
-      return @launch_refused if @launch_refused
-
-      { ok: true, session: req["session"], type: req["type"], launcher: req["launcher"],
-        prompt: !req["prompt_template"].nil?, **@remote_control, }
+      launch_answer(req)
     when "lead_key"
       k = (@lead_keys || {})[req["session"]]
       k ? { ok: true, key: k } : { ok: false, status: 422, error: "#{req['session']}: no lead this launcher started" }
     when "sessions"
-      names = ["group_repo", *@live_extra]
-      # hand: a claude started in the repo by hand — no skills stage, so the launcher says launched: false
-      row = { project_path: "/projects/group/repo", created: 1, attached: false }
-      { ok: true,
-        sessions: names.map { |n| row.merge(name: n, launched: true) } + [row.merge(name: "hand", launched: false)], }
+      sessions_answer
     when "jobs"
       { ok: true, jobs: [{ url: "https://github.com/o/r.git", path: "/projects/r", status: "failed", exit: 128,
                            tail: ["fatal: nope"], }], }
     when "agents" then @agents_refused || agents_snapshot
     when "agent_tasks"
-      { ok: true,
-        agents: [{ id: "a1", description: "Sweep exhibitor pages", type: "subagent", state: "running",
-mtime: Busyyaks::Clock.now.to_f, }],
-        workflows: [{ id: "wf_1", name: "review-changes", status: "running", agents_n: 4 }], }
+      agent_tasks_answer
     when "reap_preview"
       { ok: true, quiet_min: 30, candidates: [{ name: "group_repo", socket: "default", reason: "idle", activity: 1,
                                                 project_path: "/projects/group/repo", engines: ["claudeapi"], title: "t", }], }
     when "reap"
-      { ok: true, results: req["sessions"].map do |s|
-        { name: s["name"], stopped: s["name"] == "group_repo",
-          reason: s["name"] == "group_repo" ? "idle" : "no longer eligible", }
-      end, }
+      reap_answer(req)
     when "stop"
-      { ok: true, results: req["sessions"].map do |n|
-        { name: n, stopped: n != "other_project",
-          reason: n == "other_project" ? "not in this project (/projects/x)" : "stopped", }
-      end, }
+      stop_answer(req)
     when "answer"
-      if req["hash"] == "h1"
-        { ok: true, pressed: req["key"] }
-      else
-        { ok: false, error: "by_asker: the dialog on its screen changed — nothing typed", status: 409 }
-      end
+      dialog_answer(req)
     when "create"
-      if req["url"].to_s.empty?
-        { ok: false, error: "already exists: /x" }
-      else
-        { ok: true, path: "/projects/r", cloning: true, trusted: false }
-      end
+      create_answer(req)
+    end
+  end
+
+  def launch_answer(req)
+    return @launch_refused if @launch_refused
+
+    { ok: true, session: req["session"], type: req["type"], launcher: req["launcher"],
+      prompt: !req["prompt_template"].nil?, **@remote_control, }
+  end
+
+  def sessions_answer
+    names = ["group_repo", *@live_extra]
+    # hand: a claude started in the repo by hand — no skills stage, so the launcher says launched: false
+    row = { project_path: "/projects/group/repo", created: 1, attached: false }
+    { ok: true,
+      sessions: names.map { |n| row.merge(name: n, launched: true) } + [row.merge(name: "hand", launched: false)], }
+  end
+
+  def agent_tasks_answer
+    { ok: true,
+      agents: [{ id: "a1", description: "Sweep exhibitor pages", type: "subagent", state: "running",
+      mtime: Busyyaks::Clock.now.to_f, }],
+      workflows: [{ id: "wf_1", name: "review-changes", status: "running", agents_n: 4 }], }
+  end
+
+  def reap_answer(req)
+    { ok: true, results: req["sessions"].map do |s|
+      { name: s["name"], stopped: s["name"] == "group_repo",
+        reason: s["name"] == "group_repo" ? "idle" : "no longer eligible", }
+    end, }
+  end
+
+  def stop_answer(req)
+    { ok: true, results: req["sessions"].map do |n|
+      { name: n, stopped: n != "other_project",
+        reason: n == "other_project" ? "not in this project (/projects/x)" : "stopped", }
+    end, }
+  end
+
+  def dialog_answer(req)
+    if req["hash"] == "h1"
+      { ok: true, pressed: req["key"] }
+    else
+      { ok: false, error: "by_asker: the dialog on its screen changed — nothing typed", status: 409 }
+    end
+  end
+
+  def create_answer(req)
+    if req["url"].to_s.empty?
+      { ok: false, error: "already exists: /x" }
+    else
+      { ok: true, path: "/projects/r", cloning: true, trusted: false }
     end
   end
 
@@ -295,29 +317,13 @@ mtime: Busyyaks::Clock.now.to_f, }],
     GreenCi.on!(kb, "group/repo") # its gates ask CI
     id = kb.create(slug: "group/repo", title: "ship it", by: "op", column: "doing")
     kb.set_owner(id, session: "elsewhere", by: "op")
-    now = Busyyaks::Clock.epoch # the github service read the PR's checks green: a gate is handed off on green CI only
-    Hanami.app["db.gateway"].connection[:gh_pr_checks].insert(repo: "o/r", ref: "pr:5", requested_at: now, checked_at: now,
-                                                             number: 5, state: "success", finished_at: now,
-                                                             base: "main", draft: false, merge_state: "clean",
-                                                             builds: '["https://ci/1"]') # the build handed off (card #470)
-    # the PR its agent opened, on the project's repo
-    Hanami.app["db.gateway"].connection[:projects].where(slug: "group/repo").update(remote: "https://github.com/o/r.git")
-    kb.assign_pr(id, url: "https://github.com/o/r/pull/5", role: "pr", by: "elsewhere")
-    kb.handoff(id, qa: "Open the board, check the card ships what it says, then the PR diff and its CI build.",
-                   pr_url: "https://github.com/o/r/pull/5", ci_url: "https://ci/1", ui_change: false, by: "elsewhere")
+    hand_off_on_green_ci(kb, id)
     j = api(:get, "/api/agents")
     s = agent(j, "elsewhere")
     assert_equal ["review", "card ##{id} in review"], s.values_at("state", "state_by")
     assert_equal [[id, "https://github.com/o/r/pull/5"]], s["reviews"].map { |r| r.values_at("id", "pr_url") }
     assert_equal 1, j["totals"]["review"]
-    # blocked on the world while in the gate: no review for the operator, not counted, not blocked on the operator
-    kb.block(id, reason: "waits for card #9 to merge", url: "https://github.com/o/r/pulls", by: "elsewhere")
-    j = api(:get, "/api/agents")
-    s = agent(j, "elsewhere")
-    assert_equal [[], [], 0], [s["reviews"], s["asks"], j["totals"]["review"]]
-    refute_includes %w[review blocked], s["state"]
-    kb.unblock(id, by: "elsewhere")
-    assert_equal "review", agent(api(:get, "/api/agents"), "elsewhere")["state"]
+    assert_a_blocked_card_is_no_review(kb, id)
     # card #248: its CI re-runs (pending): not approvable now — no review, its row says it waits for CI
     Hanami.app["db.gateway"].connection[:gh_pr_checks].where(repo: "o/r", ref: "pr:5").update(state: "pending",
                                                                                             finished_at: nil)
@@ -331,6 +337,30 @@ mtime: Busyyaks::Clock.now.to_f, }],
     kb.set_owner(id, session: "elsewhere", by: "op") # owned since the registration: its card list is known
     s = agent(api(:get, "/api/agents"), "elsewhere")
     assert_equal [[id, "PR #5: CI is still running"]], s["cards"].map { |c| c.values_at("id", "gate_hold") }
+  end
+
+  def hand_off_on_green_ci(kb, id)
+    now = Busyyaks::Clock.epoch # the github service read the PR's checks green: a gate is handed off on green CI only
+    Hanami.app["db.gateway"].connection[:gh_pr_checks].insert(repo: "o/r", ref: "pr:5", requested_at: now, checked_at: now,
+                                                             number: 5, state: "success", finished_at: now,
+                                                             base: "main", draft: false, merge_state: "clean",
+                                                             builds: '["https://ci/1"]') # the build handed off (card #470)
+    # the PR its agent opened, on the project's repo
+    Hanami.app["db.gateway"].connection[:projects].where(slug: "group/repo").update(remote: "https://github.com/o/r.git")
+    kb.assign_pr(id, url: "https://github.com/o/r/pull/5", role: "pr", by: "elsewhere")
+    kb.handoff(id, qa: "Open the board, check the card ships what it says, then the PR diff and its CI build.",
+                   pr_url: "https://github.com/o/r/pull/5", ci_url: "https://ci/1", ui_change: false, by: "elsewhere")
+  end
+
+  def assert_a_blocked_card_is_no_review(kb, id)
+    # blocked on the world while in the gate: no review for the operator, not counted, not blocked on the operator
+    kb.block(id, reason: "waits for card #9 to merge", url: "https://github.com/o/r/pulls", by: "elsewhere")
+    j = api(:get, "/api/agents")
+    s = agent(j, "elsewhere")
+    assert_equal [[], [], 0], [s["reviews"], s["asks"], j["totals"]["review"]]
+    refute_includes %w[review blocked], s["state"]
+    kb.unblock(id, by: "elsewhere")
+    assert_equal "review", agent(api(:get, "/api/agents"), "elsewhere")["state"]
   end
 
   # a session's cards say whether it is finished — every card it owns in the board's done column
@@ -477,11 +507,15 @@ mtime: Busyyaks::Clock.now.to_f, }],
       assert_equal "no-store", last_response.headers["Cache-Control"]
       api(:get, "/api/projects/nope/board/presence")
       assert_equal 404, last_response.status
-      File.unlink(SOCK)
-      Busyyaks::LauncherClient.forget_agents_snapshot! # the 2 s shared read would still answer
-      assert_match(/\Aagent sessions: /, api(:get, "/api/projects/group/repo/board/presence")["error"])
-      assert_equal 503, last_response.status
+      assert_presence_says_the_launcher_is_gone
     end
+  end
+
+  def assert_presence_says_the_launcher_is_gone
+    File.unlink(SOCK)
+    Busyyaks::LauncherClient.forget_agents_snapshot! # the 2 s shared read would still answer
+    assert_match(/\Aagent sessions: /, api(:get, "/api/projects/group/repo/board/presence")["error"])
+    assert_equal 503, last_response.status
   end
 
   def test_card_live_says_the_launcher_is_down_or_refuses
@@ -652,6 +686,21 @@ req.values_at("path", "sessions")
                    "trust" => "accepted", },
                  j["result"])
     assert_equal 1, j["concurrency"]["running"]
+    assert_the_lead_is_started_and_owns_the_orphan(k, orphan)
+    j = api(:get, "/api/projects/group/repo/sessions")
+    assert_equal ["group_repo"], j["sessions"].map { |s| s["name"] }
+    assert_equal 1, j["launches"]["types"][0]["running"]
+    assert_a_second_lead_is_refused
+    assert_followers_run_the_leads_launcher
+    key = lead_key_kept_out_of_the_answer(lead_body)
+    assert_the_lead_spawns_its_worker(k, key)
+    j = api(:post, "/api/launch", { slug: "group/repo", type: "plain" })
+    refused = "agent type plain runs fullclaude, localclaude — name the launcher this session was started with"
+    assert_equal [422, refused], [last_response.status, j["error"]], "never the first one"
+    assert_a_refused_start_ends_its_registration
+  end
+
+  def assert_the_lead_is_started_and_owns_the_orphan(k, orphan)
     req = @requests.find { |r| r["op"] == "launch" }
     assert_equal ["/projects/group/repo", "by_group_repo_teamlead", "lead", "localclaude"],
                  req.values_at("path", "session", "type", "launcher")
@@ -662,14 +711,17 @@ req.values_at("path", "sessions")
     assert_match(/\{dir\}/, req["prompt_template"])
     assert_equal [nil, "by_group_repo_teamlead"], k.card(orphan).values_at(:assignee, :owner_session),
                  "the lead owns the orphan by rule, and is never its assignee (card 612)"
-    j = api(:get, "/api/projects/group/repo/sessions")
-    assert_equal ["group_repo"], j["sessions"].map { |s| s["name"] }
-    assert_equal 1, j["launches"]["types"][0]["running"]
+  end
+
+  def assert_a_second_lead_is_refused
     # a second lead for the same board: refused (one lead per board), nothing started
     j = api(:post, "/api/launch", { slug: "group/repo", type: "lead" })
     assert_equal 422, last_response.status
     assert_match(%r{1/1 lead session already runs for group/repo .*by_group_repo_teamlead \(lead, group/repo\)}, j["error"])
     assert_equal 1, @requests.count { |r| r["op"] == "launch" }
+  end
+
+  def assert_followers_run_the_leads_launcher
     # the lead runs localclaude → a sub team and a worker for this board run it too, with no --model (it
     # would override the gateway's); the Launch bar locks the menu to it; another launcher asked for is refused
     l = api(:get, "/api/projects/group/repo/sessions")["launches"]
@@ -686,12 +738,19 @@ req.values_at("path", "sessions")
     team_req = @requests.reverse.find { |r| r["op"] == "launch" }
     assert_equal ["bash", "-ic", "localclaude --remote-control #{j['session']}"], team_req["argv"]
     assert_equal [nil, "by_group_repo_teamlead"], team_req.values_at("lead_key", "lead"), "under the lead, no key"
+  end
+
+  def lead_key_kept_out_of_the_answer(lead_body)
     # lead-first: the lead's key went to bin/launcher's start only (it keeps it) — never into an answer
     lead_req = @requests.find { |r| r["op"] == "launch" && r["type"] == "lead" }
     key = lead_req.fetch("lead_key")
     assert_match(/\A\h{64}\z/, key)
     assert_nil lead_req["lead"]
     refute_includes lead_body, key
+    key
+  end
+
+  def assert_the_lead_spawns_its_worker(k, key)
     # an ownerless To do card is the lead's; the lead starts its worker with kanban_spawn (nothing else starts one)
     todo = k.create(slug: "group/repo", title: "new work", by: "op", column: "todo")
     @live_extra = %w[by_group_repo_teamlead]
@@ -710,9 +769,9 @@ req.values_at("path", "sessions")
     assert_raises(AgentsKanban::Denied) { Busyyaks::Kanban.tools.call("kanban_spawn", spawn.merge("id" => todo)) }
     @lead_keys = {}
     @live_extra = nil
-    j = api(:post, "/api/launch", { slug: "group/repo", type: "plain" })
-    refused = "agent type plain runs fullclaude, localclaude — name the launcher this session was started with"
-    assert_equal [422, refused], [last_response.status, j["error"]], "never the first one"
+  end
+
+  def assert_a_refused_start_ends_its_registration
     # claude never came up (bin/launcher refuses the launch and kills the session): 422 with the launcher's reason,
     # the registration ended — never a 201 with a registered owner nobody runs
     @launch_refused = { ok: false, status: 422,
@@ -722,7 +781,6 @@ req.values_at("path", "sessions")
     assert_equal [422, @launch_refused[:error]], [last_response.status, j["error"]]
     reg = Busyyaks::Kanban.store.sessions_t.where(session: "by_group_repo").order(:id).last
     refute_nil reg[:ended_at], "the refused start's registration is ended"
-
   end
 
   # U3, the operator: "Add naming to the busyyaks sessions … start with BY so we can easily identify and isolate them".
@@ -771,6 +829,10 @@ req.values_at("path", "sessions")
     api(:get, "/api/projects/no/such/sessions")
     assert_equal 404, last_response.status
 
+    assert_the_one_off_read_asks_the_launcher_nothing
+  end
+
+  def assert_the_one_off_read_asks_the_launcher_nothing
     # the page's one-off read carries no session list or launches (never refreshed) and asks the launcher nothing
     asked = @requests.size
     j = api(:get, "/api/projects/group/repo")

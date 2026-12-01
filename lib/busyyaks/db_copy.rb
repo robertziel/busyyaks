@@ -30,6 +30,20 @@ module Busyyaks
     BATCH = 500
     Report = Data.define(:table, :rows, :sha256)
 
+    # parents before children (the target's foreign keys); a cycle cannot be copied in order and is refused
+    def self.fk_order(db, tables)
+      deps = tables.to_h { |t| [t, db.foreign_key_list(t).map { _1[:table].to_sym }.uniq - [t]] }
+      order = []
+      until deps.empty?
+        ready = deps.select { |_, d| (d - order).empty? }.keys.sort
+        raise Refused, "foreign keys form a cycle among #{deps.keys.sort}" if ready.empty?
+
+        order.concat(ready)
+        ready.each { deps.delete(_1) }
+      end
+      order
+    end
+
     def initialize(source:, target:, migrate:, out: $stdout)
       @source_path = source
       @target = target
@@ -51,7 +65,7 @@ module Busyyaks
         @migrate.call
         dst.disconnect
         tables = same_schema!(src, dst)
-        order = fk_order(dst, tables)
+        order = self.class.fk_order(dst, tables)
         dst.transaction do
           dst.run("TRUNCATE #{order.map { dst.literal(_1) }.join(', ')} RESTART IDENTITY")
           order.each { |t| copy(src, dst, t) }
@@ -90,20 +104,6 @@ module Busyyaks
         raise Refused, "#{t}: columns differ: SQLite #{a} vs PostgreSQL #{b}" unless a == b
       end
       tables
-    end
-
-    # parents before children (the target's foreign keys); a cycle cannot be copied in order and is refused
-    def fk_order(db, tables)
-      deps = tables.to_h { |t| [t, db.foreign_key_list(t).map { _1[:table].to_sym }.uniq - [t]] }
-      order = []
-      until deps.empty?
-        ready = deps.select { |_, d| (d - order).empty? }.keys.sort
-        raise Refused, "foreign keys form a cycle among #{deps.keys.sort}" if ready.empty?
-
-        order.concat(ready)
-        ready.each { deps.delete(_1) }
-      end
-      order
     end
 
     def copy(src, dst, table)

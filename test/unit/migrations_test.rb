@@ -259,16 +259,7 @@ class MigrationsTest < Minitest::Test
   # saved after its own — then the pre-463 revision is the newest again
   def test_v12_lead_first_checks_rewrites_the_revision_and_rolls_back
     migrate(BEFORE_LEAD_FIRST)
-    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
-    old = fixture.merge("agent_types" => fixture["agent_types"].map do |t|
-      case t["key"]
-      when "lead" then t.merge("takes" => ["gate"])
-      when "worker" then t.except("under").merge("launcher_follows" => "lead", "spawn_launcher" => "fullclaude",
-                                                 "spawns_for" => %w[queued working review gate])
-      when "team" then t.except("under").merge("launcher_follows" => "lead")
-      else t.except("standalone")
-      end
-    end)
+    old = pre_lead_first_settings
     @db[:agent_settings].insert(doc: JSON.generate(old), author: "op", created_at: 1)
     migrate
     v12 = %i[lead_id needs_lead lead_key_digest]
@@ -283,6 +274,29 @@ class MigrationsTest < Minitest::Test
     doc = JSON.parse(newest[:doc])
     assert_equal [nil, "lead", "lead", nil], doc["agent_types"].map { |t| t["under"] }
     assert_equal [nil, nil, nil, true], doc["agent_types"].map { |t| t["standalone"] }
+    assert_rollback_refused_while_lead_first_is_in_use(row, newest)
+    migrate(BEFORE_LEAD_FIRST)
+    assert_empty @db.schema(:agent_sessions).map(&:first) & v12
+    back = @db[:agent_settings].reverse(:id).first
+    assert_equal ["migration 20261207463000 rollback", old], [back[:author], JSON.parse(back[:doc])]
+    migrate
+    assert_equal "lead", JSON.parse(@db[:agent_settings].reverse(:id).first[:doc])["agent_types"][1]["under"]
+  end
+
+  def pre_lead_first_settings
+    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
+    fixture.merge("agent_types" => fixture["agent_types"].map do |t|
+      case t["key"]
+      when "lead" then t.merge("takes" => ["gate"])
+      when "worker" then t.except("under").merge("launcher_follows" => "lead", "spawn_launcher" => "fullclaude",
+                                                 "spawns_for" => %w[queued working review gate])
+      when "team" then t.except("under").merge("launcher_follows" => "lead")
+      else t.except("standalone")
+      end
+    end)
+  end
+
+  def assert_rollback_refused_while_lead_first_is_in_use(row, newest)
     # refused while a session runs under a lead
     lead = @db[:agent_sessions].insert(row.merge(session: "l", type_key: "lead", agent_name: "claude-l"))
     w = @db[:agent_sessions].insert(row.merge(needs_lead: 1, lead_id: lead))
@@ -294,12 +308,6 @@ class MigrationsTest < Minitest::Test
     e = assert_raises(StandardError) { migrate(BEFORE_LEAD_FIRST) }
     assert_match(/rollback refused: agent settings revision\(s\) #{later} saved after migration 20261207463000/, e.message)
     @db[:agent_settings].where(id: later).delete
-    migrate(BEFORE_LEAD_FIRST)
-    assert_empty @db.schema(:agent_sessions).map(&:first) & v12
-    back = @db[:agent_settings].reverse(:id).first
-    assert_equal ["migration 20261207463000 rollback", old], [back[:author], JSON.parse(back[:doc])]
-    migrate
-    assert_equal "lead", JSON.parse(@db[:agent_settings].reverse(:id).first[:doc])["agent_types"][1]["under"]
   end
 
   # 2026-11-24, the operator: "add naming to the busyyaks sessions … start them with BY so we can easily identify and
@@ -474,14 +482,7 @@ class MigrationsTest < Minitest::Test
     out, = migrate(BEFORE_LOCAL)
     assert_includes applied, V3
     assert_includes out, "1 mirror boards reshaped: m/p"
-    cols = ->(slug) { @db[:board_columns].where(project_slug: slug).order(:position).select_map(%i[key type]) }
-    assert_equal [%w[backlog parked], %w[todo queued], %w[doing working], %w[qa review], %w[human_check gate],
-                  %w[ready gate], %w[merged done],], cols.("")
-    assert_equal cols.(""), cols.("plain")
-    assert_equal v3["columns"].map { |c| [c["key"], c["type"]] }, cols.("m/p")
-    # the catch-all "Move" split v19-safe: agents everywhere but Backlog, the operator from Backlog
-    assert_equal %w[Approve Merge Move Move],
-                 @db[:board_transitions].where(project_slug: "plain").order(:position).select_map(:name)
+    assert_the_boards_became_v3
     rows = @db[:cards].to_h { |c| [c[:id], c] }
     assert_equal ["doing", 50, "Which?"], rows[asked].values_at(:column, :asked_at, :question), "returned, flag kept"
     assert_equal ["qa", nil, nil], rows[stale].values_at(:column, :asked_at, :question), "an answered question loses its flag"
@@ -494,6 +495,17 @@ class MigrationsTest < Minitest::Test
     assert_equal [%w[human_check ready merged Approve]], b.approvals.map { |a| [a.from, a.to, a.then, a.name] }
     assert_equal %w[human_check ready], b.waiting
     assert_equal 3, store.board_of("m/p").approvals.size
+  end
+
+  def assert_the_boards_became_v3
+    cols = ->(slug) { @db[:board_columns].where(project_slug: slug).order(:position).select_map(%i[key type]) }
+    assert_equal [%w[backlog parked], %w[todo queued], %w[doing working], %w[qa review], %w[human_check gate],
+                  %w[ready gate], %w[merged done],], cols.("")
+    assert_equal cols.(""), cols.("plain")
+    assert_equal v3["columns"].map { |c| [c["key"], c["type"]] }, cols.("m/p")
+    # the catch-all "Move" split v19-safe: agents everywhere but Backlog, the operator from Backlog
+    assert_equal %w[Approve Merge Move Move],
+                 @db[:board_transitions].where(project_slug: "plain").order(:position).select_map(:name)
   end
 
   # ── local naming (20261130000000): the enrolment columns + the v3 private board's keys and labels ─────────
@@ -533,6 +545,10 @@ class MigrationsTest < Minitest::Test
     assert_equal ["own", "https://github.com/o/p_local.git"], @db[:projects].where(slug: "m/p").get(%i[local_mode local_repo])
     assert_equal 3, store.board_of("m/p").approvals.size
 
+    assert_local_naming_rolls_back(c, keys)
+  end
+
+  def assert_local_naming_rolls_back(c, keys)
     e = assert_raises(Sequel::Error) { migrate(BEFORE_LOCAL) }
     assert_match(/review_loop.columns names local_agent_review, which this rollback renames back .*restore the pre-#249/,
                  e.message)
@@ -592,10 +608,7 @@ class MigrationsTest < Minitest::Test
   # the cards in flight get the PRs the old lookup read as assignments (metadata prs.<role>), once
   def test_assigned_prs_carry_the_cards_in_flight_over
     migrate(BEFORE_PRS)
-    %w[m/p plain].each { |s| project(s) }
-    local_remote = "git@github.com:o/p_local.git"
-    @db[:projects].where(slug: "m/p").update(local_mode: "own", local_repo: local_remote, pr_remote: local_remote,
-                                             public_repo: "https://github.com/o/p.git")
+    enrol_mp_beside_plain
     lpr = "https://github.com/o/p_local/pull/5"
     ppr = "https://github.com/o/p/pull/9"
     local = card("m/p", "deploy_check", "local in pr_url", pr_url: lpr)
@@ -608,9 +621,7 @@ class MigrationsTest < Minitest::Test
     other = card("plain", "doing", "a PR of another repo", pr_url: "https://github.com/x/y/pull/1")
     junk = card("plain", "doing", "not a PR URL", pr_url: "https://github.com/x/y/pull/1/files")
     none = card("m/p", "doing", "no PR")
-    @db[:gh_pr_states].insert(repo: "o/p", ref: "head:o:pub/card-1", requested_at: 1)
-    @db[:gh_pr_states].insert(repo: "o/p", ref: "pr:9", requested_at: 1)
-    @db[:gh_pr_checks].insert(repo: "o/p", ref: "branch:card/1-x", requested_at: 1)
+    seed_github_reads
     out, = migrate(BEFORE_PR_LISTS)
     assert_includes out, "cards_assigned_prs: 4 card(s) carried over"
     meta = ->(id) { (m = @db[:cards].where(id: id).get(:metadata)) && JSON.parse(m) }
@@ -618,14 +629,31 @@ class MigrationsTest < Minitest::Test
     assert_equal({ "x" => 1, "prs" => { "local" => lpr, "public" => ppr } }, meta.(public), "local from the handoff")
     assert_equal({ "prs" => { "public" => "https://github.com/o/p/pull/8" } }, meta.(kept),
                  "an assigned role is kept")
-    assert_equal({ "prs" => { "pr" => "https://github.com/o/plain/pull/3" } }, meta.(plain))
-    assert_equal({ "prs" => { "pr" => "https://github.com/x/y/pull/1" } }, meta.(other), "its URL names the repo")
-    assert_nil meta.(junk)
-    assert_nil meta.(none)
+    assert_prs_of_other_cards(meta, plain, other, junk, none)
     assert_equal ["pr:9"], @db[:gh_pr_states].select_map(:ref)
     assert_empty @db[:gh_pr_checks].all
     migrate(BEFORE_PRS)
     assert_equal({ "prs" => { "local" => lpr } }, meta.(local), "down keeps the assignments")
+  end
+
+  def enrol_mp_beside_plain
+    %w[m/p plain].each { |s| project(s) }
+    local_remote = "git@github.com:o/p_local.git"
+    @db[:projects].where(slug: "m/p").update(local_mode: "own", local_repo: local_remote, pr_remote: local_remote,
+                                             public_repo: "https://github.com/o/p.git")
+  end
+
+  def seed_github_reads
+    @db[:gh_pr_states].insert(repo: "o/p", ref: "head:o:pub/card-1", requested_at: 1)
+    @db[:gh_pr_states].insert(repo: "o/p", ref: "pr:9", requested_at: 1)
+    @db[:gh_pr_checks].insert(repo: "o/p", ref: "branch:card/1-x", requested_at: 1)
+  end
+
+  def assert_prs_of_other_cards(meta, plain, other, junk, none)
+    assert_equal({ "prs" => { "pr" => "https://github.com/o/plain/pull/3" } }, meta.(plain))
+    assert_equal({ "prs" => { "pr" => "https://github.com/x/y/pull/1" } }, meta.(other), "its URL names the repo")
+    assert_nil meta.(junk)
+    assert_nil meta.(none)
   end
 
   # v15 adds cards.on_hold_at / on_hold_by; the rollback drops both (a held card is a live card again)
@@ -749,28 +777,12 @@ class MigrationsTest < Minitest::Test
   # the rollback goes back while every card fits {role => url}, and is refused naming the cards that do not
   def test_v14_prs_become_lists_and_roll_back_while_they_fit
     migrate(BEFORE_PR_LISTS)
-    project("m/p")
-    project("eng")
-    @db[:projects].where(slug: "m/p").update(local_mode: "own", local_repo: "https://github.com/o/p_local.git",
-                                             public_repo: "https://github.com/o/p.git")
-    @db[:projects].where(slug: "eng").update(local_mode: "own", local_repo: "https://github.com/o/eng_local.git",
-                                             public_repo: "https://github.com/o/eng.git")
+    enrol_mp_and_eng
     lpr = "https://github.com/o/p_local/pull/5"
     one = card("m/p", "doing", "one", metadata: JSON.generate("x" => 1, "prs" => { "local" => lpr }))
     @db[:card_activity].insert(card_id: one, kind: "update", body: "PR local: #{lpr}", author: "agent-1", created_at: 70)
-    # real-world values: text naming two PRs, and a legacy role key mapped by the PR's repo
-    old = card("m/p", "merged", "old", metadata: JSON.generate("prs" => {
-      "mirror" => "https://github.com/o/p_local/pull/7 (merged → a476b54) + /pull/10 (merged → dcefc04)",
-      "engine" => "https://github.com/o/eng/pull/2",
-    }))
-    # a `local` PR on a project that is not enrolled, in no role of the card →
-    # removed by the migration (logged), never active
-    project("plain")
-    @db[:projects].where(slug: "plain").update(remote: "https://github.com/o/fleet.git")
-    gone_card = card("plain", "todo", "gone",
-                     metadata: JSON.generate("prs" => {
-                                               "local" => "https://github.com/o/fleet_local/pull/4",
-                                             }))
+    old = card_with_legacy_prs
+    gone_card = card_with_a_pr_of_a_project_not_enrolled
     migrate
     meta = ->(id) { JSON.parse(@db[:cards].where(id: id).get(:metadata)) }
     assert_equal({ "x" => 1, "prs" => [{ "url" => lpr, "repo" => "o/p_local", "number" => 5, "role" => "local",
@@ -778,6 +790,44 @@ class MigrationsTest < Minitest::Test
     assert_equal [["local", "https://github.com/o/p_local/pull/7"], ["local", "https://github.com/o/p_local/pull/10"],
                   ["public", "https://github.com/o/eng/pull/2"],], meta.(old)["prs"].map { |e| e.values_at("role", "url") }
     @db[:cards].where(id: old).delete
+    assert_the_pr_of_a_project_not_enrolled_was_removed(gone_card, meta)
+    @db[:cards].where(id: gone_card).delete
+    assert_rollback_refused_with_two_prs_of_one_role(one, meta)
+    migrate(BEFORE_PR_LISTS)
+    assert_equal({ "x" => 1, "prs" => { "local" => lpr } }, meta.(one))
+    migrate
+    assert_equal "agent-1", meta.(one)["prs"].first["by"]
+  end
+
+  def enrol_mp_and_eng
+    project("m/p")
+    project("eng")
+    @db[:projects].where(slug: "m/p").update(local_mode: "own", local_repo: "https://github.com/o/p_local.git",
+                                             public_repo: "https://github.com/o/p.git")
+    @db[:projects].where(slug: "eng").update(local_mode: "own", local_repo: "https://github.com/o/eng_local.git",
+                                             public_repo: "https://github.com/o/eng.git")
+  end
+
+  def card_with_legacy_prs
+    # real-world values: text naming two PRs, and a legacy role key mapped by the PR's repo
+    card("m/p", "merged", "old", metadata: JSON.generate("prs" => {
+      "mirror" => "https://github.com/o/p_local/pull/7 (merged → a476b54) + /pull/10 (merged → dcefc04)",
+      "engine" => "https://github.com/o/eng/pull/2",
+    }))
+  end
+
+  def card_with_a_pr_of_a_project_not_enrolled
+    # a `local` PR on a project that is not enrolled, in no role of the card →
+    # removed by the migration (logged), never active
+    project("plain")
+    @db[:projects].where(slug: "plain").update(remote: "https://github.com/o/fleet.git")
+    card("plain", "todo", "gone",
+                     metadata: JSON.generate("prs" => {
+                                               "local" => "https://github.com/o/fleet_local/pull/4",
+                                             }))
+  end
+
+  def assert_the_pr_of_a_project_not_enrolled_was_removed(gone_card, meta)
     gone = meta.(gone_card)
     why = "v14: o/fleet_local is in no role this project reads (project not enrolled)"
     assert_equal [[], "migration", why],
@@ -785,7 +835,9 @@ class MigrationsTest < Minitest::Test
     assert_equal "PR local removed by the v14 migration: https://github.com/o/fleet_local/pull/4 — " \
                  "v14: o/fleet_local is in no role this project reads (project not enrolled)",
                  @db[:card_activity].where(card_id: gone_card, author: "migration").get(:body)
-    @db[:cards].where(id: gone_card).delete
+  end
+
+  def assert_rollback_refused_with_two_prs_of_one_role(one, meta)
     two = card("m/p", "doing", "two", metadata: JSON.generate("prs" => [
       { "url" => "https://github.com/o/p_local/pull/6", "role" => "local" },
       { "url" => "https://github.com/o/eng_local/pull/7", "role" => "local" },
@@ -794,10 +846,6 @@ class MigrationsTest < Minitest::Test
     assert_match(/cards #{two} hold several PRs of one role or unassigned PRs/, e.message)
     assert_equal "local", meta.(one)["prs"].first["role"], "a refused rollback writes nothing"
     @db[:cards].where(id: two).delete
-    migrate(BEFORE_PR_LISTS)
-    assert_equal({ "x" => 1, "prs" => { "local" => lpr } }, meta.(one))
-    migrate
-    assert_equal "agent-1", meta.(one)["prs"].first["by"]
   end
 
   # the PR base / draft / mergeable columns, and the CI poller's cached pages (read before it kept those

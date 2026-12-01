@@ -8,6 +8,7 @@ require "busyyaks/daily_report_settings_api"
 # host keys must equal an entry of the host allowlist (config/busyyaks.yml daily_report_runners).
 class DailyReportSettingsTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   S = Busyyaks::DailyReportSettings
   API = Busyyaks::DailyReportSettingsAPI
@@ -19,7 +20,6 @@ class DailyReportSettingsTest < Minitest::Test
           "runner" => { "type" => "hermes", "command" => "hermes", "home" => "/h/.hermes-busyyaks",
                         "max_children" => 16, }, }.freeze
 
-  def db = Hanami.app["db.gateway"].connection
   def doc = JSON.parse(JSON.generate(DOC))
   def save(d, base: S.current_id(db), runners: ALLOW)
     API.save({ "base" => base, "doc" => d }, by: "op", db: db, runners: runners)

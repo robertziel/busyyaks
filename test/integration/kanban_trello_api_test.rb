@@ -10,9 +10,10 @@ require "busyyaks/kanban"
 class KanbanTrelloApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
+  include JsonApi
   include SignIn
 
-  def app = Hanami.app
   def kb = Busyyaks::Kanban.default
 
   def setup
@@ -29,15 +30,6 @@ class KanbanTrelloApiTest < Minitest::Test
   def teardown
     FileUtils.rm_rf(@dir)
     super
-  end
-
-  def api(verb, path, body = nil)
-    headers = { "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json" }
-    headers["HTTP_X_CSRF_TOKEN"] = @csrf if @csrf
-    send(verb, path, body && JSON.generate(body), headers)
-    assert_equal "application/json", last_response.content_type.split(";").first,
-                 "#{verb} #{path}: #{last_response.body[0, 200]}"
-    JSON.parse(last_response.body)
   end
 
   def test_labels_endpoints_and_board_json
@@ -95,6 +87,10 @@ class KanbanTrelloApiTest < Minitest::Test
     j = api(:patch, "/api/checklists/#{cl['id']}", title: "Ship it")
     assert_equal "Ship it", j["card"]["checklists"][0]["title"]
 
+    assert_items_convert_and_checklists_delete(j, cl, item)
+  end
+
+  def assert_items_convert_and_checklists_delete(j, cl, item)
     last = j["card"]["checklists"][0]["items"][2]
     j = api(:post, "/api/checklist-items/#{last['id']}/convert")
     assert_equal [201, "d", "todo"], [last_response.status, j["created"]["title"], j["created"]["column"]]

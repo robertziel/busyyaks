@@ -25,7 +25,7 @@ class PumaConfigTest < Minitest::Test
       dsl = Class.new do
         %i[bind environment threads workers before_fork].each { |m| define_method(m) { |*| } }
       end.new
-      with_env(env) do
+      TestEnv.with(KEYS.to_h { |k| [k, nil] }.merge(env)) do
         assert_raises(KeyError, key) { dsl.instance_eval(read("config/puma.rb")) }
       end
     end
@@ -57,16 +57,5 @@ class PumaConfigTest < Minitest::Test
       assert_includes compose_vars, k
       assert_includes env_example, k
     end
-  end
-
-  private
-
-  def with_env(env)
-    saved = KEYS.to_h { |k| [k, ENV[k]] }
-    KEYS.each { |k| ENV.delete(k) }
-    env.each { |k, v| ENV[k] = v }
-    yield
-  ensure
-    saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
   end
 end

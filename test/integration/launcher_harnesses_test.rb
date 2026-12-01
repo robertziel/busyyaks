@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require_relative "../support/wait"
+require_relative "../support/launcher_env"
 require "tmpdir"
 require "fileutils"
 require "socket"
@@ -29,6 +30,18 @@ class LauncherHarnessesTest < Minitest::Test
       FileUtils.mkdir_p(File.dirname(File.join(@co, f)))
       FileUtils.cp_r(File.join(ROOT, f), File.join(@co, f))
     end
+    write_config
+    write_env
+    # the launch shell's profile: a function (hermes) and one allowlisted wrapper (localclaude)
+    File.write(File.join(@home, ".bashrc"), "echo profile noise\nhermes() { :; }\nlocalclaude() { claude \"$@\"; }\n")
+    stub("tmux", "exit 1")
+    # the version run sees only PATH + HOME: SECRET (the launcher's env) must not reach it
+    stub("claude", 'echo "2.1.9 (Claude Code) ${SECRET:-clean} $HOME"')
+    stub("codex", "exec sleep 600")
+    start
+  end
+
+  def write_config
     FileUtils.cp(File.join(ROOT, "test/fixtures/kanban.yml"), File.join(@co, "config/kanban.yml"))
     File.write(File.join(@co, "config/busyyaks.yml"), YAML.dump(
       "roots" => [{ "path" => "/projects", "prefix" => "" }], "search_depth" => 2,
@@ -40,21 +53,10 @@ class LauncherHarnessesTest < Minitest::Test
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
       "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "scopes" => nil }
     ))
-    File.write(File.join(@co, ".env"), <<~ENV)
-      PROJECTS_ROOT=#{File.join(@base, 'projects')}
-      PROJECTS_MOUNT=/projects
-      LAUNCHER_RUN_DIR=#{File.join(@base, 'run')}
-      LAUNCHER_STATE_DIR=#{File.join(@base, 'state')}
-      CLAUDE_SESSIONS_DIR=#{File.join(@base, 'sessions')}
-      CLAUDE_SESSION_URL=https://claude.example/{id}
-    ENV
-    # the launch shell's profile: a function (hermes) and one allowlisted wrapper (localclaude)
-    File.write(File.join(@home, ".bashrc"), "echo profile noise\nhermes() { :; }\nlocalclaude() { claude \"$@\"; }\n")
-    stub("tmux", "exit 1")
-    # the version run sees only PATH + HOME: SECRET (the launcher's env) must not reach it
-    stub("claude", 'echo "2.1.9 (Claude Code) ${SECRET:-clean} $HOME"')
-    stub("codex", "exec sleep 600")
-    start
+  end
+
+  def write_env
+    LauncherEnv.write(@co, base: @base)
   end
 
   def teardown

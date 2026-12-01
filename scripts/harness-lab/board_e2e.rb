@@ -296,6 +296,13 @@ class BoardE2E
       r = notify(PING_A)
       r["retry"] == true && r["error"].to_s.include?("dialog")
     end
+    denied_panel_keeps_the_line
+    both_pings_arrive_once
+    late_paste
+    draft_kept
+  end
+
+  def denied_panel_keeps_the_line
     tmux("send-keys", "-t", "=#{@worker}:", "4")
     wait("panel_denied_line_still_in_input", 45) { idle? && input_now(PING_A)[:state] == :ours }
     step("denied_panel_command_never_ran") { !mock_file?("race-ran") }
@@ -305,6 +312,9 @@ class BoardE2E
     end
     step("left_line_untouched_by_it") {
  input_now(PING_A)[:state] == :ours && copies("E2E_RACE_A").zero? && copies("E2E_RACE_B").zero? }
+  end
+
+  def both_pings_arrive_once
     delivered("left_ping_delivered_after_restart", PING_A)
     wait("left_ping_reached_model", 45) { copies("E2E_RACE_A") == 1 }
     wait("input_empty_after_it", 30) { idle? && input_now(PING_B)[:state] == :empty }
@@ -315,8 +325,6 @@ class BoardE2E
     step("exactly_one_copy_of_the_different_ping", copies("E2E_RACE_B").to_s) { copies("E2E_RACE_B") == 1 }
     glued = turns.any? { |t| Array(t["user"]).include?("E2E_RACE_A") && Array(t["user"]).include?("E2E_RACE_B") }
     step("the_two_pings_never_glued") { !glued }
-    late_paste
-    draft_kept
   end
 
   # the paste lands late (board_tmux_shim): inside the read-back window it is entered once; past it the ping fails for

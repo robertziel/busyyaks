@@ -12,9 +12,8 @@ require_relative "../support/fake_github"
 class GitHostsApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
   include SignIn
-
-  def app = Hanami.app
 
   def setup
     super

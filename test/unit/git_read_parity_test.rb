@@ -137,6 +137,31 @@ class GitReadParityTest < Minitest::Test
   end
 
   def test_scan_matches_the_cli_across_repo_states
+    d, remote = clone_ahead_of_its_upstream
+    make_dirty(d)
+    assert_parity(d, "dirty, ahead of upstream")
+    got = read("scan", d, **SCAN)
+    assert_equal({ "branch.main.pushRemote" => "mirror", "remote.pushDefault" => nil, "branch.main.remote" => "origin",
+                   "guard.mode" => "own", "guard.mirrorRemote" => nil, }, got["config"])
+    assert_equal({ "origin" => remote, "mirror" => "https://example.com/m.git" }, got["remotes"])
+
+    assert_parity_without_an_upstream_ref(d)
+
+    git!(d, "stash", "-q", "-u") # refs/stash is a ref too: --all reads it
+    assert_parity(d, "stashed")
+    git!(d, "checkout", "-q", "--detach", "HEAD~1")
+    assert_parity(d, "detached")
+    assert_equal [nil, git!(d, "rev-parse", "HEAD")], read("head", d).values_at("branch", "detached"),
+                 "the idle watch's head op says detached too, never a \"\" branch"
+    git!(d, "checkout", "-q", "--orphan", "fresh")
+    assert_parity(d, "unborn branch")
+
+    empty = File.join(@root, "empty")
+    git!(@root, "init", "-q", "-b", "trunk", empty)
+    assert_parity(empty, "no commit at all")
+  end
+
+  def clone_ahead_of_its_upstream
     remote = File.join(@root, "remote.git")
     git!(@root, "init", "-q", "--bare", "-b", "main", remote)
     d = File.join(@root, "work")
@@ -151,6 +176,10 @@ class GitReadParityTest < Minitest::Test
     git!(d, "config", "branch.main.pushRemote", "mirror")
     git!(d, "config", "guard.mode", "own")
     git!(d, "remote", "add", "mirror", "https://example.com/m.git")
+    [d, remote]
+  end
+
+  def make_dirty(d)
     # dirt: tracked change, staged new file, staged delete, untracked dir with files, ignored file
     File.write(File.join(d, "a.txt"), "2\n")
     File.write(File.join(d, "staged.txt"), "s\n")
@@ -164,12 +193,9 @@ class GitReadParityTest < Minitest::Test
     File.write(File.join(d, "editor.excluded-globally"), "x")
     FileUtils.mkdir_p(File.join(d, "scratch"))
     File.write(File.join(d, "scratch/s.excluded-globally"), "x")
-    assert_parity(d, "dirty, ahead of upstream")
-    got = read("scan", d, **SCAN)
-    assert_equal({ "branch.main.pushRemote" => "mirror", "remote.pushDefault" => nil, "branch.main.remote" => "origin",
-                   "guard.mode" => "own", "guard.mirrorRemote" => nil, }, got["config"])
-    assert_equal({ "origin" => remote, "mirror" => "https://example.com/m.git" }, got["remotes"])
+  end
 
+  def assert_parity_without_an_upstream_ref(d)
     # `git push -u <url>` stores the URL as the branch's remote (card #268): no remote-tracking upstream, git's @{u}
     # fails → unpushed unknown (nil); the same for a remote that was removed
     git!(d, "config", "branch.main.remote", "https://example.com/r.git")
@@ -178,19 +204,6 @@ class GitReadParityTest < Minitest::Test
     git!(d, "config", "branch.main.remote", "gone")
     assert_parity(d, "upstream remote removed")
     git!(d, "config", "branch.main.remote", "origin")
-
-    git!(d, "stash", "-q", "-u") # refs/stash is a ref too: --all reads it
-    assert_parity(d, "stashed")
-    git!(d, "checkout", "-q", "--detach", "HEAD~1")
-    assert_parity(d, "detached")
-    assert_equal [nil, git!(d, "rev-parse", "HEAD")], read("head", d).values_at("branch", "detached"),
-                 "the idle watch's head op says detached too, never a \"\" branch"
-    git!(d, "checkout", "-q", "--orphan", "fresh")
-    assert_parity(d, "unborn branch")
-
-    empty = File.join(@root, "empty")
-    git!(@root, "init", "-q", "-b", "trunk", empty)
-    assert_parity(empty, "no commit at all")
   end
 
   def test_churn_and_files_match_the_cli
@@ -213,6 +226,10 @@ class GitReadParityTest < Minitest::Test
     assert_equal want, got
     assert_includes(read("churn", d, shas: [s2])["files"], ["bin.dat", 0, 0, true, false])
 
+    assert_files_at_matches_the_cli(d, s4)
+  end
+
+  def assert_files_at_matches_the_cli(d, s4)
     refs = %w[side main HEAD]
     files = %w[side.txt app/moved.rb app/a.rb README.md app nope.txt]
     want = files.each_with_object({}) do |f, h|

@@ -249,59 +249,18 @@ module Busyyaks
       case name
       when "whats_new" then whats_new(day(a["date"]))
       when "daily_facts" then daily_facts(Integer(a.fetch("hours")), str!(a, "series"))
-      when "list_projects"
-        rows = store.projects(own: a["own"])
-        if a["active_days"]
-          cut = now.to_i - (Integer(a["active_days"]) * 86_400)
-          rows = rows.select { |p| p[:last_commit_at].to_i >= cut }
-        end
-        dump(rows.map { |p| project_row(p) })
-      when "project"
-        p = store.project(a.fetch("slug")) or raise ToolError, "no project #{a['slug']}"
-        dump(project: project_row(p),
-             commits: store.commits(slug: p[:slug], limit: Integer(a["limit"] || 50)).map { |c| commit_row(c) },
-             notes: store.notes(project_slug: p[:slug], limit: 20).map { |n| note_row(n) })
+      when "list_projects" then list_projects(a)
+      when "project" then project_facts(a)
       when "report_components" then ReportBlocks.catalog_markdown
-      when "check_report"
-        md = str!(a, "body_markdown")
-        html = Markdown.report(md, store)
-        unknown = html.scan(%r{<span class="tl-repo unknown"[^>]*>([^<]+)</span>}).flatten.uniq.map { |s| CGI.unescapeHTML(s) }
-        dump(broken: ReportBlocks.problems(md, Markdown.report_ctx(store)), untracked_repos: unknown,
-             github_unverified: ReportBlocks.github_unverified(md, gh_data.db, login: github_login))
-      when "github_network"
-        # no git host connected: a state the model reads and says, never an error that sinks the report
-        if github_login
-          feed = GithubNetwork::Feed.call(gh_data, login: github_login, hours: Integer(a.fetch("hours")), now: now.to_i)
-          dump(github_json(feed).merge(connected: true, block_markdown: GithubNetwork::Block.markdown(feed)))
-        else
-          dump(connected: false, reason: GitHosts.not_connected)
-        end
-      when "post_report"
-        id = store.add_report(date: day(a["date"]).iso8601, title: str!(a, "title"),
-                              body_md: str!(a, "body_markdown"), author: str!(a, "author"))
-        dump(id: id)
-      when "list_reports"
-        reports = store.reports(limit: Integer(a["limit"] || 20), date: a["date"])
-        dump(reports.map { |r| r.slice(:id, :date, :title, :author).merge(created_at: iso(r[:created_at])) })
-      when "get_report"
-        r = store.report(Integer(a.fetch("id"))) or raise ToolError, "no report #{a['id']}"
-        "# #{r[:title]}\n_#{r[:date]} · #{r[:author]}_\n\n#{r[:body_md]}"
-      when "add_note"
-        slug = a["project"]
-        raise ToolError, "no project #{slug}" if slug && !store.project(slug)
-
-        dump(id: store.add_note(body: str!(a, "body"), author: str!(a, "author"), project_slug: slug))
-      when "list_notes"
-        notes = store.notes(project_slug: a.key?("project") ? a["project"] : :any, limit: Integer(a["limit"] || 50))
-        dump(notes.map { |n| note_row(n) })
-      when "scan_now"
-        t = Busyyaks::Clock.monotonic
-        n = Scanner.new(config, store).run
-        dump(repos: n, seconds: (Busyyaks::Clock.monotonic - t).round(1))
-      when "daily_report_config"
-        # read fresh on every call (unless injected): a saved revision or an allowlist edit applies at the next tick
-        state, out = DailyReportSettings.resolve(store.db, (@config || Config.load).daily_report_runners)
-        dump(state == :ok ? { configured: true, config: out.to_h } : { configured: false, reason: out })
+      when "check_report" then check_report(a)
+      when "github_network" then github_network(a)
+      when "post_report" then post_report(a)
+      when "list_reports" then list_reports(a)
+      when "get_report" then get_report(a)
+      when "add_note" then add_note(a)
+      when "list_notes" then list_notes(a)
+      when "scan_now" then scan_now
+      when "daily_report_config" then daily_report_config
       when "kanban_spawn" then board_spawn(a)
       when "kanban_assign_worker" then board_assign(a)
       when "kanban_claim" then board_claim(a)
@@ -311,6 +270,80 @@ module Busyyaks
 
         kanban_tools.call(name, a)
       end
+    end
+
+    def list_projects(a)
+      rows = store.projects(own: a["own"])
+      if a["active_days"]
+        cut = now.to_i - (Integer(a["active_days"]) * 86_400)
+        rows = rows.select { |p| p[:last_commit_at].to_i >= cut }
+      end
+      dump(rows.map { |p| project_row(p) })
+    end
+
+    def project_facts(a)
+      p = store.project(a.fetch("slug")) or raise ToolError, "no project #{a['slug']}"
+      dump(project: project_row(p),
+           commits: store.commits(slug: p[:slug], limit: Integer(a["limit"] || 50)).map { |c| commit_row(c) },
+           notes: store.notes(project_slug: p[:slug], limit: 20).map { |n| note_row(n) })
+    end
+
+    def check_report(a)
+      md = str!(a, "body_markdown")
+      html = Markdown.report(md, store)
+      unknown = html.scan(%r{<span class="tl-repo unknown"[^>]*>([^<]+)</span>}).flatten.uniq.map { |s| CGI.unescapeHTML(s) }
+      dump(broken: ReportBlocks.problems(md, Markdown.report_ctx(store)), untracked_repos: unknown,
+           github_unverified: ReportBlocks.github_unverified(md, gh_data.db, login: github_login))
+    end
+
+    def github_network(a)
+      # no git host connected: a state the model reads and says, never an error that sinks the report
+      if github_login
+        feed = GithubNetwork::Feed.call(gh_data, login: github_login, hours: Integer(a.fetch("hours")), now: now.to_i)
+        dump(github_json(feed).merge(connected: true, block_markdown: GithubNetwork::Block.markdown(feed)))
+      else
+        dump(connected: false, reason: GitHosts.not_connected)
+      end
+    end
+
+    def post_report(a)
+      id = store.add_report(date: day(a["date"]).iso8601, title: str!(a, "title"),
+                            body_md: str!(a, "body_markdown"), author: str!(a, "author"))
+      dump(id: id)
+    end
+
+    def list_reports(a)
+      reports = store.reports(limit: Integer(a["limit"] || 20), date: a["date"])
+      dump(reports.map { |r| r.slice(:id, :date, :title, :author).merge(created_at: iso(r[:created_at])) })
+    end
+
+    def get_report(a)
+      r = store.report(Integer(a.fetch("id"))) or raise ToolError, "no report #{a['id']}"
+      "# #{r[:title]}\n_#{r[:date]} · #{r[:author]}_\n\n#{r[:body_md]}"
+    end
+
+    def add_note(a)
+      slug = a["project"]
+      raise ToolError, "no project #{slug}" if slug && !store.project(slug)
+
+      dump(id: store.add_note(body: str!(a, "body"), author: str!(a, "author"), project_slug: slug))
+    end
+
+    def list_notes(a)
+      notes = store.notes(project_slug: a.key?("project") ? a["project"] : :any, limit: Integer(a["limit"] || 50))
+      dump(notes.map { |n| note_row(n) })
+    end
+
+    def scan_now
+      t = Busyyaks::Clock.monotonic
+      n = Scanner.new(config, store).run
+      dump(repos: n, seconds: (Busyyaks::Clock.monotonic - t).round(1))
+    end
+
+    def daily_report_config
+      # read fresh on every call (unless injected): a saved revision or an allowlist edit applies at the next tick
+      state, out = DailyReportSettings.resolve(store.db, (@config || Config.load).daily_report_runners)
+      dump(state == :ok ? { configured: true, config: out.to_h } : { configured: false, reason: out })
     end
 
     # kanban_spawn: the board's rule for which type works a card's column (BoardAgents) first, then the
@@ -379,79 +412,9 @@ module Busyyaks
       commits = store.commits(since: from - (hours * 3600), limit: 1_000_000).select { |c| c[:committed_at] <= to }
       cur, prev = commits.partition { |c| c[:committed_at] >= from }
       prev_by = prev.group_by { |c| c[:project_slug] }
-      repos = cur.group_by { |c| c[:project_slug] }.map do |slug, cs|
-        # one order for subjects and churn.commits, stable on every database (same-second commits by sha)
-        cs = cs.sort_by { |c| [c[:committed_at], c[:sha]] }
-        p = store.project(slug)
-        { repo: slug, own: p && p[:own], branch: p && p[:branch],
-          detached_sha: p && p[:detached_sha], upstream: p && !p[:unpushed].nil?, commits: cs.size,
-          prev: (prev_by[slug] || []).size, mine: cs.count { |c| c[:mine] }, dirty: p && p[:dirty], unpushed: p && p[:unpushed],
-          dirty_paths: p && p[:dirty_paths] && JSON.parse(p[:dirty_paths]),
-          subjects: cs.map { |c| "#{c[:sha][0, 9]} #{c[:subject]}" },
-          churn: p ? churn(p[:path], cs.map { |c| c[:sha] }) : { error: "project #{slug} not in the store" }, }
-      end.sort_by { |r| -r[:commits] }
+      repos = cur.group_by { |c| c[:project_slug] }.map { |slug, cs| repo_facts(slug, cs, prev_by[slug] || []) }
+                 .sort_by { |r| -r[:commits] }
       projects = store.projects
-      dirty = projects.select { |p| p[:dirty].positive? }
-      unpushed = projects.select { |p| p[:unpushed].to_i.positive? }
-      week = to - (7 * 86_400)
-      no_up = projects.select { |p| p[:own] && p[:unpushed].nil? && p[:last_commit_at].to_i >= week }
-      kanban = Kanban.default
-      slugs = projects.map { |p| p[:slug] }
-      # the daily report's two "needs you" lists: the cards flagged needs_operator (an agent's open question, in whatever
-      # column) and the cards in the boards' gate columns (a check); a card only blocked_external waits for the world,
-      # not for the operator: its own list, never "needs you"
-      w = kanban.waiting_cards(slugs)
-      by_slug = w.by_slug
-      boards = w.boards
-      asks = []
-      checks = []
-      quiet = []
-      by_slug.each do |slug, cs|
-        cs.each do |c|
-          if kanban.needs_operator?(c) then asks << c
-          elsif boards[slug].gate?(c[:column]) then checks << c
-          elsif c[:progress_stale] then quiet << c # the progress watch's last step
-          end
-        end
-      end
-      questions = asks.map do |c|
-        { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
-          assignee: c[:assignee], owner_session: c[:owner_session],
-          needs_operator: !c[:asked_at].nil?, question: c[:question],
-          options: c[:question_options] && JSON.parse(c[:question_options]), asked_by: c[:asked_by],
-          asked: iso(c[:asked_at]),
-          blocked: c[:blocked_at] && { reason: c[:blocked_reason], url: c[:blocked_url], by: c[:blocked_author],
-                                       at: iso(c[:blocked_at]), }, }
-      end
-      human_check = checks.map do |c|
-        { card: c[:id], repo: c[:project_slug], title: c[:title], since: iso(c[:since]), assignee: c[:assignee],
-          priority: c[:priority], comments: c[:comments], }
-      end
-      # work cards with no progress for 3 × progress_watch.stale_minutes: they wait for the operator
-      no_progress = quiet.map do |c|
-        { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
-          reason: c[:progress_stale], owner_session: c[:owner_session], }
-      end
-      # gate cards whose Approve would not pass now: waiting for CI, not for the operator
-      waiting_for_ci = w.held.values.flatten.map do |c|
-        { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], hold: c[:gate_hold],
-          owner_session: c[:owner_session], }
-      end
-      # gate cards the operator approved that their agent carries on: waiting for the agent, not the operator
-      approved = w.approved.values.flatten.map do |c|
-        on = kanban.carried_on_json(c, boards[c[:project_slug]])
-        { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label],
-          approved: iso(c[:approved_at]), approved_by: c[:approved_by], owner_session: c[:owner_session],
-          next: on.fetch(:next_label), final: on.fetch(:final), }
-      end
-      blocked_external = w.external.values.flatten.map do |c|
-        { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
-          reason: c[:blocked_reason], url: c[:blocked_url], by: c[:blocked_author], owner_session: c[:owner_session], }
-      end
-      columns = kanban.counts(slugs: slugs).each_with_object(Hash.new(0)) do |(slug, cols), acc|
-        b = kanban.board_of(slug)
-        cols.each { |k, n| acc[b.label(k)] += n }
-      end
       before = store.reports(limit: 50).find do |r|
         r[:created_at] <= to && r[:title].start_with?(series) && !r[:title].match?(NOT_A_REPORT)
       end
@@ -460,24 +423,12 @@ module Busyyaks
            totals: { commits: cur.size, mine: cur.count { |c| c[:mine] }, repos_active: repos.size },
            previous_window: { commits: prev.size, mine: prev.count { |c| c[:mine] }, repos_active: prev_by.size },
            repos: repos,
-           pending: { dirty_files: dirty.sum { |p| p[:dirty] }, dirty_repos: dirty.size,
-                      unpushed_commits: unpushed.sum { |p| p[:unpushed] }, unpushed_repos: unpushed.size,
-                      no_upstream_active_own: no_up.map { |p| p[:slug] },
-                      top: (dirty | unpushed).sort_by { |p| -(p[:dirty] + p[:unpushed].to_i) }.first(10)
-                                             .map { |p| { repo: p[:slug], dirty: p[:dirty], unpushed: p[:unpushed] } }, },
-           human_input: questions,
-           human_check: human_check,
-           no_progress: no_progress,
-           waiting_for_ci: waiting_for_ci,
-           blocked_external: blocked_external,
-           approved: approved,
-           kanban_columns: columns,
+           pending: pending_facts(projects, to - (7 * 86_400)),
+           **board_facts(projects.map { |p| p[:slug] }),
            previous_report: before && { id: before[:id], title: before[:title], created_at: iso(before[:created_at]),
                                         figures: ReportBlocks.digest(before[:body_md], Markdown.report_ctx(store))[:figures], },
            last_scan: ScanFreshness.json(scan, interval: @scan_interval.call, now: now))
     end
-
-    private
 
     # Lines changed by exactly these commits, computed here so the report model never adds numbers up:
     # {files, add, del, top, binary, commits} (top = the 4 busiest top-level dirs by lines; commits = per commit its
@@ -503,6 +454,110 @@ module Busyyaks
                                               more: [c["paths"].size - CHURN_PATHS_MAX, 0].max, } }, }
     rescue GitRead::Failed => e
       { error: e.message[0, 300] }
+    end
+
+    private
+
+    # one repo's commits of the window; prev = its commits of the window before
+    def repo_facts(slug, cs, prev)
+      # one order for subjects and churn.commits, stable on every database (same-second commits by sha)
+      cs = cs.sort_by { |c| [c[:committed_at], c[:sha]] }
+      p = store.project(slug)
+      { repo: slug, own: p && p[:own], branch: p && p[:branch],
+        detached_sha: p && p[:detached_sha], upstream: p && !p[:unpushed].nil?, commits: cs.size,
+        prev: prev.size, mine: cs.count { |c| c[:mine] }, dirty: p && p[:dirty], unpushed: p && p[:unpushed],
+        dirty_paths: p && p[:dirty_paths] && JSON.parse(p[:dirty_paths]),
+        subjects: cs.map { |c| "#{c[:sha][0, 9]} #{c[:subject]}" },
+        churn: p ? churn(p[:path], cs.map { |c| c[:sha] }) : { error: "project #{slug} not in the store" }, }
+    end
+
+    def pending_facts(projects, week)
+      dirty = projects.select { |p| p[:dirty].positive? }
+      unpushed = projects.select { |p| p[:unpushed].to_i.positive? }
+      no_up = projects.select { |p| p[:own] && p[:unpushed].nil? && p[:last_commit_at].to_i >= week }
+      { dirty_files: dirty.sum { |p| p[:dirty] }, dirty_repos: dirty.size,
+        unpushed_commits: unpushed.sum { |p| p[:unpushed] }, unpushed_repos: unpushed.size,
+        no_upstream_active_own: no_up.map { |p| p[:slug] },
+        top: (dirty | unpushed).sort_by { |p| -(p[:dirty] + p[:unpushed].to_i) }.first(10)
+                               .map { |p| { repo: p[:slug], dirty: p[:dirty], unpushed: p[:unpushed] } }, }
+    end
+
+    # the boards' lists for the daily report. The two "needs you" ones: the cards flagged needs_operator (an agent's open
+    # question, in whatever column) and the cards in the boards' gate columns (a check); a card only blocked_external
+    # waits for the world, not for the operator: its own list, never "needs you"
+    def board_facts(slugs)
+      kanban = Kanban.default
+      w = kanban.waiting_cards(slugs)
+      asks, checks, quiet = waiting_lists(kanban, w)
+      { human_input: asks.map { |c| question_fact(c) }, human_check: checks.map { |c| check_fact(c) },
+        # work cards with no progress for 3 × progress_watch.stale_minutes: they wait for the operator
+        no_progress: quiet.map { |c| quiet_fact(c) },
+        # gate cards whose Approve would not pass now: waiting for CI, not for the operator
+        waiting_for_ci: w.held.values.flatten.map { |c| held_fact(c) },
+        blocked_external: w.external.values.flatten.map { |c| external_fact(c) },
+        # gate cards the operator approved that their agent carries on: waiting for the agent
+        approved: w.approved.values.flatten.map { |c| approved_fact(c, kanban, w.boards) },
+        kanban_columns: column_counts(kanban, slugs), }
+    end
+
+    # → [cards with an open question, cards in a gate, cards with no progress]
+    def waiting_lists(kanban, w)
+      asks = []
+      checks = []
+      quiet = []
+      w.by_slug.each do |slug, cs|
+        cs.each do |c|
+          if kanban.needs_operator?(c) then asks << c
+          elsif w.boards[slug].gate?(c[:column]) then checks << c
+          elsif c[:progress_stale] then quiet << c # the progress watch's last step
+          end
+        end
+      end
+      [asks, checks, quiet]
+    end
+
+    def question_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+        assignee: c[:assignee], owner_session: c[:owner_session],
+        needs_operator: !c[:asked_at].nil?, question: c[:question],
+        options: c[:question_options] && JSON.parse(c[:question_options]), asked_by: c[:asked_by],
+        asked: iso(c[:asked_at]),
+        blocked: c[:blocked_at] && { reason: c[:blocked_reason], url: c[:blocked_url], by: c[:blocked_author],
+                                     at: iso(c[:blocked_at]), }, }
+    end
+
+    def check_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], since: iso(c[:since]), assignee: c[:assignee],
+        priority: c[:priority], comments: c[:comments], }
+    end
+
+    def quiet_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+        reason: c[:progress_stale], owner_session: c[:owner_session], }
+    end
+
+    def held_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], hold: c[:gate_hold],
+        owner_session: c[:owner_session], }
+    end
+
+    def approved_fact(c, kanban, boards)
+      on = kanban.carried_on_json(c, boards[c[:project_slug]])
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label],
+        approved: iso(c[:approved_at]), approved_by: c[:approved_by], owner_session: c[:owner_session],
+        next: on.fetch(:next_label), final: on.fetch(:final), }
+    end
+
+    def external_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+        reason: c[:blocked_reason], url: c[:blocked_url], by: c[:blocked_author], owner_session: c[:owner_session], }
+    end
+
+    def column_counts(kanban, slugs)
+      kanban.counts(slugs: slugs).each_with_object(Hash.new(0)) do |(slug, cols), acc|
+        b = kanban.board_of(slug)
+        cols.each { |k, n| acc[b.label(k)] += n }
+      end
     end
 
     def store = (@store ||= Store.default)

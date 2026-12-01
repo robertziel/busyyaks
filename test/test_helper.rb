@@ -5,6 +5,11 @@ require "hanami/prepare"
 require "minitest/autorun"
 require "busyyaks/store"
 require_relative "support/sign_in"
+require_relative "support/hanami_app"
+require_relative "support/refusal"
+require_relative "support/env"
+require_relative "support/json_api"
+require_relative "support/mcp_server_case"
 
 # config/busyyaks.yml `launch` for a test Config: no trusted paths, the one plain-claude invocation
 LAUNCH_CLAUDE = {

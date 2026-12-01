@@ -18,6 +18,8 @@ require_relative "../support/auto_loaded"
 # does (a writer on this worker's WRITER_SOCKET) and stages a launch the way bin/launcher does.
 class ProjectAgentRulesTest < Minitest::Test
   include DBReset
+  include McpServerCase
+  include HanamiDb
 
   API = Busyyaks::ProjectAgentRulesAPI
   F = Busyyaks::AgentRuleFiles
@@ -27,7 +29,6 @@ class ProjectAgentRulesTest < Minitest::Test
   TYPES = %w[lead worker team plain].freeze
   # what a project's agents/<type>.md may hold so a launch of the type still starts (busyyaks's own share taken off)
   BUDGET = S.project_budget(checkout: ROOT, types: TYPES, settings: SKILLS).freeze
-  def db = Hanami.app["db.gateway"].connection
 
   def setup
     super
@@ -192,9 +193,7 @@ class ProjectAgentRulesTest < Minitest::Test
     auto = AUTO_LOADED + %w[SKILL.md settings.json plugin.json]
     assert_empty(tree("app").select { |f| f.split("/").intersect?(auto) })
 
-    mcp = Rack::MockRequest.new(Busyyaks::McpServer.new(token: "t" * 40, report_token: "r" * 40, board_token: "b" * 40,
-                                                        scan_interval: -> { 60 }, store: store, config: nil,
-                                                        sessions: -> { [] }))
+    mcp = Rack::MockRequest.new(mcp_server(sessions: -> { [] }))
     # a terminal session's MCP is the user-scope one (MCP_TOKEN); a launched session's is the board's (MCP_BOARD_TOKEN):
     # neither answers with the files — they reach a session only as its staged skill
     %w[t b].each do |token|
@@ -225,6 +224,10 @@ class ProjectAgentRulesTest < Minitest::Test
     assert_equal "left: config/busyyaks.yml skills.project is deny", status
     refute_includes entry, "APP-LEAD"
 
+    assert_the_page_says_what_launches_do(why)
+  end
+
+  def assert_the_page_says_what_launches_do(why)
     @launcher = answer("left: #{why}")
     layers = { "lead" => { "start" => [], "on_demand" => [] } }
     assert_equal({ state: "left", reason: why, budget: BUDGET, replace_budget: REPLACE_BUDGET, layers: layers,
@@ -319,12 +322,7 @@ class ProjectAgentRulesTest < Minitest::Test
   # but still in git is said
   def test_every_file_in_a_projects_busyyaks_is_editable_in_the_web
     dir = File.join(repo("app"), ".busyyaks/skills")
-    FileUtils.mkdir_p(File.join(dir, "deploy/deep"))
-    File.write(File.join(dir, "deploy/SKILL.md"), "---\nname: deploy\ndescription: how we deploy\n---\nSteps.\n")
-    File.write(File.join(dir, "deploy/hosts.md"), "- one\n")
-    File.write(File.join(dir, "deploy/deep/x.md"), "nested\n")
-    FileUtils.mkdir_p(File.join(dir, "agents"))
-    File.write(File.join(dir, "agents/worker.md"), "w\n")
+    write_a_layer_with_a_nested_dir(dir)
     body = show.last
     assert_equal %w[agents/worker.md deploy/SKILL.md deploy/hosts.md], body[:files].keys.sort
     assert_match(/deploy\/deep is not a regular file/, body[:errors]["deploy/deep"])
@@ -348,6 +346,19 @@ class ProjectAgentRulesTest < Minitest::Test
                  error(save({ "notes/SKILL.md" => "---\nname: other\ndescription: n\n---\nN.\n" }).last))
     assert_match(/deploy\/SKILL\.md missing/, error(save({ "deploy/SKILL.md" => nil }).last))
     assert File.exist?(File.join(dir, "deploy/SKILL.md"))
+    assert_the_page_says_a_removed_file_is_still_in_git
+  end
+
+  def write_a_layer_with_a_nested_dir(dir)
+    FileUtils.mkdir_p(File.join(dir, "deploy/deep"))
+    File.write(File.join(dir, "deploy/SKILL.md"), "---\nname: deploy\ndescription: how we deploy\n---\nSteps.\n")
+    File.write(File.join(dir, "deploy/hosts.md"), "- one\n")
+    File.write(File.join(dir, "deploy/deep/x.md"), "nested\n")
+    FileUtils.mkdir_p(File.join(dir, "agents"))
+    File.write(File.join(dir, "agents/worker.md"), "w\n")
+  end
+
+  def assert_the_page_says_a_removed_file_is_still_in_git
     # removed and committed before: git still holds it — the page says so
     git("add", ".busyyaks")
     git("commit", "-q", "-m", "skills")
@@ -448,6 +459,18 @@ save({ "lead" => "two\n", "worker" => "w\n" }).last[:git])
     assert_equal({ "agents/lead.md" => "deleted", "agents/worker.md" => "untracked" }, save({ "lead" => nil }).last[:git])
     assert_equal({ "agents/lead.md" => "committed", "agents/worker.md" => "untracked" }, save({ "lead" => "one\n" }).last[:git],
                  "the committed bytes again: no change left")
+    assert_an_unreadable_file_has_no_git_state
+    # a file git's ignore rules hide will not be committed: said as ignored, never "commit it"
+    File.write(File.join(repo("app"), ".gitignore"), ".busyyaks/skills/agents/team.md\n")
+    assert_equal "ignored", save({ "team" => "t\n" }).last[:git]["agents/team.md"]
+    # git cannot be read (not a repo): said, never guessed
+    FileUtils.rm_rf(File.join(repo("other"), ".git"))
+    body = show("other").last
+    assert_equal({}, body[:git])
+    assert_match(/\S/, body[:git_error])
+  end
+
+  def assert_an_unreadable_file_has_no_git_state
     # a committed file that is there but cannot be read here (not UTF-8, over the limit): its editor says why — it is
     # never called "deleted"
     git("add", ".busyyaks/skills/agents")
@@ -465,14 +488,6 @@ save({ "lead" => "two\n", "worker" => "w\n" }).last[:git])
     assert_equal 422, status
     assert_match(/worker\.md is 70000 bytes, over skills.max_bytes/, error(body))
     File.write(file("app", "worker"), "w\n")
-    # a file git's ignore rules hide will not be committed: said as ignored, never "commit it"
-    File.write(File.join(repo("app"), ".gitignore"), ".busyyaks/skills/agents/team.md\n")
-    assert_equal "ignored", save({ "team" => "t\n" }).last[:git]["agents/team.md"]
-    # git cannot be read (not a repo): said, never guessed
-    FileUtils.rm_rf(File.join(repo("other"), ".git"))
-    body = show("other").last
-    assert_equal({}, body[:git])
-    assert_match(/\S/, body[:git_error])
   end
 
   # a write that fails on the way leaves every file as it was — or names the ones it could not put back
@@ -483,15 +498,7 @@ save({ "lead" => "two\n", "worker" => "w\n" }).last[:git])
     change = ->(texts) { texts.to_h { |t, body|
  [path(t), { "base" => (b = F.read_bytes(project, path(t), SKILLS)) && F.sha(b), "body" => body }] } }
     F.write!(project, change.({ "lead" => "one\n", "worker" => "w\n" }), types: types, settings: SKILLS, check: ok)
-    # the disk fails before anything is written (reading the current files): refused, nothing touched
-    F.stub(:read_bytes, ->(*) { raise Errno::EACCES, "lead.md" }) do
-      e = assert_raises(F::Refused) do
-        F.write!(project, { "agents/lead.md" => { "base" => nil, "body" => "x\n" } }, types: types, settings: SKILLS,
-                                                                                     check: ok)
-      end
-      assert_match(/\Anot written \(Permission denied.*\): every file is as it was\z/, e.message)
-    end
-    assert_equal "one\n", File.read(file("app", "lead"))
+    assert_a_failed_read_touches_nothing(project, types, ok)
     # the second file fails: the first is put back
     real = F.method(:put)
     fail_worker = lambda do |pr, path, text|
@@ -513,6 +520,18 @@ save({ "lead" => "two\n", "worker" => "w\n" }).last[:git])
       assert_match(%r{and \.busyyaks/skills/agents/lead\.md could not be put back: it holds the new text}, e.message)
     end
     assert_equal "two\n", File.read(file("app", "lead"))
+  end
+
+  def assert_a_failed_read_touches_nothing(project, types, ok)
+    # the disk fails before anything is written (reading the current files): refused, nothing touched
+    F.stub(:read_bytes, ->(*) { raise Errno::EACCES, "lead.md" }) do
+      e = assert_raises(F::Refused) do
+        F.write!(project, { "agents/lead.md" => { "base" => nil, "body" => "x\n" } }, types: types, settings: SKILLS,
+                                                                                     check: ok)
+      end
+      assert_match(/\Anot written \(Permission denied.*\): every file is as it was\z/, e.message)
+    end
+    assert_equal "one\n", File.read(file("app", "lead"))
   end
 
   # a file within skills.max_bytes can still push a launch's entry skill (busyyaks's core + agents/<type>.md + the

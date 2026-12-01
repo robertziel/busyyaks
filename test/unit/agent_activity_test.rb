@@ -110,6 +110,12 @@ class AgentActivityTest < Minitest::Test
       a = A.claude(turn.(line), at.(13, 31))
       assert_equal ["background", nil], a.values_at(:phase, :elapsed_s), line
     end
+    assert_a_notice_is_stepped_over(turn, at)
+    # a live turn's elapsed is its status line's, never the done line's
+    assert_equal 72, A.claude(screen("claude_background_tasks_turn"), at.(13, 31))[:elapsed_s]
+  end
+
+  def assert_a_notice_is_stepped_over(turn, at)
     # a right-aligned notice under the turn-end line (captured from a real pane) is stepped over, nothing else
     assert_equal({ phase: "background", background: "2 shells", elapsed_s: 4124 },
                  A.claude(screen("claude_background_notice"), Time.new(2026, 11, 26, 14, 24, 44, "+01:00"))
@@ -117,8 +123,6 @@ class AgentActivityTest < Minitest::Test
     notice = "#{' ' * 40}✔ Update installed · Restart to update"
     assert_equal 397, A.claude(turn.("✻ Brewed for 2s · done 1:25 PM\n#{notice}\n#{notice}"), at.(13, 31))[:elapsed_s]
     assert_nil A.claude(turn.("✻ Brewed for 2s · done 1:25 PM\n● A later line of the transcript."), at.(13, 31))[:elapsed_s]
-    # a live turn's elapsed is its status line's, never the done line's
-    assert_equal 72, A.claude(screen("claude_background_tasks_turn"), at.(13, 31))[:elapsed_s]
   end
 
   def test_mcp_tasks_still_running_read_as_a_tool

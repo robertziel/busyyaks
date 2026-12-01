@@ -8,6 +8,7 @@ require "busyyaks/runtime_settings_api"
 # config/runtime.template.yml; every reader asks the current revision at each use.
 class RuntimeSettingsTest < Minitest::Test
   include DBReset
+  include HanamiDb
 
   S = Busyyaks::RuntimeSettings
   API = Busyyaks::RuntimeSettingsAPI
@@ -16,7 +17,6 @@ class RuntimeSettingsTest < Minitest::Test
           "github_ci_interval_seconds" => 60, "notifier_interval_seconds" => 5, "notifier_watch_seconds" => 30,
           "watchdog_grace_seconds" => 60, }.freeze
 
-  def db = Hanami.app["db.gateway"].connection
   def save(d, base: S.current_id(db)) = API.save({ "base" => base, "doc" => d }, by: "op", db: db)
 
   def test_the_migration_seeded_the_template_which_holds_the_values_env_example_shipped

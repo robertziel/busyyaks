@@ -6,8 +6,7 @@ require "busyyaks/project_rename"
 # a renamed project directory keeps its board, cards, commits and history under the new slug.
 class ProjectRenameTest < Minitest::Test
   include DBReset
-
-  def db = Hanami.app["db.gateway"].connection
+  include HanamiDb
 
   def project(slug)
     store.upsert_project(slug: slug, path: "/p/#{slug}", remote: "https://github.com/o/#{slug}.git",

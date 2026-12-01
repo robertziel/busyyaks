@@ -212,15 +212,19 @@ class GithubHookTest < Minitest::Test
     assert_nil dirty(:gh_pr_states, s1)
     assert_nil dirty(:gh_pr_checks, c1)
 
+    assert_a_mark_set_while_polled_is_kept(s2)
+    # a full run reads every wanted row and clears their marks too
+    assert_equal 2, states.run
+    assert_nil dirty(:gh_pr_states, s2)
+  end
+
+  def assert_a_mark_set_while_polled_is_kept(s2)
     # a hook landing while the row is polled keeps its mark: the clear names the counter it selected
     H.clean(@db[:gh_pr_states], { id: s2, dirty: 1 })
     H.bump(@db[:gh_pr_states].where(id: s2))
     H.bump(@db[:gh_pr_states].where(id: s2))
     H.clean(@db[:gh_pr_states], { id: s2, dirty: 1 })
     assert_equal 2, dirty(:gh_pr_states, s2)
-    # a full run reads every wanted row and clears their marks too
-    assert_equal 2, states.run
-    assert_nil dirty(:gh_pr_states, s2)
   end
 
   # a hook landing while the pass that makes a row final reads it leaves a mark no later pass reads: the next pass

@@ -143,6 +143,9 @@ module Busyyaks
       end
     end
 
+    # Forgets the memoised policy: the next read takes the env as it is then (a test that sets its own).
+    def reset_policy! = MEMO.synchronize { @policy = nil }
+
     # A store over the app's connection (or any Sequel db, with a settable clock — tests).
     def store(conn = db, clock: -> { Busyyaks::Clock.epoch })
       boards = ->(slug) { conn[:projects].where(slug: slug.to_s).any? }

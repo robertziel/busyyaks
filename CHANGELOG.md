@@ -14,6 +14,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Modal backdrops (the agent drawer, Clear idle, search) follow the skin: a new `--scrim` token, set by both base skins.
+- Lint: RuboCop fails on a method over 30 lines, tests included (`Metrics/MethodLength`); the long methods and the two largest test files are split, with no change in behaviour.
 
 ## [0.3.1] - 2026-11-28
 

@@ -18,19 +18,8 @@ class DailyReportRunnerTest < Minitest::Test
       stub = File.join(d, "stub")
       token = "tok-#{'s' * 40}"
       File.write(File.join(d, "token"), token)
-      # the stub (Hermes) records whether it got the bearer in its environment, and every cmdline on the box that
-      # holds it while the runner runs (its own process tree included)
-      File.write(stub, <<~SH)
-        #!/bin/sh
-        [ "$BUSYYAKS_MCP_TOKEN" = "$(cat #{d}/token)" ] && echo env-ok > #{d}/probe
-        grep -l -a -F -f #{d}/token /proc/[0-9]*/cmdline 2>/dev/null >> #{d}/probe
-        printf '%s\n' "HOME=$HERMES_HOME" "$@"
-      SH
-      File.chmod(0o755, stub)
-      env = { "DAY" => "2026-01-15", "GATEWAY" => "http://g/v1", "LEAD_MODEL" => "lead-m", "AGENT_MODEL" => "child-m",
-              "CONTEXT_LENGTH" => "4096", "MCP_URL" => "http://m/mcp", "BUSYYAKS_MCP_TOKEN_FILE" => "#{d}/token",
-              "USAGE_FILE" => "#{d}/u.json", "BUSYYAKS_DIR" => ROOT, "RUNNER_COMMAND" => stub,
-              "RUNNER_HOME" => "#{d}/home", "RUNNER_MAX_CHILDREN" => "3", "PATH" => "#{RbConfig::CONFIG["bindir"]}:/usr/bin:/bin", }
+      write_hermes_stub(d, stub)
+      env = hermes_env(d, stub)
       out, err, st = Open3.capture3(env, File.join(ROOT, "bin/daily-report-runners/hermes"), unsetenv_others: true)
       assert st.success?, err
       assert_equal "env-ok\n", File.read("#{d}/probe"), "the bearer reaches Hermes's env and no cmdline holds it"
@@ -41,25 +30,52 @@ class DailyReportRunnerTest < Minitest::Test
       assert_includes lines[2], "daily reporter for 2026-01-15"
       assert_equal ["--ignore-rules", "-t", "delegation,busyyaks", "--usage-file", "#{d}/u.json"], lines.last(5),
                    "toolsets: delegation + the busyyaks MCP only — no terminal"
-      prompt = lines[2..-6].join("\n")
-      assert_includes prompt, %(toolsets=["busyyaks"]), "children get the busyyaks MCP only"
-      refute_match(/git -C|toolsets=\["terminal"\]|PROJECTS_(ROOT|MOUNT)/, prompt)
-      assert_includes prompt, "dirty_paths"
-      assert_includes prompt, "churn.commits"
-      y = File.read("#{d}/home/config.yaml")
-      assert_includes y, %(default: "lead-m")
-      assert_includes y, %(model: "child-m")
-      assert_includes y, "context_length: 4096"
-      assert_includes y, "max_concurrent_children: 3"
-      refute_match(/hooks|pre_tool_call|terminal|process_manage|guard/, y, "no hook and no terminal in the generated config")
-      assert_equal 3, y.scan(%(base_url: "http://g/v1")).size, "lead, children and compression all on the gateway"
-      assert_equal 2, y.scan("fallback_providers: []").size
-      # Hermes gets exactly the busyyaks tools its prompt calls, all within the report token's REPORT_TOOLS
-      include = YAML.safe_load(y).dig("mcp_servers", "busyyaks", "tools", "include")
-      used = File.read(File.join(ROOT, "bin/daily-report-runners/hermes")).scan(/mcp__busyyaks__([a-z_]+)/).flatten.uniq
-      assert_equal used.sort, include.sort
-      assert_empty include - Busyyaks::McpServer::REPORT_TOOLS
+      assert_the_prompt_needs_no_terminal(lines)
+      assert_the_generated_config(d)
     end
+  end
+
+  def write_hermes_stub(d, stub)
+    # the stub (Hermes) records whether it got the bearer in its environment, and every cmdline on the box that
+    # holds it while the runner runs (its own process tree included)
+    File.write(stub, <<~SH)
+      #!/bin/sh
+      [ "$BUSYYAKS_MCP_TOKEN" = "$(cat #{d}/token)" ] && echo env-ok > #{d}/probe
+      grep -l -a -F -f #{d}/token /proc/[0-9]*/cmdline 2>/dev/null >> #{d}/probe
+      printf '%s\n' "HOME=$HERMES_HOME" "$@"
+    SH
+    File.chmod(0o755, stub)
+  end
+
+  def hermes_env(d, stub)
+    { "DAY" => "2026-01-15", "GATEWAY" => "http://g/v1", "LEAD_MODEL" => "lead-m", "AGENT_MODEL" => "child-m",
+      "CONTEXT_LENGTH" => "4096", "MCP_URL" => "http://m/mcp", "BUSYYAKS_MCP_TOKEN_FILE" => "#{d}/token",
+      "USAGE_FILE" => "#{d}/u.json", "BUSYYAKS_DIR" => ROOT, "RUNNER_COMMAND" => stub,
+      "RUNNER_HOME" => "#{d}/home", "RUNNER_MAX_CHILDREN" => "3", "PATH" => "#{RbConfig::CONFIG["bindir"]}:/usr/bin:/bin", }
+  end
+
+  def assert_the_prompt_needs_no_terminal(lines)
+    prompt = lines[2..-6].join("\n")
+    assert_includes prompt, %(toolsets=["busyyaks"]), "children get the busyyaks MCP only"
+    refute_match(/git -C|toolsets=\["terminal"\]|PROJECTS_(ROOT|MOUNT)/, prompt)
+    assert_includes prompt, "dirty_paths"
+    assert_includes prompt, "churn.commits"
+  end
+
+  def assert_the_generated_config(d)
+    y = File.read("#{d}/home/config.yaml")
+    assert_includes y, %(default: "lead-m")
+    assert_includes y, %(model: "child-m")
+    assert_includes y, "context_length: 4096"
+    assert_includes y, "max_concurrent_children: 3"
+    refute_match(/hooks|pre_tool_call|terminal|process_manage|guard/, y, "no hook and no terminal in the generated config")
+    assert_equal 3, y.scan(%(base_url: "http://g/v1")).size, "lead, children and compression all on the gateway"
+    assert_equal 2, y.scan("fallback_providers: []").size
+    # Hermes gets exactly the busyyaks tools its prompt calls, all within the report token's REPORT_TOOLS
+    include = YAML.safe_load(y).dig("mcp_servers", "busyyaks", "tools", "include")
+    used = File.read(File.join(ROOT, "bin/daily-report-runners/hermes")).scan(/mcp__busyyaks__([a-z_]+)/).flatten.uniq
+    assert_equal used.sort, include.sort
+    assert_empty include - Busyyaks::McpServer::REPORT_TOOLS
   end
 
   # the host side runs no git either: no git call, no repo path handed to the runner

@@ -10,6 +10,7 @@ require "busyyaks/project_agents_file"
 # brief), which type or role each column takes. Every value is checked whole; anything unknown is refused, never
 # ignored, and nothing is ever started as something else.
 class ProjectAgentsTest < Minitest::Test
+  include Refusal
   P = Busyyaks::ProjectAgents
   T = P::TypeInfo
   TYPES = {
@@ -31,10 +32,7 @@ class ProjectAgentsTest < Minitest::Test
 
   def parse(yaml) = P.parse!(yaml, types: TYPES, presets: PRESETS)
 
-  def refused(pattern, &blk)
-    e = assert_raises(P::Invalid, &blk)
-    assert_match(pattern, e.message)
-  end
+  def refused(pattern, &) = assert_refused_with(P::Invalid, pattern, &)
 
   GOOD = <<~YAML
     use: [copywriter]
@@ -183,17 +181,7 @@ class ProjectAgentsTest < Minitest::Test
     assert_equal [".busyyaks/skills/agents/changelog.md", P::FILE], written
     assert_equal GOOD, File.read(File.join(@repo, P::FILE))
     _, sha = f.current(@repo)
-    assert_raises(f::Conflict) { save.({ "base" => nil, "text" => GOOD }) }
-    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "use: [copywriter]\n" }) }
-    assert_match(/agents\/changelog.md: the brief of a role this file no longer has — remove it with the role/, e.message)
-    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "columns: {backlog: worker}\n" }) }
-    assert_match(/backlog is a parked column/, e.message)
-    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => nil }) }
-    assert_match(/roles still have briefs .*remove them with the file in this save/, e.message)
-    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => GOOD, "briefs" => { "changelog" => nil } }) }
-    assert_match(/briefs: changelog is a role of the new file — its brief stays/, e.message)
-    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "{}\n", "briefs" => { "lead" => nil } }) }
-    assert_match(/briefs: lead is no role of the file on disk/, e.message)
+    assert_stale_and_wrong_saves_refused(save, sha)
     # QA round 4: a role and its brief go in ONE save (dropped from the file, its brief removed with it)
     written = save.({ "base" => sha, "text" => "use: [copywriter]\n", "briefs" => { "changelog" => nil } })
     assert_equal [P::FILE, ".busyyaks/skills/agents/changelog.md"], written
@@ -207,6 +195,28 @@ class ProjectAgentsTest < Minitest::Test
     refute File.exist?(File.join(@repo, ".busyyaks/skills/agents/changelog.md"))
     save.({ "base" => nil, "text" => "use: [copywriter]\n" })
     _, sha = f.current(@repo)
+    assert_a_change_during_the_write_is_a_conflict(save, sha)
+    assert_equal [P::FILE], save.({ "base" => sha, "text" => nil })
+    refute File.exist?(File.join(@repo, P::FILE))
+  end
+
+  def assert_stale_and_wrong_saves_refused(save, sha)
+    f = Busyyaks::ProjectAgentsFile
+    assert_raises(f::Conflict) { save.({ "base" => nil, "text" => GOOD }) }
+    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "use: [copywriter]\n" }) }
+    assert_match(/agents\/changelog.md: the brief of a role this file no longer has — remove it with the role/, e.message)
+    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "columns: {backlog: worker}\n" }) }
+    assert_match(/backlog is a parked column/, e.message)
+    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => nil }) }
+    assert_match(/roles still have briefs .*remove them with the file in this save/, e.message)
+    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => GOOD, "briefs" => { "changelog" => nil } }) }
+    assert_match(/briefs: changelog is a role of the new file — its brief stays/, e.message)
+    e = assert_raises(f::Refused) { save.({ "base" => sha, "text" => "{}\n", "briefs" => { "lead" => nil } }) }
+    assert_match(/briefs: lead is no role of the file on disk/, e.message)
+  end
+
+  def assert_a_change_during_the_write_is_a_conflict(save, sha)
+    f = Busyyaks::ProjectAgentsFile
     # the file changed between the check and the rename: Conflict, the file on disk left as it was
     real = f.method(:current)
     calls = 0
@@ -220,7 +230,5 @@ class ProjectAgentsTest < Minitest::Test
     end
     assert_equal "use: [copywriter]\n", File.read(File.join(@repo, P::FILE))
     assert_empty Dir.glob(File.join(@repo, ".busyyaks/.agents-write.*")), "no temp file left"
-    assert_equal [P::FILE], save.({ "base" => sha, "text" => nil })
-    refute File.exist?(File.join(@repo, P::FILE))
   end
 end

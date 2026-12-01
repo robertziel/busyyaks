@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require_relative "../support/wait"
+require_relative "../support/launcher_env"
 require "tmpdir"
 require "fileutils"
 require "socket"
@@ -30,6 +31,16 @@ class LauncherUpdateTest < Minitest::Test
     @co = File.join(@base, "checkout")
     @bin = File.join(@base, "bin")
     FileUtils.mkdir_p([File.join(@base, "projects/app/.git"), @bin, File.join(@base, "sessions")])
+    make_repos
+    fill_checkout
+    @http = stack
+    write_env
+    stub_programs
+    start
+  end
+
+  # the bare remote, the clone releases are made in, the checkout under test
+  def make_repos
     sh(@base, "git", "init", "-q", "--bare", "-b", "main", @remote)
     sh(@base, "git", "clone", "-q", @remote, @work)
     sh(@work, "git", "checkout", "-q", "-b", "main")
@@ -39,6 +50,9 @@ class LauncherUpdateTest < Minitest::Test
     sh(@work, "git", "tag", "v0.1.0")
     sh(@work, "git", "push", "-q", "origin", "main", "v0.1.0")
     sh(@base, "git", "clone", "-q", @remote, @co)
+  end
+
+  def fill_checkout
     COPY.each do |f|
       FileUtils.mkdir_p(File.dirname(File.join(@co, f)))
       FileUtils.cp_r(File.join(ROOT, f), File.join(@co, f))
@@ -49,27 +63,20 @@ class LauncherUpdateTest < Minitest::Test
     File.write(File.join(@co, "deploy/install-launcher.sh"), "#!/bin/sh\necho install-launcher >> #{@base}/docker.log\n")
     File.chmod(0o755, File.join(@co, "deploy/install-launcher.sh"))
     File.write(File.join(@co, "docker-compose.yml"), "x: 1\n")
-    @http = stack
-    File.write(File.join(@co, ".env"), <<~ENV)
-      PROJECTS_ROOT=#{File.join(@base, 'projects')}
-      PROJECTS_MOUNT=/projects
-      LAUNCHER_RUN_DIR=#{File.join(@base, 'run')}
-      LAUNCHER_STATE_DIR=#{File.join(@base, 'state')}
-      CLAUDE_SESSIONS_DIR=#{File.join(@base, 'sessions')}
-      CLAUDE_SESSION_URL=https://claude.example/{id}
-      WEB_HOST_PORT=#{@http.addr[1]}
-      MCP_HOST=127.0.0.1
-      MCP_HOST_PORT=#{@http.addr[1]}
-      MCP_TOKEN=secret-token
-      DATABASE_ADAPTER=sqlite
-    ENV
+  end
+
+  def write_env
+    LauncherEnv.write(@co, base: @base, WEB_HOST_PORT: @http.addr[1], MCP_HOST: "127.0.0.1", MCP_HOST_PORT: @http.addr[1],
+                           MCP_TOKEN: "secret-token", DATABASE_ADAPTER: "sqlite")
     File.chmod(0o600, File.join(@co, ".env"))
+  end
+
+  def stub_programs
     stub("tmux", "exit 1")
     stub("systemctl", "echo active")
     stub("docker", "echo \"$*\" >> #{File.join(@base, 'docker.log')}; " \
                    "case \"$*\" in *' ps '*) printf 'web\\nmcp\\nscanner\\ngithub\\nnotifier\\nwriter\\n';; " \
                    "'image inspect'*) echo sha256:old-image;; esac")
-    start
   end
 
   def teardown

@@ -172,7 +172,22 @@ class DictationTest < Minitest::Test
     server = TCPServer.new("127.0.0.1", 0)
     port = server.addr[1]
     got = []
-    t = Thread.new do
+    t = answer_ok_twice(server, got)
+    url = "http://127.0.0.1:#{port}"
+    assert_equal "ok", client_at(url, "s3cret").transcribe(wav)[:text]
+    assert_equal "ok", client_at(url).transcribe(wav)[:text]
+    t.join
+    assert_match(/^Authorization: Bearer s3cret\r$/i, got[0])
+    refute_match(/^Authorization:/i, got[1])
+    assert_match(%r{^Content-Type: multipart/form-data; boundary=busyyaks\h{24}\r$}i, got[0])
+    server.close
+    assert_an_answer_that_is_no_http_is_said
+    e = assert_raises(D::Unavailable) { client_at(url).transcribe(wav) }
+    assert_match(/speech server unreachable: Errno::ECONNREFUSED/, e.message)
+  end
+
+  def answer_ok_twice(server, got)
+    Thread.new do
       2.times do
         s = server.accept
         head = +""
@@ -185,14 +200,9 @@ class DictationTest < Minitest::Test
         s.close
       end
     end
-    url = "http://127.0.0.1:#{port}"
-    assert_equal "ok", client_at(url, "s3cret").transcribe(wav)[:text]
-    assert_equal "ok", client_at(url).transcribe(wav)[:text]
-    t.join
-    assert_match(/^Authorization: Bearer s3cret\r$/i, got[0])
-    refute_match(/^Authorization:/i, got[1])
-    assert_match(%r{^Content-Type: multipart/form-data; boundary=busyyaks\h{24}\r$}i, got[0])
-    server.close
+  end
+
+  def assert_an_answer_that_is_no_http_is_said
     garbage = TCPServer.new("127.0.0.1", 0)
     g = Thread.new do
       s = garbage.accept
@@ -206,8 +216,6 @@ class DictationTest < Minitest::Test
     assert_match(/speech server answered no HTTP: Net::HTTPBadResponse/, e.message)
     g.join
     garbage.close
-    e = assert_raises(D::Unavailable) { client_at(url).transcribe(wav) }
-    assert_match(/speech server unreachable: Errno::ECONNREFUSED/, e.message)
   end
 
   def test_the_real_models_call_sends_the_bearer_and_maps_network_errors

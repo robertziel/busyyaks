@@ -9,8 +9,7 @@ require "busyyaks/qa_cookie"
 class QaCookieTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
-
-  def app = Hanami.app
+  include HanamiApp
 
   def setup
     super

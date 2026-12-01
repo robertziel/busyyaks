@@ -10,9 +10,8 @@ require "busyyaks/dictation_settings_api"
 class DictationSettingsApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
+  include HanamiApp
   include SignIn
-
-  def app = Hanami.app
 
   def setup
     super

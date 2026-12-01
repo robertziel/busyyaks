@@ -70,23 +70,33 @@ module Busyyaks
         dump[:checklists].each { db[:checklists].insert(fit.call(:checklists, moved.call(_1))) }
         dump[:items].each { db[:checklist_items].insert(fit.call(:checklist_items, moved.call(_1))) }
         dump[:attachments].each do |a|
-          bytes = File.binread(File.join(dir, "attachments", a.fetch(:file)))
-          raise Refused, "load-dump: picture #{a[:id]} is not the size its row says" unless bytes.bytesize == a.fetch(:size)
-
-          rel = "#{a[:card_id]}/#{SecureRandom.hex(16)}"
-          FileUtils.mkdir_p(File.join(root, a[:card_id].to_s))
-          File.binwrite(File.join(root, rel), bytes)
+          rel = store_picture(a, dir, root)
           db[:card_attachments].insert(fit.call(:card_attachments, moved.call(a.except(:file)).merge(stored_path: rel)))
         end
         dump[:pr_states].each { db[:gh_pr_states].insert(fit.call(:gh_pr_states, moved.call(_1.except(:id)))) }
-        merged.each do |p|
-          at = later.call(p.fetch(:merged_at))
-          db[:gh_merged_prs].insert(login: login, repo: p[:repo], number: p[:number], title: p[:title], url: p[:url],
-                                    merged_at: at, first_seen_at: at)
-        end
+        load_merged(db, merged, login, later)
       end
       "load-dump: #{dump[:cards].size} cards, #{dump[:activity].size} activity, #{dump[:attachments].size} pictures, " \
         "#{merged.size} merged PRs on #{slug} (moved forward #{shift} s)"
+    end
+
+    def self.load_merged(db, merged, login, later)
+      merged.each do |p|
+        at = later.call(p.fetch(:merged_at))
+        db[:gh_merged_prs].insert(login: login, repo: p[:repo], number: p[:number], title: p[:title], url: p[:url],
+                                  merged_at: at, first_seen_at: at)
+      end
+    end
+
+    # the dump's picture copied under the attachments root → its stored path
+    def self.store_picture(row, dir, root)
+      bytes = File.binread(File.join(dir, "attachments", row.fetch(:file)))
+      raise Refused, "load-dump: picture #{row[:id]} is not the size its row says" unless bytes.bytesize == row.fetch(:size)
+
+      rel = "#{row[:card_id]}/#{SecureRandom.hex(16)}"
+      FileUtils.mkdir_p(File.join(root, row[:card_id].to_s))
+      File.binwrite(File.join(root, rel), bytes)
+      rel
     end
   end
 end

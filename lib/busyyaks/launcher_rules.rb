@@ -252,6 +252,12 @@ module Busyyaks
       rescue SystemCallError => e
         raise Invalid, "#{name} #{real} cannot be created: #{e.message}"
       end
+      private_dir!(real, uid, name)
+      real
+    end
+
+    # an existing dir: this uid's, its parent too, closed to group / other
+    def private_dir!(real, uid, name)
       st = File.stat(real)
       raise Invalid, "#{name} #{real} is not a directory" unless st.directory?
       parent = File.stat(File.dirname(real))
@@ -266,8 +272,6 @@ module Busyyaks
         raise Invalid, "#{name} #{real} is mode #{format('%o', st.mode & 0o777)}: open to group / other; check " \
                        "what is in it, then chmod 700 #{real}"
       end
-
-      real
     end
 
     # Every existing ancestor (up to /) is this uid's or root's and not writable by group / other — else another user

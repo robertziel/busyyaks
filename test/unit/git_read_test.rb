@@ -94,28 +94,8 @@ class GitReadTest < Minitest::Test
     File.write(File.join(d, ".gitattributes"), "* filter=a=b diff=d\n*.txt filter=plain\n")
     git(d, "add", ".gitattributes")
     s2 = commit(d, "a.txt", "one\ntwo\n")
-    # a submodule whose own config names a filter too
-    sub = repo("subsrc")
-    commit(sub, "s.txt", "s\n")
-    git(d, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
-    git(d, "commit", "-q", "-m", "sub")
-    s3 = git(d, "rev-parse", "HEAD")
-    subgit = File.join(d, ".git", "modules", "sub")
-    File.write(File.join(subgit, "info", "attributes"), "* filter=x\n")
-    git(subgit, "config", "filter.x.clean", touch("sub-clean"))
-    File.write(File.join(d, "sub", "s.txt"), "changed\n")
-    # every program-naming key git has, in the repo's own config, written last
-    File.write(File.join(d, ".git", "info", "attributes"), "* filter=a=b diff=d\n")
-    { "filter.a=b.clean" => "clean", "filter.a=b.smudge" => "smudge", "filter.a=b.process" => "process",
-      "filter.plain.clean" => "plain", "core.fsmonitor" => "fsmonitor", "diff.d.textconv" => "textconv",
-      "diff.d.command" => "diffcmd", "diff.external" => "external", "core.pager" => "pager",
-      "core.askPass" => "askpass", "gpg.program" => "gpg", "core.sshCommand" => "ssh", }.each { |k, v| git(d, "config", k,
-touch(v)) }
-    git(d, "config", "filter.a=b.required", "true")
-    %w[pre-commit post-checkout post-index-change reference-transaction fsmonitor-watchman].each do |h|
-      File.write(File.join(d, ".git", "hooks", h), "#!/bin/sh\n#{touch("hook-#{h}")}\n")
-      File.chmod(0o755, File.join(d, ".git", "hooks", h))
-    end
+    s3 = add_a_submodule_naming_a_filter(d)
+    name_programs_everywhere(d)
     File.write(File.join(d, "a.txt"), "one\ntwo\nthree\n") # a dirty file the filters would have to clean
     File.write(File.join(d, "new.txt"), "n\n")
 
@@ -128,6 +108,35 @@ touch(v)) }
     assert_equal [["a.txt", 1, 0], [".gitattributes", 2, 0], ["a.txt", 1, 0]], churn.first(3).map { |f| f.first(3) }
     assert_equal({ "a.txt" => "main" }, read("files_at", d, refs: %w[main HEAD], files: ["a.txt"])["found"])
     assert_empty sentinels, "libgit2 ran a program the repo named"
+  end
+
+  def add_a_submodule_naming_a_filter(d)
+    # a submodule whose own config names a filter too
+    sub = repo("subsrc")
+    commit(sub, "s.txt", "s\n")
+    git(d, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
+    git(d, "commit", "-q", "-m", "sub")
+    s3 = git(d, "rev-parse", "HEAD")
+    subgit = File.join(d, ".git", "modules", "sub")
+    File.write(File.join(subgit, "info", "attributes"), "* filter=x\n")
+    git(subgit, "config", "filter.x.clean", touch("sub-clean"))
+    File.write(File.join(d, "sub", "s.txt"), "changed\n")
+    s3
+  end
+
+  def name_programs_everywhere(d)
+    # every program-naming key git has, in the repo's own config, written last
+    File.write(File.join(d, ".git", "info", "attributes"), "* filter=a=b diff=d\n")
+    { "filter.a=b.clean" => "clean", "filter.a=b.smudge" => "smudge", "filter.a=b.process" => "process",
+      "filter.plain.clean" => "plain", "core.fsmonitor" => "fsmonitor", "diff.d.textconv" => "textconv",
+      "diff.d.command" => "diffcmd", "diff.external" => "external", "core.pager" => "pager",
+      "core.askPass" => "askpass", "gpg.program" => "gpg", "core.sshCommand" => "ssh", }.each { |k, v| git(d, "config", k,
+      touch(v)) }
+    git(d, "config", "filter.a=b.required", "true")
+    %w[pre-commit post-checkout post-index-change reference-transaction fsmonitor-watchman].each do |h|
+      File.write(File.join(d, ".git", "hooks", h), "#!/bin/sh\n#{touch("hook-#{h}")}\n")
+      File.chmod(0o755, File.join(d, ".git", "hooks", h))
+    end
   end
 
   # ── refused before libgit2 opens it ───────────────────────────────────────────────────────────
@@ -172,6 +181,26 @@ touch(v)) }
     File.write(File.join(d, ".git", "commondir"), "#{other}/.git\n")
     refused("scan", d, /commondir resolves outside/, **SCAN)
 
+    assert_alternates_outside_or_too_deep_are_refused(other)
+
+    # a .git file whose gitdir: is outside
+    g = File.join(@root, "gitfile")
+    Dir.mkdir(g)
+    File.write(File.join(g, ".git"), "gitdir: #{other}/.git\n")
+    refused("head", g, /gitdir resolves outside/)
+
+    assert_a_core_worktree_is_refused
+
+    # a symlinked config out of the root
+    l = repo("link")
+    commit(l, "a", "a\n")
+    FileUtils.ln_sf(File.join(other, ".git", "config"), File.join(l, ".git", "config"))
+    refused("scan", l, /config resolves outside/, **SCAN)
+  ensure
+    FileUtils.rm_rf(outside) if outside
+  end
+
+  def assert_alternates_outside_or_too_deep_are_refused(other)
     # alternates outside, and nested deeper than libgit2's own limit inside
     a = repo("alt")
     commit(a, "a", "a\n")
@@ -185,26 +214,14 @@ touch(v)) }
     chain.each_cons(2) { |x, y| File.write(File.join(x, "info", "alternates"), "#{y}\n") }
     File.write(File.join(a, ".git", "objects", "info", "alternates"), "#{chain.first}\n")
     refused("head", a, /alternates nested deeper than 5/)
+  end
 
-    # a .git file whose gitdir: is outside
-    g = File.join(@root, "gitfile")
-    Dir.mkdir(g)
-    File.write(File.join(g, ".git"), "gitdir: #{other}/.git\n")
-    refused("head", g, /gitdir resolves outside/)
-
+  def assert_a_core_worktree_is_refused
     # core.worktree: the work tree elsewhere (here inside the root, still refused: the repo dir is what was listed)
     w = repo("worktree")
     commit(w, "a", "a\n")
     git(w, "config", "core.worktree", @sentinels)
     refused("scan", w, /core\.worktree is set/, **SCAN)
-
-    # a symlinked config out of the root
-    l = repo("link")
-    commit(l, "a", "a\n")
-    FileUtils.ln_sf(File.join(other, ".git", "config"), File.join(l, ".git", "config"))
-    refused("scan", l, /config resolves outside/, **SCAN)
-  ensure
-    FileUtils.rm_rf(outside) if outside
   end
 
   # more commits in the daily series' range than max_daily: no series (an error), never a cut one
@@ -440,7 +457,7 @@ touch(v)) }
       $stdout.write(JSON.generate(ok: true, env: ENV.to_h, cwd: Dir.pwd, fds: fds,
                                   as: Process.getrlimit(:AS).first, cpu: Process.getrlimit(:CPU).first))
     RUBY
-    ENV["GIT_READ_TEST_SECRET"] = "s3cret"
+    env = TestEnv.set("GIT_READ_TEST_SECRET" => "s3cret")
     lim = GR.limits.merge(memory: 300 << 20, cpu: 7)
     out = GR.call("head", path: @root, root: @root, limits: lim, bin: probe)
     assert_equal GR::CHILD_ENV, out["env"].except("RUBYLIB", "RUBYOPT")
@@ -449,7 +466,7 @@ touch(v)) }
     # past stdio only the VM's own (its eventfd / epoll, this dir listing): no pipe, socket or file of the parent
     assert_empty out["fds"].reject { |t| t.match?(%r{\Aanon_inode:|\A/proc/}) }, out["fds"].inspect
   ensure
-    ENV.delete("GIT_READ_TEST_SECRET")
+    TestEnv.restore(env) if env
   end
 
   # the CPU limit, a flood of output and an answer that is not the protocol: each a Failed with the reason

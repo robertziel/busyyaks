@@ -2,9 +2,11 @@
 
 require "minitest/autorun"
 require_relative "../../lib/busyyaks/database"
+require_relative "../support/refusal"
 
 # DATABASE_ADAPTER and its keys (lib/busyyaks/database.rb): explicit, validated, no default.
 class DatabaseTest < Minitest::Test
+  include Refusal
   SQLITE = { "DATABASE_ADAPTER" => "sqlite", "SQLITE_PATH" => "/data/b.sqlite3", "SQLITE_BUSY_TIMEOUT_MS" => "15000" }.freeze
   PG = { "DATABASE_ADAPTER" => "postgresql", "POSTGRES_HOST" => "/var/run/postgresql", "POSTGRES_PORT" => "5432",
          "POSTGRES_DB" => "busyyaks", "POSTGRES_USER" => "yak", "POSTGRES_PASSWORD" => "s3cret",
@@ -12,10 +14,7 @@ class DatabaseTest < Minitest::Test
 
   def load(env) = Busyyaks::Database.from_env(env)
 
-  def refused(env, pattern)
-    e = assert_raises(Busyyaks::Database::Invalid) { load(env) }
-    assert_match pattern, e.message
-  end
+  def refused(env, pattern) = assert_refused_with(Busyyaks::Database::Invalid, pattern) { load(env) }
 
   def test_sqlite
     s = load(SQLITE)

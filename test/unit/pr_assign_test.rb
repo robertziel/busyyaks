@@ -222,6 +222,10 @@ class PrAssignHostTest < Minitest::Test
     assert_equal [LOCAL], urls(@kb.card(@id))
     assert_nil @kb.card(other)[:metadata], "nothing written for the loser"
   ensure
+    kill_left_running(procs)
+  end
+
+  def kill_left_running(procs)
     procs.each do |w|
       Process.kill("KILL", w.pid) if w.alive?
     rescue Errno::ESRCH # exited between alive? and kill

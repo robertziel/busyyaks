@@ -63,32 +63,40 @@ class DBCopyTest < Minitest::Test
       @source = File.join(@dir, "bad#{i}.sqlite3")
       fixture
       src = Sequel.sqlite(@source)
-      key = src.schema(table).find { |_, c| c[:primary_key] }.first
-      rows = src[table].order(key).all
-      # the bad value in a key column: the row shares every key column before it with another row, so sorting by the
-      # key compares the bad value with an integer (the pre-#convert sort raised ArgumentError there)
-      pk = src.schema(table).select { |_, c| c[:primary_key] }.map(&:first)
-      same = pk.include?(col) ? pk.take_while { _1 != col } : []
-      src[table].where(key => rows[0][key]).update(same.to_h { [_1, rows[1][_1]] }.merge(col => bad))
+      put_the_bad_value(src, table, col, bad)
       src.disconnect
       target = scratch_target("bad")
       e = assert_raises(Busyyaks::DBCopy::Mismatch) { copier(target).run }
       assert_match msg, e.message
-      dst = Sequel.connect(target.url, **target.options)
-      begin
-        # nothing of the SQLite file committed: only what the migrations seed (the template board, project_slug ""; the
-        # first agent settings revision, the first runtime settings revision)
-        left = (dst.tables - [:schema_migrations]).to_h do |t|
-          ds = dst[t]
-          ds = ds.exclude(project_slug: "") if dst.schema(t).any? { |c, _| c == :project_slug }
-          ds = ds.exclude(author: "migration 20261202000000") if t == :agent_settings
-          ds = ds.exclude(author: "migration 20261217523000") if t == :runtime_settings
-          [t, ds.count]
-        end
-        assert_equal({}, left.reject { |_, n| n.zero? }, "nothing committed")
-      ensure
-        dst.disconnect
+      assert_nothing_committed(target)
+    end
+  end
+
+  def put_the_bad_value(src, table, col, bad)
+    key = src.schema(table).find { |_, c| c[:primary_key] }.first
+    rows = src[table].order(key).all
+    # the bad value in a key column: the row shares every key column before it with another row, so sorting by the
+    # key compares the bad value with an integer (the pre-#convert sort raised ArgumentError there)
+    pk = src.schema(table).select { |_, c| c[:primary_key] }.map(&:first)
+    same = pk.include?(col) ? pk.take_while { _1 != col } : []
+    src[table].where(key => rows[0][key]).update(same.to_h { [_1, rows[1][_1]] }.merge(col => bad))
+  end
+
+  def assert_nothing_committed(target)
+    dst = Sequel.connect(target.url, **target.options)
+    begin
+      # nothing of the SQLite file committed: only what the migrations seed (the template board, project_slug ""; the
+      # first agent settings revision, the first runtime settings revision)
+      left = (dst.tables - [:schema_migrations]).to_h do |t|
+        ds = dst[t]
+        ds = ds.exclude(project_slug: "") if dst.schema(t).any? { |c, _| c == :project_slug }
+        ds = ds.exclude(author: "migration 20261202000000") if t == :agent_settings
+        ds = ds.exclude(author: "migration 20261217523000") if t == :runtime_settings
+        [t, ds.count]
       end
+      assert_equal({}, left.reject { |_, n| n.zero? }, "nothing committed")
+    ensure
+      dst.disconnect
     end
   end
 
@@ -128,7 +136,7 @@ class DBCopyTest < Minitest::Test
     migrate!("DATABASE_ADAPTER" => "sqlite", "SQLITE_PATH" => @source)
     db = Sequel.sqlite(@source)
     tables = db.tables - [:schema_migrations]
-    order = Busyyaks::DBCopy.allocate.send(:fk_order, db, tables)
+    order = Busyyaks::DBCopy.fk_order(db, tables)
     order.each { |t| fill(db, t) }
     counts = order.to_h { |t| [t, db[t].count] }
     db.disconnect

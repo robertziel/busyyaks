@@ -47,9 +47,11 @@ module Busyyaks
             end
             res.headers["Accept-Ranges"] = "bytes"
             range = req.env["HTTP_RANGE"]
-            return res.body = File.binread(found[:path]) unless range
+            range ? serve_range(res, found[:path], range) : res.body = File.binread(found[:path])
+          end
 
-            size = File.size(found[:path])
+          def serve_range(res, path, range)
+            size = File.size(path)
             first, last = byte_range(range.strip, size)
             unless first
               res.headers["Content-Range"] = "bytes */#{size}"
@@ -58,7 +60,7 @@ module Busyyaks
 
             res.status = 206
             res.headers["Content-Range"] = "bytes #{first}-#{last}/#{size}"
-            res.body = File.open(found[:path], "rb") do |f|
+            res.body = File.open(path, "rb") do |f|
               f.seek(first)
               f.read(last - first + 1)
             end
