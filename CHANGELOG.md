@@ -15,6 +15,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - Modal backdrops (the agent drawer, Clear idle, search) follow the skin: a new `--scrim` token, set by both base skins.
 - Lint: RuboCop fails on a method over 30 lines, tests included (`Metrics/MethodLength`); the long methods and the two largest test files are split, with no change in behaviour.
+- `minimatch` 11.0.9 (was 11.0.5, a lint tool's dependency, not in the app's bundle): fixes GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75.
 
 ## [0.3.1] - 2026-11-28
 
