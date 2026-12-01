@@ -33,7 +33,7 @@ The other 256 are build and test tools (`devDependencies` and theirs): 215 MIT, 
 
 | Package | License | Used for | Obligation |
 |---|---|---|---|
-| `minimatch` 11.0.5, `@isaacs/nonrecursive-glob-match` 1.1.0 | BlueOak-1.0.0 | glob matching inside the build and lint tools | none: permissive (keep the notice when redistributing the package); nothing of it reaches the bundle |
+| `minimatch` 11.0.9, `@isaacs/nonrecursive-glob-match` 1.1.0 | BlueOak-1.0.0 | glob matching inside the build and lint tools | none: permissive (keep the notice when redistributing the package); nothing of it reaches the bundle |
 | `argparse` 2.0.1 | Python-2.0 (PSF) | a dependency of ESLint's config loading | none: permissive; build-time only |
 | `caniuse-lite` 1.0.30001820 | CC-BY-4.0 | browser-support data read by the build tools | none for busyyaks: data consulted at build time, not redistributed in the bundle |
 
