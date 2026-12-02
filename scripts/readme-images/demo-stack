@@ -270,7 +270,9 @@ YML
   sed "s|@COLLECTOR@|$w/collector|" "$(dirname "$0")/collector" > "$w/collector/run"
   sed "s|@COLLECTOR@|$w/collector|" "$(dirname "$0")/agent" > "$w/collector/agent"
   chmod +x "$w/collector/agent"
-  mkdir -p "$w/collector/screens" "$w/collector/kinds"
+  mkdir -p "$w/collector/screens" "$w/collector/kinds" "$w/collector/hermes"
+  # the stand-in's user config, as docs/DEPLOY.md asks of a real hermes (Busyyaks::HermesBoard::INERT)
+  echo 'mcp_servers: {busyyaks: {enabled: false}}' > "$w/collector/hermes/config.yaml"
   compose "$w" up -d --no-build launcher
   for _ in $(seq 1 30); do [ -S "$w/launcher/run/launcher.sock" ] && break; sleep 1; done
   [ -S "$w/launcher/run/launcher.sock" ] || { compose "$w" logs launcher >&2; die "launcher socket never appeared"; }

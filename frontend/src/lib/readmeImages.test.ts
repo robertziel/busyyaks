@@ -362,3 +362,89 @@ describe("samples.js: the pictures shown for a card's attachments", () => {
       expect(() => samplePicture(id)).toThrow(/numeric attachment id/);
   });
 });
+
+// scripts/readme-images/schedule.js: a terminal recording's played times (README GIFs)
+describe("schedule", () => {
+  const SCHEDULE = readFileSync(new URL("../../../scripts/readme-images/schedule.js", import.meta.url), "utf8");
+  type Played = { out: [number, string][]; fast: [number, number, number][] };
+  const module = { exports: {} as (events: [number, string][], longS: number) => Played };
+  runInNewContext(SCHEDULE, { module, Math, Set });
+  const schedule = module.exports;
+  const done = "\x1b]777;done;0\x07";
+
+  it("keeps a short output in real time", () => {
+    const { out, fast } = schedule(
+      [
+        [0, "$ ls"],
+        [1, "\r\n"],
+        [2, `x\r\n${done}$ `],
+      ],
+      5,
+    );
+    expect(out.map(([t]) => t)).toEqual([0, 1, 2]);
+    expect(fast).toEqual([]);
+  });
+
+  it("plays a long output in longS and says its factor", () => {
+    const { out, fast } = schedule(
+      [
+        [0, "$ make"],
+        [1, "\r\n"],
+        [51, `built\r\n${done}$ `],
+      ],
+      5,
+    );
+    expect(out[2]![0]).toBeCloseTo(6);
+    expect(fast[0]![2]).toBeCloseTo(10);
+  });
+
+  it("finds a marker split over two events, so the next command is its own stretch", () => {
+    const { fast } = schedule(
+      [
+        [0, "$ a"],
+        [1, "\r\n"],
+        [2, `\x1b]777;do`],
+        [3, "ne;0\x07$ b"],
+        [4, "\r\n"],
+        [5, `${done}$ `],
+      ],
+      3,
+    );
+    expect(fast).toEqual([]);
+  });
+});
+
+// scripts/readme-images/launchable.js: the Launch bar is opened to workers for the seed's launches only
+describe("withWorkers", () => {
+  const SOURCE_LAUNCHABLE = readFileSync(
+    new URL("../../../scripts/readme-images/launchable.js", import.meta.url),
+    "utf8",
+  );
+  type Web = (method: string, path: string, body?: unknown) => Promise<unknown>;
+  const module = { exports: {} as (web: Web, run: () => Promise<unknown>) => Promise<unknown> };
+  runInNewContext(SOURCE_LAUNCHABLE, { module, Error });
+  const fake = () => {
+    const state: { key: string; launchable?: boolean }[] = [{ key: "worker", launchable: false }];
+    const seen: (boolean | undefined)[] = [];
+    const web: Web = async (method, _path, body) => {
+      await Promise.resolve();
+      if (method === "GET") return { doc: { agent_types: state }, revision: { id: 1 } };
+      state.splice(0, 1, (body as { doc: { agent_types: (typeof state)[number][] } }).doc.agent_types[0]!);
+      seen.push(state[0]!.launchable);
+      return {};
+    };
+    return { state, seen, web };
+  };
+
+  it("opens the bar to workers, runs, closes it again", async () => {
+    const { seen, web } = fake();
+    expect(await module.exports(web, () => Promise.resolve("ran"))).toBe("ran");
+    expect(seen).toEqual([undefined, false]);
+  });
+
+  it("closes the bar when the run fails", async () => {
+    const { seen, web } = fake();
+    await expect(module.exports(web, () => Promise.reject(new Error("no launch")))).rejects.toThrow("no launch");
+    expect(seen).toEqual([undefined, false]);
+  });
+});

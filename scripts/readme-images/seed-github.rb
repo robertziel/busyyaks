@@ -15,7 +15,7 @@ db[:git_host_connections].insert(provider: "github", login: login, token_hint: "
                                  created_at: now)
 repos = %w[acme/storefront acme/payments-api acme/mobile-app acme/docs-site acme/infra].freeze
 titles = [
-  "Paginate the product listing", "Fix currency rounding on invoices", "Upgrade to Ruby 3.4",
+  "Paginate the order history", "Fix currency rounding on invoices", "Upgrade to Ruby 3.4",
   "Retry failed webhooks with backoff", "Cache the product query", "Typo-tolerant product search",
   "Order confirmation email redesign", "Health check for the worker queue", "Bump the payment SDK",
   "Log slow requests over 500 ms",

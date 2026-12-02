@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The README's GIFs, all on synthetic data, frame by frame in Playwright:
+#   board.gif · today.gif     the demo stage used as an operator (film.js): a question answered, a hand-over approved;
+#                             Today → Projects → the board
+#   install.gif · start.gif   README § Quickstart on a disposable Linux machine, recorded there (terminal.rb), played in
+#                             xterm.js (play.js; a long build's output sped up, the factor shown)
+#
+#   README_DEMO_WEB_PORT=… README_DEMO_MCP_PORT=… scripts/readme-images/demo-stack up <workdir>
+#   CI_ARTIFACTS=<casts> CI_REGISTRY_MIRROR=none scripts/ci/machine-run film <checkout> sqlite    # rootless Docker only
+#   PRIVATE_TERMS=<file>[:<file>…] scripts/readme-images/gifs <workdir> <casts>
+#     → docs/images/{board,today,install,start}.gif
+#
+# A fresh stage per run: filming answers the question and approves the card (the marker `filmed` refuses a second run).
+# Every word filmed is checked against PRIVATE_TERMS (as build does); docs/images/ is written only when none is there and
+# every GIF is at most MAX_BYTES. A picture's pixels are read by no gate: look at the GIFs frame by frame before a push.
+set -euo pipefail
+
+PLAYWRIGHT=mcr.microsoft.com/playwright:v1.63.0-noble
+FFMPEG=jrottenberg/ffmpeg:7.1-alpine@sha256:8ec1ee1f6a0fcd37c97725827b6b7832795c9596e3439b8da56d7700d61ae778
+MAX_BYTES=2621440
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+w=$(cd "${1:?workdir (scripts/readme-images/demo-stack up)}" && pwd)
+casts=$(cd "${2:?the casts dir (scripts/ci/machine-run film)}" && pwd)
+for n in install start; do
+  [ -s "$casts/$n.cast" ] || { echo "gifs: $casts/$n.cast is missing: run scripts/ci/machine-run film first" >&2; exit 1; }
+done
+[ ! -e "$w/filmed" ] || { echo "gifs: $w was filmed already (its question is answered): demo-stack up a fresh workdir" >&2; exit 1; }
+[ ! -e "$w/dump" ] || { echo "gifs: $w is a stage made from a dump: the GIFs film the synthetic board only" >&2; exit 1; }
+# shellcheck source-path=SCRIPTDIR source=stage.sh
+. "$here/stage.sh"
+
+seeded_id() {
+  local v
+  v=$(sed -nE "s/.*\"$1\":([0-9]+).*/\\1/p" "$w/seeded")
+  [ -n "$v" ] || { echo "gifs: no $1 card id in $w/seeded" >&2; exit 1; }
+  printf '%s\n' "$v"
+}
+pay=$(seeded_id pay)
+pager=$(seeded_id pager)
+
+out=$w/gifs
+rm -rf "$out"
+mkdir -p "$out/frames" "$out/raw"
+touch "$w/filmed"
+# the packages are installed without the host's network and without their install scripts; only film.js, which opens the
+# stage on 127.0.0.1, runs on it
+pw() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_PATH=/out/npm/node_modules -v "$out:/out" "$@"; }
+mkdir -p "$out/npm"
+pw -w /out/npm "$PLAYWRIGHT" sh -euc \
+  'npm init -y >/dev/null && npm install --silent --ignore-scripts playwright@1.63.0 @xterm/xterm@5.5.0 >/dev/null'
+pw --network host -e WEB="$web" -e PAY="$pay" -e PAGER="$pager" -e FRAMES=/out/frames -e RAW=/out/raw \
+  -v "$here:/s:ro" "$PLAYWRIGHT" node /s/film.js
+pw --network none -e CASTS=/casts -e FRAMES=/out/frames -e RAW=/out/raw -v "$casts:/casts:ro" -v "$here:/s:ro" \
+  "$PLAYWRIGHT" node /s/play.js
+
+for n in board today install start; do
+  scale="" colors=64
+  case $n in board | today) scale=",scale=1000:-2:flags=lanczos" colors=256 ;; esac
+  docker run --rm --network none -u "$(id -u):$(id -g)" -v "$out:/out" -w "/out/frames/$n" "$FFMPEG" -hide_banner -loglevel error -y \
+    -f concat -safe 0 -i list.txt -filter_complex \
+    "fps=8$scale,split[a][b];[a]palettegen=max_colors=$colors:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+    -loop 0 "/out/$n.gif"
+done
+
+check_terms "$out"/raw/*.txt
+big=$(find "$out" -maxdepth 1 -name '*.gif' -size +"$MAX_BYTES"c)
+[ -z "$big" ] || { echo "gifs: over $MAX_BYTES bytes: $big; docs/images/ left as they were" >&2; exit 1; }
+cp "$out"/*.gif "$repo/docs/images/"
+echo "gifs: no private term in $(cat "$out"/raw/*.txt | wc -w) filmed words + the scripts → docs/images/{board,today,install,start}.gif"

@@ -11,6 +11,7 @@
 // prints one JSON line: the sessions launched and the card whose dialog becomes a question.
 "use strict";
 
+const withWorkers = require("./launchable.js");
 const WEB = process.env.WEB;
 const MCP = process.env.MCP;
 const TOKEN = process.env.MCP_BOARD_TOKEN;
@@ -85,12 +86,13 @@ const AREAS = [
 async function main() {
   await signIn();
   // the launch order names the sessions (build's BUSYYAKS_SESSIONS gives each its screen)
-  const LEAD = await launch("lead");
-  const W1 = await launch("worker"); // thinking
-  const W2 = await launch("worker"); // a running tool
-  const TEAM = await launch("team"); // a permission dialog
-  const MORE = [];
-  for (let i = 0; i < 5; i++) MORE.push(await launch("worker")); // writing · subagents · working · idle · idle (no card)
+  // lead · thinking · a running tool · a permission dialog · writing · subagents · working · idle · idle (no card)
+  const TYPES = ["lead", "worker", "worker", "team", ...Array(5).fill("worker")];
+  const [LEAD, W1, W2, TEAM, ...MORE] = await withWorkers(web, async () => {
+    const started = [];
+    for (const type of TYPES) started.push(await launch(type));
+    return started;
+  });
   const WORKING = [W1, W2, ...MORE.slice(0, 3)];
   const names = [LEAD, W1, W2, TEAM, ...MORE].map((s) => s.session);
   for (let i = 0; ; i++) {

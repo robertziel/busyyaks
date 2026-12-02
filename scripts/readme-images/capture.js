@@ -8,6 +8,7 @@
 
 const { chromium } = require("playwright");
 const fs = require("fs");
+const words = require("./words.js");
 
 const WEB = process.env.WEB;
 const OUT = { busyyaks: process.env.OUT_BUSYYAKS, module: process.env.OUT_MODULE }; // the WebP images, per README
@@ -299,15 +300,7 @@ async function main() {
           }),
         { sels: regions, clip },
       );
-      // every word the capture shows, for the private-term check (scripts/readme-images/build): the rendered text, the
-      // open dialogs' (top layer), and what form fields show — their values and placeholders (innerText has neither)
-      const text = await page.evaluate(() =>
-        [
-          document.body.innerText,
-          ...[...document.querySelectorAll("dialog[open]")].map((d) => d.innerText),
-          ...[...document.querySelectorAll("input, textarea, select")].flatMap((f) => [f.value, f.placeholder ?? ""]),
-        ].join("\n"),
-      );
+      const text = await page.evaluate(words); // every word the capture shows, for the private-term check
       const id = `${shot.readme}-${shot.name}`;
       const marks = regions.length ? `${labels.join("\n")}\nbusyyaks host (dimmed)\n` : "";
       fs.writeFileSync(`${RAW}/${id}.txt`, `${text}\n${marks}`);
