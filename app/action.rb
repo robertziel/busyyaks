@@ -18,6 +18,9 @@ require "busyyaks/report_blocks"
 require "busyyaks/agents"
 require "busyyaks/api"
 require "busyyaks/skins"
+require "busyyaks/appearance_settings"
+require "busyyaks/layout_settings"
+require "busyyaks/custom_styles"
 
 module Busyyaks
   class Action < Hanami::Action
@@ -88,11 +91,28 @@ module Busyyaks
       # the bottom-left label linking to busyyaks's public repo (card #505), on the shell and every server page
       def repo_link = RepoLink.html
 
-      # every page's custom skins (card #361, Busyyaks::Skins: the skins/<key>.yml files): skins_meta for
-      # <meta name="skins"> (skin.js reads it before first paint), skins_css for the <style> after app.css
+      # every page's skins (card #361, Busyyaks::Skins: skins/ + the deployment's SKINS_LOCAL_DIR, read live), the
+      # deployment's Appearance and page layouts (card #752) and its own CSS: skins_meta for <meta name="skins">,
+      # appearance_meta for <meta name="appearance"> (skin.js reads both before first paint), layout_meta for <meta
+      # name="layout"> (a page renders its saved widgets at once), skins_css for the <style> after app.css, custom_css
+      # for the last <style> of the head (Busyyaks::CustomStyles)
       def skins_head
-        skins = Skins.all
-        { skins_meta: Skins.meta(skins), skins_css: Skins.css(skins) }
+        state = Skins.state
+        skins = state[:skins]
+        db = Hanami.app["db.gateway"].connection
+        look = AppearanceSettings.get(db)
+        # no skins_error (nor the custom CSS's) here: the sign-in page carries this head too, and a load error names
+        # paths — the signed-in Appearance API (/api/settings/appearance) says it
+        appearance = { revision: look[:id], doc: look[:doc] }.merge(Skins.overrides)
+        { skins_meta: Skins.meta(skins), skins_css: Skins.css(skins), appearance_meta: JSON.generate(appearance),
+          layout_meta: layout_meta(db), custom_css: CustomStyles.css, }
+      end
+
+      # {revision, doc, default}: the layout every page shows (the stored revision with this version's widgets) and the
+      # one Customize's Reset goes back to
+      def layout_meta(db)
+        layout = LayoutSettings.get(db)
+        JSON.generate(revision: layout[:id], doc: layout[:doc], default: LayoutSettings::SEED)
       end
 
       # A /static URL with its content's digest: "/static/app.css" → "/static/app.css?v=<12 hex>". The

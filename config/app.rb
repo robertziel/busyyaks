@@ -9,6 +9,7 @@ require_relative "../lib/busyyaks/git_read"
 require_relative "../lib/busyyaks/host_guard"
 require_relative "../lib/busyyaks/compression"
 require_relative "../lib/busyyaks/skins"
+require_relative "../lib/busyyaks/custom_styles"
 
 module Busyyaks
   class App < Hanami::App
@@ -35,6 +36,8 @@ module Busyyaks
     Busyyaks::Kanban.check_file!
     # the custom skins (skins/<key>.yml, card #361): every file read and checked here — a bad one stops the boot
     Busyyaks::Skins.all
+    # the deployment's own CSS (custom/styles/*.css, card #752): the same — a file it refuses stops the boot
+    Busyyaks::CustomStyles.state
     ENV.fetch("ATTACHMENTS_DIR")
     Busyyaks::Kanban.policy
     # the limits of every read of a scanned repo (GIT_READ_*): checked here, so a service never starts without them

@@ -356,9 +356,26 @@ first-start rows read what [`bin/setup check`](#quickstart) makes (doctor writes
 | **GitHub** `/github` | the people you follow: their stars and new follows over 24h · 7d · 30d; your github.com feed summarised |
 | **Agents** sidebar | every tmux session running a coding agent, by project, worst first: blocked (a dialog or a question) · review · working · finished · idle; opened, a link to each of its cards and to its terminal and its Claude Code Remote Control session (its live screen: the board's session strip and a card's **Terminals**, [Terminals](docs/DEPLOY.md#terminals-an-agents-live-screen)) |
 
-Two skins (dark by default, light, or follow the system), seven languages (English, Polski, 日本語, Deutsch, Español,
-Français, 한국어 — your browser's by default, changed in the settings menu or the setup wizard), Trello-style keyboard shortcuts on the board (`?`),
-and a search over projects, cards, commits and reports (`⌘K`).
+Seven languages (English, Polski, 日本語, Deutsch, Español, Français, 한국어 — your browser's by default, changed in the
+settings menu or the setup wizard), Trello-style keyboard shortcuts on the board (`?`), and a search over projects,
+cards, commits and reports. Skins, layout and keys: [Make it yours](#make-it-yours).
+
+### Make it yours
+
+| feature | where / how | more |
+|---|---|---|
+| Skins as themes | `light`, `dark`, `matrix` and the demo skin `aurora`; a skin sets colours, font, corner radius, text size and frosted glass, and may bring wallpapers (a folder with `backgrounds/`) | [file format](skins/README.md) |
+| Your own skins and CSS | `./custom/skins/` (a file or a folder) and `./custom/styles/*.css`; git-ignored, no restart; a file that does not load is reported beside the last good ones | [make a skin](docs/CUSTOMIZE.md#2-make-your-own-skin) · [your CSS](docs/CUSTOMIZE.md#4-your-own-css) |
+| Settings → Appearance | a skin grid with previews, font, text size, wallpaper (Next / None), history; saved in the database, so every browser and device shows it; a saved skin whose file is gone shows the dark base and a red banner | [pick a look](docs/CUSTOMIZE.md#1-pick-a-look) |
+| Customize mode | the header's **Customize** switch (`Alt+Shift+C`): on Today drag a section, move it with `↑` / `↓`, hide it (`−`), set half or full width, Reset, Cancel, Done; saved for every device | [rearrange a page](docs/CUSTOMIZE.md#3-rearrange-a-page-customize-mode) |
+| Keys | search `⌘K` / `Ctrl+K`, cheatsheet `⌘/` / `Ctrl+/`, Today · Projects · Reports · GitHub `Alt+Shift+1`…`4`, Appearance `Alt+Shift+0`, next skin `Alt+Shift+T`, next wallpaper `Alt+Shift+W`; re-record, unbind or reset on Settings → Shortcuts → App keys (this browser) | [keys](docs/CUSTOMIZE.md#6-keys) |
+| Cheatsheet | `Ctrl+/` (`⌘/`) on any page lists every key, the dictation key and the board's | [keys](docs/CUSTOMIZE.md#6-keys) |
+| Command palette | `⌘K` / `Ctrl+K`; `>` for commands only: every action with its key, a switch to each skin, every settings page | [keys](docs/CUSTOMIZE.md#6-keys) |
+| From a shell | `docker compose exec -T web bin/appearance-settings show \| import` and `bin/layout-settings show \| import` (YAML, checked like a save) | [from a shell](docs/CUSTOMIZE.md#5-from-a-shell) |
+
+Upgrading an existing deployment (the first Appearance is Dark, the per-browser skin choice is dropped, `./data/skins/`
+moves to `./custom/skins/`): [`docs/DEPLOY.md`](docs/DEPLOY.md#skins-and-appearance-card-752). The whole how-to:
+[`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md).
 
 **Desktop app**: the dashboard runs as an app in a window of its own — see [Desktop app](#desktop-app).
 
@@ -880,6 +897,7 @@ QA, and `bin/rename-project` moves a project's slug in the database after a repo
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | conventions for coding agents: contracts, layout, commands, testing quirks, invariants |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | localhost (default), same-host nginx + TLS, or an frp tunnel |
+| [`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md) · [`skins/README.md`](skins/README.md) | your look, layout and keys: pick a skin, make your own (colours, font, wallpapers in `./custom/skins/`), rearrange Today (Customize mode), add your CSS (`./custom/styles/`), change the shortcuts · the skin file format |
 | [`docs/AUTH.md`](docs/AUTH.md) | writing an auth provider |
 | [`docs/DAILY-REPORT.md`](docs/DAILY-REPORT.md) | how the daily report runs, tick by tick |
 | [`docs/TESTING.md`](docs/TESTING.md) · [`docs/LINT.md`](docs/LINT.md) | test stages, parallelism, coverage · lint rules and git hooks |

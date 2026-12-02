@@ -260,6 +260,33 @@ the migration's uses `under` / `standalone` (import a pre-463 revision with `bin
 stays the newest). With no later revision it writes the one from before the migration as the newest again; then it
 drops the three columns.
 
+## Skins and Appearance (card 752)
+
+- `./custom/` (git-ignored, yours) holds a deployment's own additions; compose mounts it read-only into `web` alone as
+  `/custom` and never creates it (`create_host_path: false`: Docker would make it root's) — `bin/setup check` does, and
+  `bin/setup secrets` (what `yaks update` runs). The two dirs read there are fixed in compose, like `ATTACHMENTS_DIR`:
+  `SKINS_LOCAL_DIR=/custom/skins`, `CUSTOM_STYLES_DIR=/custom/styles`; either may be absent.
+- Skins = `skins/` of the checkout (updated with it) + the deployment's own in `./custom/skins/`. Format:
+  [`skins/README.md`](../skins/README.md). Files are re-read when they change: a new skin needs no restart; a broken one
+  keeps the last good skins and shows the reason on Settings → Appearance (at boot it stops the services).
+- Your own CSS = `./custom/styles/*.css`, by name, in a `<style>` at the end of every page's head (the sign-in page
+  too), re-read when a file changes. Only regular `.css` files (no link), ≤ 256 KiB each, ≤ 512 KiB together, ≤ 32, UTF-8, without
+  `</style`: a refused file keeps the last good CSS and is named on Settings → Appearance (at boot it stops web).
+- Page layouts (the header's **Customize** switch: Today's widgets — order, full / half width, hidden) are the
+  database's `layout_settings` (revisions, the newest is current), carried in every page's head:
+  `docker compose exec -T web bin/layout-settings show | import < file.yml`. A stored layout that lacks a widget a newer
+  version added shows it after the stored ones; one naming a widget the running version does not know is refused.
+- Which skin shows, with the font / text size / wallpaper over it, is the database's `appearance_settings` (revisions,
+  the newest is current): Settings → Appearance, the cog's Skin switch, or
+  `docker compose exec -T web bin/appearance-settings show | import < file.yml`. Every browser and device shows it; a
+  saved skin or wallpaper whose file is gone shows the dark base with a banner on every page naming it.
+- Upgrading: the migration's first revision is `dark`; each browser's old choice (localStorage `busyyaks.skin`) is
+  dropped — pick the skin once on Settings → Appearance.
+- Upgrading from a checkout that kept its skins in `./data/skins/`: move them — `mkdir -p custom && mv data/skins
+  custom/skins` — before the restart. Nothing is moved for you, and `./data/skins/` is no longer read: a saved skin
+  left there shows the dark base and the banner naming it. `./custom` must exist before `docker compose up` (a missing
+  one stops web with "bind source path does not exist"): `bin/setup check` or `yaks update` makes it.
+
 ## Runtime settings (the services' timing)
 
 How often each service works is a revision in the database, edited on **Settings → Runtime**

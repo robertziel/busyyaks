@@ -1,0 +1,42 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The layout revisions (the header's Customize switch, card #752) from a shell, inside the web container:
+#
+#   docker compose exec -T web bin/layout-settings show                  # the current revision as YAML
+#   docker compose exec -T web bin/layout-settings import < file.yml     # a new revision from a YAML mapping
+#                                                                        # {page => [{id, size, hidden}]}
+#
+# Each is checked like a save on the page (every page and widget named once, known sizes). An import equal to the
+# current revision writes nothing and says so. Not YAML → exit 1 naming it (never a backtrace).
+# stdout is the answer: this script logs warnings only (the services' LOG_LEVEL info would print every SQL query)
+ENV["LOG_LEVEL"] = "warn"
+require "bundler/setup"
+require "hanami/prepare"
+require "yaml"
+require "busyyaks/layout_settings_api"
+
+S = Busyyaks::LayoutSettings
+db = Busyyaks::Kanban.db
+case ARGV
+in ["show"]
+  puts YAML.dump(JSON.parse(JSON.generate(S.get(db)[:doc])))
+in ["import"]
+  begin
+    raw = YAML.safe_load($stdin.read)
+  rescue Psych::Exception => e
+    abort "bin/layout-settings import: not YAML (#{e.message})"
+  end
+  abort "bin/layout-settings import: stdin must be a YAML mapping" unless raw.is_a?(Hash)
+  cur = S.get(db)
+  if JSON.parse(JSON.generate(cur[:doc])) == raw
+    puts "revision #{cur[:id]} is already this: nothing saved"
+    exit
+  end
+  status, body = Busyyaks::LayoutSettingsAPI.save({ "base" => S.current_id(db), "doc" => raw },
+                                                  by: "bin/layout-settings import")
+  abort "bin/layout-settings: #{status}: #{body[:error]}" unless status == 200
+  puts "revision #{body[:revision][:id]}: #{body[:doc].map { |page, list| "#{page}=#{list.count { !_1['hidden'] }}/#{list.size}" }.join(' ')}"
+else
+  abort "usage: bin/layout-settings show | import < file.yml"
+end

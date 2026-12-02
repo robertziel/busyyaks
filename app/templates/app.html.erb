@@ -13,6 +13,8 @@
 <link rel="icon" href="<%= h.asset("/static/icon.svg") %>">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="skins" content="<%= h.e(skins_meta) %>">
+<meta name="appearance" content="<%= h.e(appearance_meta) %>">
+<meta name="layout" content="<%= h.e(layout_meta) %>">
 <script src="<%= h.asset("/static/skin.js") %>"></script>
 <script src="<%= h.asset("/static/lang.js") %>"></script>
 <link rel="stylesheet" href="<%= h.asset("/static/app.css") %>">
@@ -21,6 +23,7 @@
 <%- css.each do |f| -%>
 <link rel="stylesheet" href="<%= h.e(f) %>">
 <%- end -%>
+<style id="custom-css"><%= custom_css %></style>
 <%- scripts.each do |s| -%>
 <script src="<%= h.e(s) %>" defer></script>
 <%- end -%>

@@ -1,5 +1,6 @@
 // Projects: sticky toolbar (search with the `/` shortcut, counted chips, match count, expand all), the folder
 // tree, the New project form, clone jobs, and the boards summary.
+import { bareSlash } from "../lib/keymap";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiPost, invalidate, useResource } from "../api";
@@ -41,7 +42,7 @@ export function Projects() {
     const onKey = (e: KeyboardEvent) => {
       const a = document.activeElement as HTMLElement | null;
       const typing = a && (/input|textarea|select/i.test(a.tagName) || a.isContentEditable);
-      if (e.key === "/" && search.current && a !== search.current && !typing && !document.querySelector(".menu")) {
+      if (bareSlash(e) && search.current && a !== search.current && !typing && !document.querySelector(".menu")) {
         e.preventDefault();
         search.current.focus();
       }

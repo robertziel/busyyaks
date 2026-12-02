@@ -1,6 +1,7 @@
 .git
 .env
 data
+custom
 config/busyyaks.yml
 log
 tmp

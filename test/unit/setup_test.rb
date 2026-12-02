@@ -102,6 +102,7 @@ class SetupTest < Minitest::Test
     end
     assert_includes err, "5 problem(s)"
     refute File.exist?(File.join(@dir, "data"))
+    refute File.exist?(File.join(@dir, "custom"))
     refute File.exist?(File.join(@tmp, "docker.log")), "compose is not asked while .env is incomplete"
   end
 
@@ -125,6 +126,9 @@ class SetupTest < Minitest::Test
     assert_equal [0, ""], [code, err]
     assert_equal 0o700, File.stat(v["LAUNCHER_RUN_DIR"]).mode & 0o777
     assert File.directory?(File.join(@dir, "data"))
+    # card #752: ./custom (the deployment's skins and CSS) — web's read-only bind, never left for Docker to make
+    assert File.directory?(File.join(@dir, "custom"))
+    assert_includes out, "made     ./custom"
     assert_equal "compose config -q\n", File.read(File.join(@tmp, "docker.log"))
     assert_includes out, "Next: docker compose up -d --build --wait web mcp scanner github notifier writer"
   end

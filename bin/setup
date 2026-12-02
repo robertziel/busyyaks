@@ -8,11 +8,12 @@
 #                      kept), HOST_UID / HOST_GID = this user into a .env it just copied, makes .env 0600, then lists
 #                      every key compose requires that is still empty: fill those in .env.
 #   bin/setup secrets  only the secrets of an existing .env: a missing line appended, an empty one written, a set one
-#                      kept (what `yaks update` runs: a version that adds a secret never stops an update).
+#                      kept; and ./custom made when missing (what `yaks update` runs: a version that adds a secret or
+#                      a dir never stops an update).
 #   bin/setup check    every value compose requires is set (each empty one named), HOST_UID:HOST_GID is this user,
 #                      PROJECTS_ROOT is an existing directory written as its real path, GIT_EXCLUDES_FILE an absolute
 #                      path of a plain file (no symlink), LAUNCHER_RUN_DIR is absolute,
-#                      .env is readable by you only; creates ./data and LAUNCHER_RUN_DIR (0700) as this user (and, with
+#                      .env is readable by you only; creates ./data and LAUNCHER_RUN_DIR (0700) and ./custom as this user (and, with
 #                      COMPOSE_PROFILES=postgres, ./data/postgres + ./data/postgres-run) — compose never creates them,
 #                      and Docker would make them root's —, then `docker compose config -q` (compose's own reading).
 #                      Exit 1 naming every problem and its fix; nothing after it runs: `bin/setup check && docker compose up …`.
@@ -166,6 +167,13 @@ secrets() {
       say "wrote    $k ($n random bytes, hex)"
     fi
   done
+}
+
+# ./custom — the deployment's own skins and CSS (docs/CUSTOMIZE.md): web mounts it read-only and Docker is told never to
+# create it (a root-owned dir the operator could not write into), so it is made here, this user's. `check` runs it, and
+# `secrets` too (what `yaks update` runs): a version that adds a dir never stops an update either.
+custom_dir() {
+  [ -d custom ] || { mkdir -p custom && say "made     ./custom (your own skins and CSS: docs/CUSTOMIZE.md)"; }
 }
 
 init() {
@@ -363,6 +371,9 @@ SHAPE
     case ",$(value COMPOSE_PROFILES)," in *,postgres,*) (umask 077 && mkdir -p data/postgres data/postgres-run) ;; esac
     [ "$(stat -c %u data)" = "$(id -u)" ] \
       || bad "./data is owned by uid $(stat -c %u data), not $(id -u): sudo chown -R $(id -u):$(id -g) data"
+    custom_dir
+    [ "$(stat -c %u custom)" = "$(id -u)" ] \
+      || bad "./custom is owned by uid $(stat -c %u custom), not $(id -u): sudo chown -R $(id -u):$(id -g) custom"
   fi
 
   if ! command -v docker > /dev/null; then
@@ -375,13 +386,13 @@ SHAPE
     printf '%s problem(s): fix them, then bin/setup check again\n' "$problems" >&2
     exit 1
   fi
-  say "ok    .env complete · ./data and $run ready · docker compose config ok"
+  say "ok    .env complete · ./data, ./custom and $run ready · docker compose config ok"
   say "Next: docker compose up -d --build --wait web mcp scanner github notifier writer"
 }
 
 case "${1:-}" in
   '') init ;;
   check) check ;;
-  secrets) [ -f "$env_file" ] || die "$env_file is missing: run bin/setup"; secrets ;;
+  secrets) [ -f "$env_file" ] || die "$env_file is missing: run bin/setup"; secrets; custom_dir ;;
   *) say "usage: bin/setup [check|secrets]" >&2; exit 2 ;;
 esac

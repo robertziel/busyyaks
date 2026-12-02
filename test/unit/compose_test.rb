@@ -131,8 +131,8 @@ class ComposeTest < Minitest::Test
     refute_includes base, mount
     %w[web mcp notifier].each do |name|
       s = services.fetch(name)
-      # web also reaches the github service's socket (Settings → Git hosts)
-      own = name == "web" ? ["git-hosts-run:/git-hosts-run"] : []
+      # web also reaches the github service's socket (Settings → Git hosts); card #752: and ./custom
+      own = name == "web" ? ["git-hosts-run:/git-hosts-run", CUSTOM] : []
       assert_equal base + [mount] + own, s.fetch("volumes"), name
       assert_equal "/launcher/launcher.sock", s.fetch("environment").fetch("LAUNCHER_SOCKET"), name
     end
@@ -149,6 +149,30 @@ class ComposeTest < Minitest::Test
     assert_includes src, 'SOCKET = File.join(RUN_DIR, "launcher.sock")'
     refute_includes File.read(File.join(root, "deploy/install-launcher.sh")), "data/run"
     assert_match(/^LAUNCHER_RUN_DIR=/, File.read(File.join(root, ".env.example")))
+  end
+
+  # card #752: ./custom (the deployment's own skins and CSS) is mounted read-only into web alone — the service that
+  # renders pages — and never created by Docker (root-owned: the operator could not write into it); the two dirs the
+  # app reads there are fixed in compose, like ATTACHMENTS_DIR, and bin/setup makes ./custom
+  CUSTOM = { "type" => "bind", "source" => "./custom", "target" => "/custom", "read_only" => true,
+             "bind" => { "create_host_path" => false }, }.freeze
+
+  def test_custom_is_mounted_read_only_into_web_alone
+    env = COMPOSE.dig("x-app", "environment")
+    assert_equal %w[/custom/skins /custom/styles], env.values_at("SKINS_LOCAL_DIR", "CUSTOM_STYLES_DIR")
+    holders = COMPOSE.fetch("services").select do |_, s|
+      Array(s["volumes"]).any? { |v| (v.is_a?(Hash) ? v["source"] : v.to_s.split(":").first).to_s.start_with?("./custom") }
+    end
+    assert_equal ["web"], holders.keys
+    assert_includes holders.fetch("web").fetch("volumes"), CUSTOM
+    refute COMPOSE.dig("x-app", "volumes").any? { _1.to_s.include?("custom") }
+    refute_includes COMPOSE.to_s, "/data/skins", "the deployment's skins moved out of ./data"
+    root = File.expand_path("../..", __dir__)
+    assert_match(%r{^/custom/$}, File.read(File.join(root, ".gitignore")))
+    assert_match(/^custom$/, File.read(File.join(root, ".dockerignore")), "never in the image")
+    assert_includes File.read(File.join(root, "bin/setup")), "mkdir -p custom"
+    test_env = COMPOSE.dig("services", "test", "environment")
+    %w[SKINS_LOCAL_DIR CUSTOM_STYLES_DIR].each { assert_match(%r{\A/tmp/busyyaks-test-}, test_env.fetch(_1), _1) }
   end
 
   # the daily report's bearer is its own, scoped token: the MCP service takes both, the host scripts send only that one

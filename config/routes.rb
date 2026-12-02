@@ -11,6 +11,7 @@ module Busyyaks
   class Routes < Hanami::Routes
     get "/up", to: "health.show"
     get "/manifest.webmanifest", to: "manifest.show"   # the SPA installable as a desktop app
+    get "/skins/:key/backgrounds/:file", to: "skins.background"   # a skin's wallpaper (card #752)
 
     # sign-in: the auth provider's page, its own endpoints under /auth/ (config/busyyaks.yml `auth`)
     get "/login", to: "sessions.new"
@@ -115,6 +116,10 @@ module Busyyaks
     post "/api/settings/agent-rules", to: "api.agent_rules.save"
     get "/api/settings/daily-report", to: "api.daily_report_settings.show"   # Settings → Daily report
     post "/api/settings/daily-report", to: "api.daily_report_settings.save"
+    get "/api/settings/appearance", to: "api.appearance_settings.show"   # Settings → Appearance, the cog's skin (card #752)
+    post "/api/settings/appearance", to: "api.appearance_settings.save"
+    get "/api/settings/layout", to: "api.layout_settings.show"   # the header's Customize switch: page layouts (card #752)
+    post "/api/settings/layout", to: "api.layout_settings.save"
     get "/api/settings/runtime", to: "api.runtime_settings.show"   # Settings → Runtime: the services' timing
     post "/api/settings/runtime", to: "api.runtime_settings.save"
     get "/api/settings/dictation", to: "api.dictation_settings.show"   # Settings → Dictation: what the mic runs (card 634)

@@ -86,7 +86,7 @@ class CliTest < Minitest::Test
     @home = File.realpath(Dir.mktmpdir("yaks-home"))
     @run = File.join(@home, "run")
     @projects = File.join(@home, "projects")
-    FileUtils.mkdir_p([@run, @projects, File.join(@home, "config"), File.join(@home, "data")])
+    FileUtils.mkdir_p([@run, @projects, File.join(@home, "config"), File.join(@home, "data"), File.join(@home, "custom")])
     File.chmod(0o700, @run)
     write_env
     File.write(File.join(@home, "config/busyyaks.yml"), "roots: []\nagents: { collector: none }\n")
@@ -569,6 +569,7 @@ class CliTest < Minitest::Test
     assert_match(/^ok    HOST_UID:HOST_GID\s+#{Process.uid}:#{Process.gid} \(you\)\s/, out)
     assert_match(/^ok    PROJECTS_ROOT\s+#{Regexp.escape(@projects)}\s/, out)
     assert_match(%r{^ok    \./data\s+#{Regexp.escape(@home)}/data\s}, out)
+    assert_match(%r{^ok    \./custom\s+#{Regexp.escape(@home)}/custom\s}, out)
     assert_match(/^ok    LAUNCHER_RUN_DIR\s+#{Regexp.escape(@run)}\s/, out)
   end
 
@@ -579,7 +580,7 @@ class CliTest < Minitest::Test
     File.symlink(@projects, link = File.join(@home, "projects-link"))
     write_env(uid: Process.uid + 1, projects: link)
     File.chmod(0o755, @run)
-    FileUtils.rm_rf(File.join(@home, "data"))
+    FileUtils.rm_rf([File.join(@home, "data"), File.join(@home, "custom")])
     File.delete(File.join(@home, "config/kanban.yml"))
     code, out, = yaks("doctor")
     assert_equal 1, code
@@ -588,6 +589,7 @@ class CliTest < Minitest::Test
     assert_match(/^FAIL  HOST_UID:HOST_GID\s+#{Process.uid + 1}:#{Process.gid}, you are #{Process.uid}:#{Process.gid}\s/, out)
     assert_match(/^FAIL  PROJECTS_ROOT\s+#{Regexp.escape(link)} is not its real path: write #{Regexp.escape(@projects)}\s/, out)
     assert_match(%r{^FAIL  \./data\s+#{Regexp.escape(@home)}/data: missing \(bin/setup check creates it\)\s}, out)
+    assert_match(%r{^FAIL  \./custom\s+#{Regexp.escape(@home)}/custom: missing \(bin/setup check creates it\)\s}, out)
     owned = "#{Regexp.escape(@run)} is owned by uid #{Process.uid}, not HOST_UID #{Process.uid + 1}"
     assert_match(/^FAIL  LAUNCHER_RUN_DIR\s+#{owned}\s/, out)
     write_env

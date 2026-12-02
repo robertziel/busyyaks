@@ -1,6 +1,8 @@
 # the Dark skin: built in, the default (nothing chosen = this one); every token of Busyyaks::Skins::TOKENS (a skin on base dark starts from these)
 label: Dark
 base: dark
+# the look beside the colours (Busyyaks::Skins::STYLE): a base sets every key; another skin any of them
+style: { font: system, radius: soft, text: medium, glass: true }
 tokens:
   "--bg": "#0f1115"
   "--panel": "#171a20"

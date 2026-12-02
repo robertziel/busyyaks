@@ -1,0 +1,43 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The Appearance revisions (Settings → Appearance, card #752) from a shell, inside the web container:
+#
+#   docker compose exec -T web bin/appearance-settings show                  # the current revision as YAML
+#   docker compose exec -T web bin/appearance-settings import < file.yml     # a new revision from a YAML mapping
+#                                                                            # {skin, font, text, backgrounds}
+#
+# Each is checked like a save on the Settings page (what it changes against the skins loaded now). An import equal to
+# the current revision writes nothing and says so. Not YAML → exit 1 naming it (never a backtrace).
+# stdout is the answer: this script logs warnings only (the services' LOG_LEVEL info would print every SQL query)
+ENV["LOG_LEVEL"] = "warn"
+require "bundler/setup"
+require "hanami/prepare"
+require "yaml"
+require "busyyaks/appearance_settings_api"
+
+S = Busyyaks::AppearanceSettings
+db = Busyyaks::Kanban.db
+case ARGV
+in ["show"]
+  cur = S.current(db) or abort "bin/appearance-settings show: no revision saved"
+  puts YAML.dump(cur[:doc])
+in ["import"]
+  begin
+    raw = YAML.safe_load($stdin.read)
+  rescue Psych::Exception => e
+    abort "bin/appearance-settings import: not YAML (#{e.message})"
+  end
+  abort "bin/appearance-settings import: stdin must be a YAML mapping" unless raw.is_a?(Hash)
+  cur = S.current(db)
+  if cur && cur[:doc] == raw
+    puts "revision #{cur[:id]} is already this: nothing saved"
+    exit
+  end
+  status, body = Busyyaks::AppearanceSettingsAPI.save({ "base" => S.current_id(db), "doc" => raw },
+                                                      by: "bin/appearance-settings import")
+  abort "bin/appearance-settings: #{status}: #{body[:error]}" unless status == 200
+  puts "revision #{body[:revision][:id]}: skin=#{body[:doc]['skin']}"
+else
+  abort "usage: bin/appearance-settings show | import < file.yml"
+end

@@ -1,0 +1,276 @@
+/* Settings → Appearance (routes/AppearanceSettings.tsx, card #752). Skin tokens only (lib/appearanceCss.test.ts), but
+   for the previews: each draws ANOTHER skin, from its own colours the page sets inline as --pv-* (data from its file).
+   Every grid track may shrink, so a 390 px phone never scrolls sideways. */
+.ap {
+  max-width: 960px;
+  min-width: 0;
+}
+.ap > * {
+  min-width: 0;
+}
+.ap h1 .tag {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ap-meta {
+  margin: -8px 0 14px;
+  font-size: 13px;
+}
+.ap .flash span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-section {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ap-section h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* ── the skins: one card each, drawn from the skin ── */
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+.ap-skin {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  cursor: pointer;
+}
+.ap-skin:hover {
+  border-color: var(--line-strong);
+}
+.ap-skin.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.35);
+}
+.ap-name {
+  font-weight: 600;
+}
+.ap-tags {
+  font-size: 11px;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.ap-preview {
+  display: flex;
+  align-items: flex-end;
+  height: 92px;
+  padding: 10px;
+  background-color: var(--pv-bg);
+  background-size: cover;
+  background-position: center;
+  border-radius: var(--radius-ctl-sm);
+  overflow: hidden;
+}
+.ap-preview.ap-auto {
+  padding: 0;
+  gap: 0;
+}
+.ap-preview.ap-auto > .ap-preview {
+  flex: 1 1 50%;
+  height: 100%;
+  border-radius: 0;
+}
+.ap-pv-panel {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 8px;
+  background: var(--pv-panel);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--pv-radius);
+}
+.ap-pv-title {
+  color: var(--pv-ink);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1;
+}
+.ap-pv-line {
+  height: 4px;
+  width: 80%;
+  background: var(--pv-dim);
+  border-radius: var(--radius-pill);
+  opacity: 0.6;
+}
+.ap-pv-line.short {
+  width: 50%;
+}
+.ap-pv-pill {
+  justify-self: end;
+  width: 34px;
+  height: 10px;
+  background: var(--pv-accent);
+  border-radius: var(--radius-pill);
+}
+
+/* ── font and text size ── */
+.ap-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* ── wallpapers ── */
+.ap-walls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
+  gap: 8px;
+}
+.ap-wall {
+  height: 70px;
+  min-width: 0;
+  background-color: var(--surface-3);
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl-sm);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.ap-wall.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.35);
+}
+.ap-section > .btn {
+  justify-self: start;
+}
+
+/* a choice's result, in the section it was made in (never below the fold of another) */
+.ap-status {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 13px;
+}
+.ap-status:empty {
+  min-height: 0;
+}
+
+/* ── saved names no skin has any more: each with Forget ── */
+.ap-stale {
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--bad-rgb), 0.45),
+    var(--shadow-card);
+}
+.ap-stale p {
+  margin: 0;
+}
+.ap-stale-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-stale-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.ap-stale-list li > span:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--bad);
+}
+.ap-ok {
+  color: var(--ok);
+}
+.ap-bad {
+  color: var(--bad);
+}
+
+/* ── history ── */
+.ap-revs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.ap-revs li {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto auto;
+  gap: 10px;
+  font-size: 13px;
+}
+.ap-revs li.current {
+  color: var(--accent);
+}
+.ap-revs time {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ap-revs li {
+    grid-template-columns: 3em minmax(0, 1fr) auto;
+  }
+  .ap-revs li > :last-child {
+    display: none; /* the age: the time beside it says it */
+  }
+}
+
+/* ── font / text size: a segmented control like the cog's skin switch; the chosen one is the raised thumb ── */
+.seg.ap-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  margin: 6px 0 14px;
+  padding: 2px;
+  border-radius: var(--radius-ctl);
+  background: var(--mat-fill);
+}
+.seg.ap-seg button {
+  font-family: inherit;
+  font-size: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-ctl-sm);
+  padding: 0.3rem 0.75rem;
+  font-weight: 500;
+  color: var(--ink-dim);
+}
+.seg.ap-seg button:hover {
+  color: var(--ink);
+  background: var(--mat-fill-2);
+}
+.seg.ap-seg button.on {
+  background: var(--mat-thumb);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-thumb);
+}
+
+/* ── the banner on every page (components/AppearanceBanner): one row — the dot on the text's first line, the text
+   wrapping beside it, the link at the end — a phone never puts the dot on a line of its own ── */
+.flash.appearance-banner {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.appearance-banner .dot {
+  flex: none;
+  margin-top: 0.45em;
+}
+.appearance-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.appearance-banner .btn {
+  flex: none;
+}

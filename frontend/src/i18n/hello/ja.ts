@@ -32,7 +32,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "ask.summary": "エージェントにセットアップを任せる",
   "ask.where": "Claude Code、hermes など、このホストのエージェントに貼り付けてください",
   "ask.copy": "プロンプトをコピー",
-  "skin.note": "現在: {name} · このブラウザに保存 · 設定 (歯車) → スキン · 追加: {file} (ホスト、再起動が必要)",
+  "skin.note": "現在: {name} · すべてのブラウザとデバイスで共有 · 設定 → 外観 · 独自のスキン: {file}",
   "lang.heading": "言語",
   "lang.note": "このブラウザに保存 · 選ぶとその言語でページを再読み込みします · 後から: 設定 (歯車)",
   "lang.unsavedAgents":

@@ -16,7 +16,7 @@ The code is the contract; it is pinned in these places, and a change to one edit
 | the board's HTTP API | `docs/API-kanban.md` + `test/integration/kanban_api_test.rb` |
 | the panel's MCP tools | `lib/busyyaks/mcp_server.rb` (names, schemas, descriptions) + `test/unit/mcp_*_test.rb` |
 | every setting | `.env.example` (env) · `config/busyyaks.example.yml` · `config/kanban.example.yml` — one place per value |
-| settings kept in the database (agents & launchers, runtime, daily report, dictation) | each its `Busyyaks::*Settings` class: the validator, revisions (newest = current), a `bin/<name>-settings show \| import` |
+| settings kept in the database (agents & launchers, runtime, daily report, dictation, appearance, page layouts) | each its `Busyyaks::*Settings` class: the validator, revisions (newest = current), a `bin/<name>-settings show \| import` |
 | the database schema | `config/db/migrate/` — each engine step pinned (`Schema.migrate!(to: N)`), replayed by `test/unit/migrations_test.rb` |
 | the skills a launched session gets | `skills/busyyaks/` (core, `agents/<type>.md`, on-demand `<name>/SKILL.md`), validated by `lib/busyyaks/skills.rb` |
 | a project's own agent rules | `<repo>/.busyyaks/` — `workflow.yml`, `agents.yml`, `skills/` (read by the launcher, written only by the writer) |
@@ -48,13 +48,14 @@ There are no design documents. The why lives in commit bodies, PR descriptions a
 | `config/` | `app.rb`, routes, providers (db), the example configs, `rubocop/` (Cookpad's style guide verbatim), `db/migrate/` |
 | `frontend/` | the SPA: `src/routes/` (one page each), `components/`, `lib/` (pure derivations + their vitest), `styles/`, `i18n/`, `vendor/agents_kanban` (vendored) |
 | `skills/busyyaks/` | the board skills handed to launched sessions |
-| `skins/` | colour skins (`light.yml`, `dark.yml` = the bases; any other file overrides tokens) |
+| `skins/` | the skins as themes (`light.yml`, `dark.yml` = the bases; a file or `<key>/skin.yml` + `backgrounds/` sets colours, style, wallpapers; format in its README) |
+| `custom/` | the deployment's own, git-ignored: `skins/`, `styles/*.css` (`docs/CUSTOMIZE.md`); made by `bin/setup check` |
 | `vendor/agents_kanban/` | the vendored kanban engine (Ruby) |
 | `deploy/` | systemd units + their installers (launcher, collector, daily timer), nginx / frp templates |
 | `scripts/ci/` | `test.sh` (every CI stage), the install machines, badges |
 | `scripts/lint/`, `scripts/hooks/` | RuboCop in Docker; the pre-commit hook (overcommit in Docker) |
 | `test/unit/`, `test/integration/`, `test/support/` | minitest; `support/` = helpers (`Wait`, fake GitHub, parallel runner, coverage) |
-| `docs/` | `DEPLOY.md`, `AUTH.md`, `DAILY-REPORT.md`, `TESTING.md`, `LINT.md`, `API-kanban.md` |
+| `docs/` | `DEPLOY.md`, `CUSTOMIZE.md`, `AUTH.md`, `DAILY-REPORT.md`, `TESTING.md`, `LINT.md`, `API-kanban.md` |
 
 Processes: six compose services (web · mcp · scanner · github · notifier · writer, one image `busyyaks:local`) and two
 host programs (`bin/launcher`: tmux, session starts, a Unix socket the services call; `bin/collector`: agent state off

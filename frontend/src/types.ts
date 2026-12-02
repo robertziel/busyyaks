@@ -315,7 +315,7 @@ export type BoardsData = {
 };
 
 // ── search (GET /api/search) ──────────────────────────────────────────────────────────────────────
-export type SearchKind = "page" | "project" | "card" | "commit" | "report" | "note" | "agent";
+export type SearchKind = "page" | "project" | "card" | "commit" | "report" | "note" | "agent" | "command";
 export type SearchItem = {
   kind: SearchKind;
   title: string;

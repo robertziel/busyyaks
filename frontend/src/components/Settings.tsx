@@ -107,6 +107,9 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         <Link className="settings-link" to="/settings/daily-report">
           {t("settings.dailyReport")}
         </Link>
+        <Link className="settings-link" to="/settings/appearance">
+          {t("settings.appearance")}
+        </Link>
         <Link className="settings-link" to="/settings/runtime">
           {t("settings.runtime")}
         </Link>

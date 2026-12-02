@@ -518,21 +518,151 @@ class WebTest < Minitest::Test
   # card #361: the login page and the shell both carry the skins — the <meta> skin.js reads before first paint
   # (escaped into the attribute) and their <style> after app.css
   def test_pages_carry_the_skins_in_their_head
-    dusk = { "key" => "dusk", "label" => "Dusk <&>", "base" => "dark", "tokens" => { "--bg" => "#101820" } }
-    Busyyaks::Skins.stub(:all, Busyyaks::Skins.all + [dusk]) do
+    dusk = { "key" => "dusk", "label" => "Dusk <&>", "base" => "dark", "tokens" => { "--bg" => "#101820" },
+             "style" => {}, "source" => "deployment", "backgrounds" => [], "dir" => nil, }
+    error = "/custom/skins/broken.yml: not YAML"
+    Busyyaks::Skins.stub(:state, { skins: Busyyaks::Skins.all + [dusk], error: error }) do
       get "/login"
       login = last_response.body
       sign_in
       get "/"
       [login, last_response.body].each do |html|
         assert_includes html, ',{&quot;key&quot;:&quot;dusk&quot;,&quot;label&quot;:&quot;Dusk &lt;&amp;&gt;&quot;,' \
-                              '&quot;base&quot;:&quot;dark&quot;}]">'
+                              '&quot;base&quot;:&quot;dark&quot;,&quot;backgrounds&quot;:[]}]">'
         assert_includes html, %(:root[data-skin-key="dusk"] { --bg: #101820; }</style>)
         assert_includes html, ':root[data-skin="light"] { --bg: #f4f3ee;'
+        # card #752: the deployment's Appearance beside them, before skin.js reads it
+        assert_includes html, '<meta name="appearance" content="{&quot;revision&quot;:'
         assert_operator html.index('name="skins"'), :<, html.index("/static/skin.js")
+        assert_operator html.index('name="appearance"'), :<, html.index("/static/skin.js")
         assert_operator html.index("/static/app.css"), :<, html.index('id="skins-css"')
+        # a load error names paths: never in a head (the sign-in page is public); the signed-in API says it
+        refute_includes html, "broken.yml"
       end
+      get "/api/settings/appearance"
+      assert_equal error, JSON.parse(last_response.body)["skins_error"]
     end
+  end
+
+  # card #752: a skin's wallpaper, public (the sign-in page shows it too), only a file a loaded skin lists
+  def test_a_skin_background_is_served_and_nothing_else
+    get "/skins/aurora/backgrounds/1-aurora.png"
+    assert_equal 200, last_response.status
+    assert_equal "image/png", last_response.headers["content-type"]
+    assert_equal "nosniff", last_response.headers["x-content-type-options"]
+    assert_equal "no-cache", last_response.headers["cache-control"]
+    assert_equal File.binread(File.join(Busyyaks::Skins::DIR, "aurora/backgrounds/1-aurora.png")), last_response.body
+    etag = last_response.headers["etag"]
+    assert_match(/\A"\h+-\h+"\z/, etag)
+    get "/skins/aurora/backgrounds/1-aurora.png", {}, "HTTP_IF_NONE_MATCH" => etag # revalidated: no body again
+    assert_equal 304, last_response.status
+    assert_empty last_response.body
+    ["/skins/aurora/backgrounds/nope.png", "/skins/aurora/backgrounds/..%2Fskin.yml",
+     "/skins/dark/backgrounds/1-aurora.png",].each do |path|
+      get path
+      assert_equal 404, last_response.status, path
+    end
+    get "/skins/aurora/skin.yml" # no route: the SPA's sign-in redirect, never the file
+    assert_equal 302, last_response.status
+    refute_includes last_response.body, "label: Aurora"
+  end
+
+  def post_appearance(body)
+    post "/api/settings/appearance", JSON.generate(body),
+         { "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json",
+           "HTTP_X_CSRF_TOKEN" => shell_csrf_token, }
+  end
+
+  # card #752: Settings → Appearance — read, saved as a new revision (CSRF, signed in), refused, stale
+  def test_the_appearance_api_saves_a_revision
+    get "/api/settings/appearance"
+    assert_equal 401, last_response.status
+    sign_in
+    get "/api/settings/appearance"
+    assert_equal 200, last_response.status
+    cur = JSON.parse(last_response.body)
+    assert_includes cur["skins"].map { _1["key"] }, "aurora"
+    base = cur["revision"]["id"]
+    doc = cur["doc"].merge("skin" => "aurora", "backgrounds" => { "aurora" => "2-dusk.png" })
+    post_appearance({ base: base, doc: doc })
+    assert_equal 200, last_response.status, last_response.body
+    assert_equal "aurora", JSON.parse(last_response.body)["doc"]["skin"]
+    get "/"
+    assert_includes last_response.body, "&quot;skin&quot;:&quot;aurora&quot;"
+    post_appearance({ base: base, doc: doc })
+    assert_equal 409, last_response.status
+    post_appearance({ base: base + 1, doc: doc.merge("skin" => "sepia") })
+    assert_equal 422, last_response.status
+    assert_match(/skin "sepia" is not one of auto/, JSON.parse(last_response.body)["error"])
+  end
+
+  # card #752: every page's head carries the layout revision (a page renders its saved widgets at once) and, last of
+  # its styles, the deployment's own CSS — never the reason a file of it did not load (the sign-in page is public)
+  def test_pages_carry_the_layout_and_the_custom_css_in_their_head
+    styles = { css: "/* custom/styles/mine.css */\n.top { border: 0 }", files: [{ file: "mine.css", bytes: 18 }],
+               error: "custom/styles/zz.css: a stylesheet is a regular file, never a link", }
+    Busyyaks::CustomStyles.stub(:state, styles) do
+      get "/login"
+      login = last_response.body
+      sign_in
+      get "/"
+      [login, last_response.body].each do |html|
+        meta = html[/<meta name="layout" content="([^"]*)">/, 1]
+        refute_nil meta
+        layout = JSON.parse(CGI.unescapeHTML(meta))
+        assert_equal Busyyaks::LayoutSettings.current_id(Busyyaks::Kanban.db), layout["revision"]
+        assert_equal Busyyaks::LayoutSettings::SEED, layout["doc"]
+        assert_equal Busyyaks::LayoutSettings::SEED, layout["default"]
+        assert_includes html, %(<style id="custom-css">/* custom/styles/mine.css */\n.top { border: 0 }</style>)
+        assert_operator html.index('id="skins-css"'), :<, html.index('id="custom-css"')
+        refute_includes html, "zz.css"
+      end
+      shell = last_response.body
+      assert_operator shell.rindex('rel="stylesheet"'), :<, shell.index('id="custom-css"'), "after the bundle's CSS"
+      get "/api/settings/appearance"
+      assert_equal({ "files" => [{ "file" => "mine.css", "bytes" => 18 }], "error" => styles[:error] },
+                   JSON.parse(last_response.body)["styles"])
+    end
+    get "/"
+    assert_includes last_response.body, %(<style id="custom-css"></style>), "no custom/styles: no extra CSS"
+  end
+
+  def post_layout(body, csrf: shell_csrf_token)
+    post "/api/settings/layout", JSON.generate(body),
+         { "CONTENT_TYPE" => "application/json", "HTTP_ACCEPT" => "application/json", "HTTP_X_CSRF_TOKEN" => csrf }
+  end
+
+  # card #752: Customize mode — the layout read, saved as ONE new revision (CSRF, signed in), refused, stale; the next
+  # page's head carries it
+  def test_the_layout_api_saves_a_revision
+    get "/api/settings/layout"
+    assert_equal 401, last_response.status
+    sign_in
+    get "/api/settings/layout"
+    assert_equal 200, last_response.status
+    cur = JSON.parse(last_response.body)
+    assert_equal Busyyaks::LayoutSettings::SEED, cur["doc"]
+    assert_equal cur["doc"], cur["default"]
+    base = cur["revision"]["id"]
+    today = cur["doc"]["today"]
+    doc = { "today" => [today[7].merge("size" => "half"), *today.first(7).map { _1.merge("hidden" => _1["id"] == "week") }] }
+    post_layout({ base: base, doc: doc }, csrf: "wrong")
+    assert_equal 403, last_response.status
+    post_layout({ base: base, doc: doc })
+    assert_equal 200, last_response.status, last_response.body
+    saved = JSON.parse(last_response.body)
+    assert_equal [doc, base + 1, 2], [saved["doc"], saved["revision"]["id"], saved["revisions"]]
+    get "/"
+    head = JSON.parse(CGI.unescapeHTML(last_response.body[/<meta name="layout" content="([^"]*)">/, 1]))
+    assert_equal [base + 1, doc], head.values_at("revision", "doc")
+    assert_equal Busyyaks::LayoutSettings::SEED, head["default"]
+    post_layout({ base: base, doc: doc })
+    assert_equal 409, last_response.status
+    assert_match(/revision #{base} is not the newest \(#{base + 1} is\)/, JSON.parse(last_response.body)["error"])
+    post_layout({ base: base + 1, doc: { "today" => today.first(7) + [today[7].merge("id" => "weather")] } })
+    assert_equal 422, last_response.status
+    assert_match(/today: unknown widget "weather"/, JSON.parse(last_response.body)["error"])
+    assert_equal base + 1, Busyyaks::LayoutSettings.current_id(Busyyaks::Kanban.db)
   end
 
   def test_asset_refuses_a_missing_file

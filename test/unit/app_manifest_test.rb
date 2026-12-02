@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "busyyaks/appearance_settings"
 require "yaml"
 require "busyyaks/app_manifest"
 
@@ -24,10 +25,9 @@ class AppManifestTest < Minitest::Test
     assert_equal "/", m[:scope]
   end
 
-  # the manifest's skin is the one skin.js shows when nothing is stored (public/static/skin.js `DEFAULT`)
-  def test_default_skin_is_skin_js_default
-    js = File.read(File.join(ROOT, "public/static/skin.js"))
-    assert_equal js[/^\s*var DEFAULT = "([a-z0-9-]+)";/, 1], M::DEFAULT_SKIN
+  # the manifest's skin is the one a new deployment shows: the Appearance migration's first revision (card #752)
+  def test_default_skin_is_the_first_appearance
+    assert_equal Busyyaks::AppearanceSettings::SEED["skin"], M::DEFAULT_SKIN
   end
 
   def test_colours_are_the_default_skins_background
