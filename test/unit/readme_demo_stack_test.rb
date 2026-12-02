@@ -7,6 +7,7 @@ require "open3"
 require "tmpdir"
 require "yaml"
 require "busyyaks/agent_activity"
+require "busyyaks/hermes_board"
 
 # The README screenshots' stage (scripts/readme-images/demo-stack) writes its own .env and config/busyyaks.yml. Every
 # key compose requires and every key the config loader requires has no default, so a key added to .env.example or to
@@ -207,5 +208,151 @@ class ReadmeDemoStackTest < Minitest::Test
   def test_the_collector_refuses_send
     src = File.read(File.join(ROOT, "scripts/readme-images/collector"))
     assert_match(/when "send" then \{ ok: false/, src)
+  end
+
+  # bin/launcher refuses a session whose name is not the template's (by_…): the stage's screens are keyed by those names
+  def test_the_stage_sessions_are_named_as_the_templates_name_them
+    template = YAML.load_file(File.join(ROOT, "config/agents.template.yml"))
+    names = template.fetch("agent_types").to_h { [_1.fetch("key"), _1.fetch("session_name")] }
+    stage = File.read(File.join(ROOT, "scripts/readme-images/stage.sh"))
+    sessions = stage.scan(/^  "(\S+) \w+"$/).flatten
+    allowed = names.values.flat_map { |n| %w[acme_storefront busyyaks].map { |slug| n.sub("{slug}", slug) } }
+    assert_operator sessions.size, :>=, 13
+    sessions.each { |s| assert_includes allowed, s.sub(/_\d+\z/, ""), "#{s} is no template name" }
+  end
+
+  # kind hermes, the board check (Busyyaks::HermesBoard): the stand-in answers from the launch's own overlay
+  def agent_config(env, *args)
+    agent = File.read(File.join(ROOT, "scripts/readme-images/agent")).gsub("@COLLECTOR@", "/x")
+    Open3.capture3({ "PATH" => ENV.fetch("PATH") }.merge(env), "sh", "-c", agent, "readme-agent", "config", *args,
+                   unsetenv_others: true)
+  end
+
+  def test_the_agent_answers_the_board_settings_of_its_launch
+    Dir.mktmpdir("readme-hermes") do |dir|
+      Busyyaks::HermesBoard.stage!(dir, { url: "http://127.0.0.1:9/mcp", token: "t" })
+      env = { "HERMES_MANAGED_DIR" => File.join(dir, Busyyaks::HermesBoard::DIR) }
+      get = ->(key) { agent_config(env, "get", key)[0].strip }
+      assert_nil Busyyaks::HermesBoard.refusal(path: "/x", user_config: "#{Busyyaks::HermesBoard::INERT}\n",
+                                               url: "http://127.0.0.1:9/mcp", get: get)
+    end
+  end
+
+  def test_the_agent_refuses_board_settings_without_an_overlay
+    out, err, st = agent_config({}, "get", "display.skin")
+    refute st.success?, "answered #{out.inspect} without HERMES_MANAGED_DIR"
+    assert_includes err, "HERMES_MANAGED_DIR"
+  end
+
+  # the terminal recording types README § Quickstart's own lines
+  def test_the_recorder_reads_the_quickstart
+    load File.join(ROOT, "scripts/readme-images/terminal.rb")
+    lines = ReadmeTerminal.quickstart(ROOT)
+    assert_equal ["git clone https://github.com/robertziel/busyyaks && cd busyyaks", "bin/setup", "$EDITOR .env",
+                  "bin/setup check", "docker compose up -d --build --wait web mcp scanner github notifier writer",], lines
+    assert_equal "https://github.com/robertziel/busyyaks", ReadmeTerminal.clone_url(lines)
+    assert_raises(RuntimeError) { ReadmeTerminal.clone_url(["cd busyyaks"]) }
+  end
+
+  # the recorder writes the user's git config and installs units: only the disposable machine states it may
+  def test_the_recorder_refuses_a_machine_that_is_not_disposable
+    load File.join(ROOT, "scripts/readme-images/terminal.rb")
+    err = assert_raises(RuntimeError) { ReadmeTerminal.main(ROOT) }
+    assert_includes err.message, "BUSYYAKS_DISPOSABLE_HOST=1 not set"
+  end
+
+  # a command that fails ends the recording: nothing is recorded as if it had worked
+  def test_a_failing_command_ends_the_recording
+    load File.join(ROOT, "scripts/readme-images/terminal.rb")
+    Dir.mktmpdir("cast") do |dir|
+      cast = ReadmeTerminal::Cast.new(File.join(dir, "x.cast"), dir)
+      cast.run("true")
+      err = assert_raises(RuntimeError) { cast.run("false") }
+      assert_includes err.message, "false: exit 1"
+      cast.run("true")
+      cast.finish
+      head, *rows = File.readlines(File.join(dir, "x.cast")).map { JSON.parse(_1) }
+      assert_equal 96, head["width"]
+      assert rows.any?, "the recording holds the shell's output"
+    end
+  end
+
+  # the editor fills the quickstart's five first, group 3 the second time, and refuses a third
+  def test_the_editor_fills_the_five_then_group_three
+    load File.join(ROOT, "scripts/readme-images/terminal.rb")
+    Dir.mktmpdir("fill") do |dir|
+      env = File.join(dir, ".env")
+      FileUtils.cp(File.join(ROOT, ".env.example"), env)
+      File.write(File.join(dir, "fill"), ReadmeTerminal.fill_source("/home/x"))
+      fill = -> { Open3.capture2e("ruby", File.join(dir, "fill"), env) }
+      first, = fill.call
+      assert_includes first, "PROJECTS_ROOT"
+      refute_includes first, "LAUNCHER_STATE_DIR"
+      assert_includes File.read(env), "PROJECTS_ROOT=/home/x/projects"
+      assert_includes fill.call[0], "LAUNCHER_STATE_DIR"
+      text, status = fill.call
+      refute status.success?, text
+    end
+  end
+
+  # ── check_terms (stage.sh), run on its own ──
+  def check_terms(lists, files)
+    src = File.read(File.join(ROOT, "scripts/readme-images/stage.sh"))[/^check_terms\(\) \{.*?^\}$/m]
+    refute_nil src, "check_terms moved"
+    Open3.capture3("bash", "-euc", "here=$1; shift\nIFS=: read -r -a lists <<< \"$1\"; shift\n#{src}\ncheck_terms \"$@\"",
+                   "x", Dir.mktmpdir("empty"), lists.join(":"), *files)
+  end
+
+  def test_check_terms_finds_every_term_and_refuses_an_unreadable_file
+    Dir.mktmpdir("terms") do |dir|
+      put = ->(name, text) { File.join(dir, name).tap { |f| File.write(f, text) } }
+      clean = put.call("clean.txt", "nothing here")
+      first = put.call("first", "# a comment\n\nalphaterm") # no final newline
+      second = put.call("second", "betaterm\ngammaterm")     # joined to the first by `cat`
+      assert check_terms([first, second], [clean])[2].success?
+      %w[alphaterm betaterm GAMMATERM].each do |term|
+        out, err, status = check_terms([first, second], [clean, put.call("c.txt", "x #{term} y")])
+        refute status.success?, "#{term} passed"
+        assert_includes out, "c.txt"
+        refute_includes err + out, term
+      end
+      _, err, status = check_terms([first], [File.join(dir, "missing.txt")])
+      refute status.success?, "a missing file passed"
+      assert_includes err, "could not read its files"
+    end
+  end
+
+  def test_a_term_list_that_is_a_directory_is_refused
+    src = File.read(File.join(ROOT, "scripts/readme-images/stage.sh"))[/^IFS=: read.*?^for l in.*?done$/m]
+    refute_nil src, "stage.sh's list check moved"
+    Dir.mktmpdir("lists") do |dir|
+      file = File.join(dir, "terms").tap { File.write(_1, "alphaterm\n") }
+      { file => true, "/dev/null" => true, "#{file}:#{dir}" => false, "#{file}:#{dir}/none" => false }.each do |lists, ok|
+        _, err, status = Open3.capture3({ "PRIVATE_TERMS" => lists }, "bash", "-euc", src)
+        assert_equal ok, status.success?, "#{lists}: #{err}"
+        assert_includes err, "is not readable" unless ok
+      end
+    end
+  end
+
+  # ── gifs' refusals, before any container ──
+  def gifs(workdir, casts)
+    Open3.capture3({ "PRIVATE_TERMS" => "/dev/null" }, File.join(ROOT, "scripts/readme-images/gifs"), workdir, casts)
+  end
+
+  def test_gifs_refuses_missing_casts_a_filmed_stage_and_a_dump_stage
+    Dir.mktmpdir("gifs") do |dir|
+      casts = File.join(dir, "casts").tap { FileUtils.mkdir_p(_1) }
+      work = File.join(dir, "w").tap { FileUtils.mkdir_p(_1) }
+      assert_includes gifs(work, casts)[1], "install.cast is missing"
+      %w[install start].each { |n| File.write(File.join(casts, "#{n}.cast"), "x") }
+      { "filmed" => "was filmed already", "dump" => "made from a dump" }.each do |marker, why|
+        File.write(File.join(work, marker), "")
+        _, err, status = gifs(work, casts)
+        refute status.success?
+        assert_includes err, why
+        File.delete(File.join(work, marker))
+      end
+    end
   end
 end

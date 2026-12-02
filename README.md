@@ -35,6 +35,12 @@ with you. :)
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/images/board.gif" width="960" alt="A board in use: the operator opens the card on which the team lead asked a question, clicks one of its options, then opens a handed-over card and approves it; it moves from Human Check to Ready to merge">
+</p>
+
+<p align="center"><sub>A board in use, on synthetic data: answer the lead's question, approve a hand-over (the waits for the next agents read are cut).</sub></p>
+
 ### Merge hundreds of PRs a day!
 
 Always-busy yaks watch your projects locally and follow your orders. You focus on building the roadmap and managing
@@ -62,7 +68,8 @@ timer). All state is one database: a SQLite file by default, or PostgreSQL ([Dat
 </p>
 
 <p align="center"><sub><b>Today</b> (dark skin): the numbers come from the scanner's git reads and from GitHub, never
-from a model. The right rail lists the live agent sessions per project. The screenshots are busyyaks' own board, dumped
+from a model. The right rail lists the live agent sessions per project. The GIFs are
+filmed on synthetic data; the screenshots are busyyaks' own board, dumped
 from the author's dashboard (every other project renamed <code>acme-N</code>, emails and hosts removed, each picture
 read by OCR, a gate refusing any private word) and loaded into a throwaway stage beside synthetic <code>acme/*</code>
 repos — <a href="scripts/readme-images/dump"><code>scripts/readme-images/dump</code></a>, then
@@ -165,6 +172,17 @@ bin/setup check
 docker compose up -d --build --wait web mcp scanner github notifier writer
 ```
 <!-- quickstart:end -->
+
+Those steps on a fresh Ubuntu 24.04 machine, then the first start: `.env` group 3, the collector, the launcher, the
+[`yaks`](#the-yaks-command) link and `yaks server status`. The clone reads this checkout, `$EDITOR` is a script that
+fills the values, and the build and first start are sped up, the factor shown:
+
+<p align="center">
+  <img src="docs/images/install.gif" alt="A terminal: git clone, bin/setup, the .env values filled, bin/setup check ok">
+</p>
+<p align="center">
+  <img src="docs/images/start.gif" alt="A terminal: docker compose up --build --wait until every container is healthy, the collector and launcher units installed, yaks server status with every row ok">
+</p>
 
 config/busyyaks.yml as copied: every repo under `PROJECTS_ROOT`, no sign-in (`auth: none`, localhost only), the
 agent-session collector `bin/collector` at `agents.collector`'s paths (`bin/setup` writes them under your `$HOME`
@@ -322,6 +340,12 @@ first-start rows read what [`bin/setup check`](#quickstart) makes (doctor writes
 ---
 
 ## What you get
+
+<p align="center">
+  <img src="docs/images/today.gif" width="960" alt="Today (commits, merged PRs, the year heatmap), then Projects, then a project's board">
+</p>
+
+<p align="center"><sub>Today, Projects, a project's board, on synthetic data.</sub></p>
 
 | Page | Shows |
 |---|---|

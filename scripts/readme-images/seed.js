@@ -7,6 +7,7 @@
 "use strict";
 const fs = require("fs");
 const zlib = require("zlib");
+const withWorkers = require("./launchable.js");
 
 const WEB = process.env.WEB;
 const MCP = process.env.MCP;
@@ -118,9 +119,12 @@ function mockupPng(w = 480, h = 300) {
   ]);
 }
 
+// an agent creates cards in Backlog only; the operator prioritises it into To do (the board's own rule), and a worker's
+// card stays its own
 async function create(who, title, extra = {}) {
-  const card = await tool("kanban_create", { project: SLUG, title, author: who.agent, column: "todo", ...extra });
+  const card = await tool("kanban_create", { project: SLUG, title, author: who.agent, column: "backlog", ...extra });
   if (!Number.isInteger(card.id)) throw new Error(`seed: kanban_create answered no card id for ${title}`);
+  await web("POST", `/api/cards/${card.id}/move`, { column: "todo" });
   return card.id;
 }
 const move = (id, who, transition) => tool("kanban_move", { id, author: who.agent, transition });
@@ -141,10 +145,11 @@ async function main() {
   });
   await demoLauncher();
   // lead first: the workers and the sub team run under it
-  const LEAD = await launch("lead");
-  const W1 = await launch("worker");
-  const W2 = await launch("worker");
-  const TEAM = await launch("team");
+  const [LEAD, W1, W2, TEAM] = await withWorkers(web, async () => {
+    const started = [];
+    for (const type of ["lead", "worker", "worker", "team"]) started.push(await launch(type));
+    return started;
+  });
   // the collector's snapshot lists every session (every 5 s) before a card pings one: an unlisted session is gone
   const names = [LEAD, W1, W2, TEAM].map((s) => s.session);
   for (let i = 0; ; i++) {

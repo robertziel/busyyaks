@@ -7,6 +7,8 @@
 #
 #   scripts/ci/machine-run image                                       build the machine image (once per build)
 #   scripts/ci/machine-run install|update <checkout> sqlite|postgresql
+#   scripts/ci/machine-run film <checkout> sqlite     scripts/readme-images/terminal.rb instead of install-test: the
+#                                                     README's terminal recordings, as artifacts (*.cast)
 #
 # Only on a ROOTLESS Docker daemon (the Jenkins agents'): there --privileged is root of the CI user's own user
 # namespace, its subordinate uids, never the host's. A rootful daemon is refused — privileged there is host root.
@@ -21,7 +23,7 @@ BOOT_SECONDS=120
 RUN_SECONDS=1800              # one install-test (measured: install ≈ 3 min, update ≈ 6 min)
 
 usage() {
-  echo "usage: scripts/ci/machine-run image | install|update <checkout> sqlite|postgresql" >&2
+  echo "usage: scripts/ci/machine-run image | install|update|film <checkout> sqlite|postgresql" >&2
   exit 2
 }
 fail() { printf 'machine-run: %s\n' "$*" >&2; exit 1; }
@@ -29,11 +31,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 case "${1:-}" in
   image) [ "$#" -eq 1 ] || usage ;;
-  install | update)
+  install | update | film)
     [ "$#" -eq 3 ] || usage
     case "$3" in sqlite | postgresql) ;; *) usage ;; esac
+    [ "$1" != film ] || [ "$3" = sqlite ] || usage
     [ -n "${CI_ARTIFACTS:-}" ] || fail "CI_ARTIFACTS is empty"
-    [ "$1" = install ] || [ -n "${CI_UPDATE_FROM:-}" ] || fail "CI_UPDATE_FROM is empty: the commit to update from"
+    [ "$1" != update ] || [ -n "${CI_UPDATE_FROM:-}" ] || fail "CI_UPDATE_FROM is empty: the commit to update from"
     ;;
   *) usage ;;
 esac
@@ -159,6 +162,16 @@ case "$mirror" in
     [[ "$got" == *"\"${mirror%/}/\""* ]] || fail "the machine's dockerd reports mirrors $got, not $mirror"
     ;;
 esac
+# film: compose prints one warning per service when the machine's dockerd decided, at its start, that it has no swap
+# limit (the root cgroup's controllers were not there yet): it is started again now that they are, and must have one, or
+# the recording shows the warnings, which garble compose's list
+if [ "$mode" = film ]; then
+  docker exec "$name" systemctl restart docker || fail "the machine's dockerd did not restart"
+  docker exec "$name" timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done' \
+    || fail "the machine's Docker daemon did not come back in 60 s"
+  swap=$(docker exec "$name" docker info --format '{{.SwapLimit}}') || fail "the machine's dockerd did not answer docker info"
+  [ "$swap" = true ] || fail "the machine's dockerd has no swap limit (SwapLimit: $swap): its warnings would be in the recording"
+fi
 # read after the mirror step (it restarts the dockerd): the daemon that runs the install is the one checked
 driver=$(docker exec "$name" docker info --format '{{.CgroupDriver}}') || fail "the machine's dockerd did not answer docker info"
 [ "$driver" = cgroupfs ] || fail "the machine's dockerd runs the $driver cgroup driver, machine/Dockerfile sets cgroupfs"
@@ -169,16 +182,20 @@ docker exec "$name" sh -c "chown ci:ci /home/ci/change.bundle && su ci -c 'git c
 
 # install-test as `ci` in a login session (pam_systemd: its own session scope, the user manager's bus) — what a reader
 # who logged in runs, bounded by RUN_SECONDS
+program=(/home/ci/src/scripts/ci/install-test "$mode" /home/ci/src "$adapter")
+what=install-test
+[ "$mode" != film ] || what=terminal.rb
+[ "$mode" != film ] || program=(ruby /home/ci/src/scripts/readme-images/terminal.rb /home/ci/src)
 status=0
 docker exec -e CI_UPDATE_FROM="${CI_UPDATE_FROM:-}" "$name" \
   timeout "$RUN_SECONDS" systemd-run -q --pipe --wait --collect -p User=ci -p PAMName=login -p WorkingDirectory=/home/ci \
     -E BUSYYAKS_DISPOSABLE_HOST=1 -E CI_ARTIFACTS=/home/ci/artifacts -E CI_UPDATE_FROM \
     -E XDG_RUNTIME_DIR="/run/user/$uid" -E DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-    /home/ci/src/scripts/ci/install-test "$mode" /home/ci/src "$adapter" &
+    "${program[@]}" &
 child=$!
 wait "$child" || status=$?
 child=
-[ "$status" -ne 124 ] || echo "machine-run: install-test did not finish in ${RUN_SECONDS}s" >&2
+[ "$status" -ne 124 ] || echo "machine-run: $what did not finish in ${RUN_SECONDS}s" >&2
 
 # a run always writes artifacts (a pass: its screenshots; a failure: its logs): none is a failure of its own
 if ! docker cp -q "$name:/home/ci/artifacts/." "$art/"; then
@@ -186,7 +203,7 @@ if ! docker cp -q "$name:/home/ci/artifacts/." "$art/"; then
   [ "$status" -ne 0 ] || status=1
 fi
 # still there after the install (systemd started and reloaded units all along; read once its artifacts are out)
-[ "$status" -ne 0 ] || root_controllers "after install-test"
+[ "$status" -ne 0 ] || root_controllers "after $what"
 if [ "$status" -ne 0 ]; then
   # the machine's own side of a failure, as its root sees it (install-test, as `ci`, reads only its own units): the
   # system journal and the cgroup controllers each level enables — what a container that would not start needed
@@ -196,6 +213,6 @@ if [ "$status" -ne 0 ]; then
       echo "$d: controllers=[$(cat "$d/cgroup.controllers")] subtree=[$(cat "$d/cgroup.subtree_control")]"; done
       systemctl --failed --no-pager' > "$art/machine-cgroups.txt" 2>&1 \
     || echo "machine-run: could not read the machine's cgroups" >&2
-  fail "install-test $mode $adapter failed in the machine (exit $status) — artifacts in $art"
+  fail "$what $mode $adapter failed in the machine (exit $status) — artifacts in $art"
 fi
-echo "machine-run: install-test $mode $adapter ok — artifacts in $art"
+echo "machine-run: $what $mode $adapter ok — artifacts in $art"

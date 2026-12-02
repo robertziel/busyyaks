@@ -134,5 +134,20 @@ of its pictures it keeps, `CANDIDATES` (default 8) how many of each other card's
 
 `scripts/readme-images/live` (the shots straight off the live dashboard, renamed in the page) stays for a one-off.
 
+**The GIFs** (`docs/images/{board,today,install,start}.gif`) are filmed with Playwright on synthetic data only: the
+browser ones on the `acme/*` stage (never one made from a dump), the terminal ones by typing README § Quickstart on a
+disposable Linux machine (a rootless Docker daemon, as `machine-run` requires; a long build's output is sped up and
+the factor shown). board.gif leaves out two waits (the lanes follow the agents read, every 10 s) and the stand-in
+agent's pending-ping line. There is no macOS recording: no Mac runs these.
+
+```sh
+CI_ARTIFACTS=~/.local/state/casts CI_REGISTRY_MIRROR=none scripts/ci/machine-run film . sqlite
+README_DEMO_WEB_PORT=18241 README_DEMO_MCP_PORT=18242 scripts/readme-images/demo-stack up ~/.local/state/rd
+PRIVATE_TERMS=.private-terms scripts/readme-images/gifs ~/.local/state/rd ~/.local/state/casts
+```
+
+`gifs` checks every filmed word as `build` does, refuses a GIF over 2.5 MB, and needs a fresh workdir per run (filming
+answers the board's question and approves a card). No gate reads pixels: look at each GIF before a public push.
+
 The workdir path must stay under 80 bytes (the collector's unix socket lives in it). `build` refuses to write any image
 when a term is in the captured text, in the scripts, in the SVGs or in the READMEs, or when an image is over 400 KB.

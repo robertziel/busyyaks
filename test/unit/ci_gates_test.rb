@@ -34,7 +34,7 @@ class CiGatesTest < Minitest::Test
       pull) printf '%s\\n' "$STUB_PULL_NOISE" >&2; [ -z "$STUB_PULL_FAIL" ] || exit 1; exit 0 ;;
       # machine-run's machine: booted, and what its root cgroup enables for its children
       exec) case "$*" in *is-system-running*) echo running ;; *cgroup.subtree_control*) echo "$STUB_SUBTREE" ;;
-              *CgroupDriver*) echo "$STUB_CGROUP_DRIVER" ;; esac ;;
+              *CgroupDriver*) echo "$STUB_CGROUP_DRIVER" ;; *SwapLimit*) echo "$STUB_SWAP" ;; esac ;;
       *) # the quota probe: what cpu.max says in a container given --cpus (stdout), docker's own noise
          # (a pull's progress, a warning) on stderr
          case "$*" in "run "*" cat /sys/fs/cgroup/cpu.max") printf '%s\\n' "$STUB_PIN_ERR" >&2; printf '%s\\n' "$STUB_PIN"; exit 0 ;; esac
@@ -199,6 +199,36 @@ class CiGatesTest < Minitest::Test
     execs = docker_calls.grep(/\Aexec /)
     assert_equal 2, execs.count { _1.end_with?("cat /sys/fs/cgroup/cgroup.subtree_control") }, "read at start + after"
     assert execs.any? { _1.include?("scripts/ci/install-test install /home/ci/src sqlite") }, execs.inspect
+  end
+
+  # film = the README's terminal recordings: the recorder runs instead of install-test, and says so
+  def test_a_film_run_runs_the_recorder_not_install_test
+    rootless = '["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]'
+    stub = { "STUB_SUBTREE" => "cpu memory pids", "STUB_CGROUP_DRIVER" => "cgroupfs", "STUB_SWAP" => "true" }
+    out, err, status = Open3.capture3(env(security: rootless, mirrors: "[]", registry_mirror: "none").merge(stub),
+                                      MACHINE_RUN, "film", ci_repo, "sqlite", chdir: @dir)
+    assert_equal 0, status.exitstatus, err
+    execs = docker_calls.grep(/\Aexec /)
+    assert execs.any? { _1.include?("ruby /home/ci/src/scripts/readme-images/terminal.rb /home/ci/src") }, execs.inspect
+    assert_empty execs.grep(%r{scripts/ci/install-test}), "install-test did not run"
+    assert_match "machine-run: terminal.rb film sqlite ok", out
+  end
+
+  # no swap limit = one compose warning per service in the recording: refused before the recorder
+  def test_film_refuses_a_machine_without_a_swap_limit
+    rootless = '["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]'
+    stub = { "STUB_SUBTREE" => "cpu memory pids", "STUB_CGROUP_DRIVER" => "cgroupfs", "STUB_SWAP" => "false" }
+    _out, err, status = Open3.capture3(env(security: rootless, mirrors: "[]", registry_mirror: "none").merge(stub),
+                                       MACHINE_RUN, "film", ci_repo, "sqlite", chdir: @dir)
+    assert_equal 1, status.exitstatus, err
+    assert_match "no swap limit (SwapLimit: false)", err
+    assert_empty docker_calls.grep(/terminal\.rb/), "nothing recorded"
+  end
+
+  def test_film_runs_on_sqlite_only
+    _out, _err, status = Open3.capture3(env(security: "[]", mirrors: "[]", registry_mirror: "none"), MACHINE_RUN, "film",
+                                        ci_repo, "postgresql", chdir: @dir)
+    assert_equal 2, status.exitstatus
   end
 
   # a machine's dockerd on another cgroup driver than the image sets is refused before the install

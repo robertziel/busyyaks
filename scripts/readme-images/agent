@@ -22,6 +22,19 @@ if [ "$1" = skills ] && [ "$2" = list ]; then
   done
   exit 0
 fi
+# bin/launcher's board check (Busyyaks::HermesBoard): the settings this launch's overlay holds
+# (HERMES_MANAGED_DIR/config.yaml), read from that file — never constants, so a launch without the overlay is refused as
+# a real hermes would be — and the path of the stand-in's own user config (demo-stack writes it: the inert mcp_servers).
+if [ "$1" = config ] && [ "$2" = path ]; then
+  echo "@COLLECTOR@/hermes/config.yaml"
+  exit 0
+fi
+if [ "$1" = config ] && [ "$2" = get ]; then
+  exec ruby -ryaml -e '
+    doc = YAML.safe_load_file(File.join(ENV.fetch("HERMES_MANAGED_DIR"), "config.yaml"))
+    v = ARGV[0].split(".").reduce(doc) { |h, k| h.fetch(k) }
+    puts v' "$3"
+fi
 screens=@COLLECTOR@/screens
 session=$(tmux display-message -p '#S')
 start=$(date +%s)
