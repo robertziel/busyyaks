@@ -14,6 +14,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The Agents rail: an opened session shows only what to act on and where to go — its dialogs, questions and reviews, a link to each of its cards (column and what it waits for), a screen error, and its tmux / Claude / iTerm / terminal links. The pane title, engine and model, state source, the subagents / workflows / tasks list and Open terminal (still on the board's session strip) are gone.
 - Modal backdrops (the agent drawer, Clear idle, search) follow the skin: a new `--scrim` token, set by both base skins.
 - Lint: RuboCop fails on a method over 30 lines, tests included (`Metrics/MethodLength`); the long methods and the two largest test files are split, with no change in behaviour.
 - `minimatch` 11.0.9 (was 11.0.5, a lint tool's dependency, not in the app's bundle): fixes GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75.

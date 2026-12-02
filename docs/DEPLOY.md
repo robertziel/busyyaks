@@ -637,7 +637,7 @@ https or localhost only), speak, stop — the words are in the box.
 
 ## Terminals (an agent's live screen)
 
-**Open terminal** in the Agents sidebar and a card's **Terminals** section show an agent session's tmux pane
+**Open terminal** on the board's session strip and a card's **Terminals** section show an agent session's tmux pane
 in the browser, live, at the pane's own size (the browser never resizes the agent's window). It opens **read-only**;
 **Take control** lets your keys reach the agent until **Release control**. This reverses the launcher's earlier rule
 that only a verdict about the screen leaves the host: the screen and your keys now cross the web.

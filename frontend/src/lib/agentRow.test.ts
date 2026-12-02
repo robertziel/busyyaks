@@ -4,7 +4,7 @@ import {
   cardFlags,
   engineNorm,
   engineTag,
-  fullLines,
+  cardLinks,
   paneTitle,
   rowLines,
   rowTitle,
@@ -137,7 +137,7 @@ describe("cardFlags", () => {
     const row = s({ state: "working", phase: "thinking", cards: [ci] });
     expect(rowLines(row).detail).toBe("#13 Human Check");
     expect(cardFlags(row)).toEqual([{ word: "CI wait", title: "#13 waiting for CI" }]);
-    expect(fullLines(row)).toEqual(["#13 Human Check · waiting for CI"]);
+    expect(cardLinks(row).cards.map((c) => [c.card.id, c.where])).toEqual([[13, "Human Check · waiting for CI"]]);
     expect(rowTitle(row).split("\n")).toContain("#13 Human Check · waiting for CI");
   });
   it("each word once, naming every card it is about, in a fixed order", () => {
@@ -147,7 +147,9 @@ describe("cardFlags", () => {
       { word: "ext. wait", title: "#15 blocked externally" },
       { word: "approved", title: "#16 approved" },
     ]);
-    expect(fullLines(s({ cards: [approved] }))).toEqual(["#16 Awaiting merge · approved"]);
+    expect(cardLinks(s({ cards: [approved] })).cards.map((c) => [c.card.id, c.where])).toEqual([
+      [16, "Awaiting merge · approved"],
+    ]);
   });
   it("a card already on the why line is not tagged; cards unknown or none: no tags", () => {
     const review = { id: 13, slug: "p", title: "t", pr_url: null, path: "/" };
@@ -161,9 +163,24 @@ describe("cardFlags", () => {
 });
 
 describe("figures and tooltip", () => {
-  it("the open row's lines: title and cards, none when the row has neither", () => {
-    expect(fullLines(s({ title: "pane", cards_finished: 1 }))).toEqual(["pane", "+1 done"]);
-    expect(fullLines(s({ state: "blocked", asks: [ask], cards: [card(11, "In progress")] }))).toEqual([]);
+  it("the open row links its cards (not those linked as a question or review), then how many are done", () => {
+    const row = s({ cards: [card(503, "In progress"), card(504, "Backlog")], cards_finished: 2 });
+    expect(cardLinks(row).cards.map((c) => [c.card.id, c.where])).toEqual([
+      [503, "In progress"],
+      [504, "Backlog"],
+    ]);
+    expect(cardLinks(row).note).toBe("+2 done");
+    expect(cardLinks(s({ state: "blocked", asks: [ask], cards: [card(ask.id, "In progress")] }))).toEqual({
+      cards: [],
+      note: null,
+    });
+  });
+  it("the open row says when it owns no card, or is not registered — never an empty list as if it had none", () => {
+    expect(cardLinks(s())).toEqual({ cards: [], note: "no cards" });
+    expect(cardLinks(s({ cards_known: false, cards: [card(503, "In progress")] }))).toEqual({
+      cards: [],
+      note: "not registered: cards unknown",
+    });
   });
   it("running subagents as a figure; none = no figure", () => {
     expect(subagentFigure(s({ subagents: 3 }))).toEqual({ text: "3 sub", title: "3 subagents running" });

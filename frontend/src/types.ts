@@ -262,11 +262,6 @@ export type AgentsData = {
   };
   groups: AgentGroup[];
 };
-export type TeamData = {
-  agents: { label: string; type: string | null; state: string; mtime: number | null; model: string | null }[];
-  workflows: { label: string; state: string; agents: number | null; summary: string | null; started: number | null }[];
-  tasks: { label: string; state: string; mtime: number | null }[];
-};
 
 // bin/launcher's answer to the engine's start (inside the engine's LaunchResult.result): the Remote Control verdict
 export type LauncherStart = {

@@ -4,12 +4,6 @@ require "test_helper"
 require "busyyaks/agents"
 
 class AgentsTest < Minitest::Test
-  def test_team_puts_running_first
-    t = Busyyaks::Agents.team("agents" => [{ "id" => "a", "state" => "done", "mtime" => 9 },
-                                           { "id" => "b", "state" => "running", "mtime" => 1 },])
-    assert_equal %w[b a], t[:agents].map { |a| a[:label] }
-  end
-
   def test_groups_match_longest_project_path_and_rank_blocked_first
     snap = { "sessions" => [
       { "name" => "idle1", "socket" => "default", "activity" => 5,
