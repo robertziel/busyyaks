@@ -33,7 +33,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "ask.where": "à coller dans Claude Code, hermes ou tout agent de cet hôte",
   "ask.copy": "Copier le prompt",
   "skin.note":
-    "actuel : {name} · enregistré dans ce navigateur · roue des réglages → Thème · plus : {file} (hôte, redémarrage)",
+    "actuel : {name} · enregistré pour tous les navigateurs et appareils · Réglages → Apparence · vos propres thèmes : {file}",
   "lang.heading": "Langue",
   "lang.note":
     "enregistrée dans ce navigateur · un choix recharge la page dans cette langue · plus tard : roue des réglages",

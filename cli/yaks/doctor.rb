@@ -18,7 +18,7 @@ module Busyyaks
     # fine: shown `miss`, never counted.
     # Then the first start's checks, read-only — `bin/setup check` makes what they look for: `.env` parses
     # and every key docker-compose.yml requires is set, config/kanban.yml is there, HOST_UID:HOST_GID is this user,
-    # PROJECTS_ROOT is a directory written as its real path, ./data and LAUNCHER_RUN_DIR exist and are this user's
+    # PROJECTS_ROOT is a directory written as its real path, ./data, ./custom and LAUNCHER_RUN_DIR exist and are this user's
     # (the run dir 0700). A missing .env is one FAIL row; the rows that read it are then not asked.
     module Doctor
       TOOLS = [
@@ -139,6 +139,7 @@ module Busyyaks
         values = EnvFile.read(File.join(ctx.home, ".env"))
         [env_row(ctx, values), kanban_row(ctx), user_row(values), projects_row(values),
          owned_dir("./data", File.join(ctx.home, "data"), values["HOST_UID"]),
+         owned_dir("./custom", File.join(ctx.home, "custom"), values["HOST_UID"]),
          owned_dir("LAUNCHER_RUN_DIR", values["LAUNCHER_RUN_DIR"], values["HOST_UID"], mode: 0o700),]
       rescue EnvFile::Invalid => e
         [[".env", false, e.message.sub(/ \(cp .env.example .env\)\z/, ": bin/setup"), SETUP]]

@@ -15,27 +15,6 @@
   margin-bottom: 0;
 }
 
-/* two blocks side by side; one column on a phone */
-.td-grid {
-  display: grid;
-  gap: 14px 16px;
-  align-items: start;
-}
-.td-grid > section {
-  min-width: 0;
-}
-.td-now {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-}
-.td-day {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-}
-@media (max-width: 800px) {
-  .td-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* a section's head: name · numbers · (right end) */
 .td-h {
   display: flex;
@@ -534,4 +513,13 @@
   table.tree td.when {
     padding-right: 10px;
   }
+}
+
+/* Customize mode (components/Customize): the tile's own bar names the section — its head keeps the numbers, never the
+   name twice */
+.wg-on .td-h h2 {
+  display: none;
+}
+.wg-on .td-h h2 + .td-h-n::before {
+  content: none;
 }

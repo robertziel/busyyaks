@@ -1,0 +1,471 @@
+/* Customize mode (components/Customize.tsx; card #752): the header's switch, the bar over a page being customized and
+   the widget grid — rows of one full widget or two halves sharing the row by their weights (--wg-w), one column on a
+   phone. Colours come from the skin tokens only — no literal here (lib/customizeCss.test.ts), so every skin holds (the
+   one exception is no colour: a mask's black is its alpha). Motion (the lift, the press, the switch's thumb, the
+   controls fading in) is off under prefers-reduced-motion — the keyframe animations live only in a no-preference
+   block; the glides are the component's (it asks the same query). On a phone every control is a 44 px target. */
+
+/* ── the header's switch ──────────────────────────────────────────────────────────────────────── */
+.cz-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-weight: 500;
+  padding: 0.24rem 0.34rem 0.24rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--mat-fill);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.cz-switch:hover:enabled,
+.cz-switch[aria-checked="true"] {
+  color: var(--ink);
+}
+.cz-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* four tiles: what the switch rearranges (a phone's header shows it beside the track, without the word) */
+.cz-ico {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background-image:
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+  background-size: 5px 5px;
+  background-position:
+    0 0,
+    7px 0,
+    0 7px,
+    7px 7px;
+  background-repeat: no-repeat;
+  border-radius: 1px;
+}
+.cz-track {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+  box-shadow: inset 0 0 0 0.5px var(--line-strong);
+  transition: background-color 0.2s ease;
+}
+.cz-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease;
+}
+.cz-switch[aria-checked="true"] .cz-track {
+  background: var(--accent);
+}
+.cz-switch[aria-checked="true"] .cz-thumb {
+  transform: translateX(12px);
+  background: var(--panel);
+}
+@media (max-width: 720px) {
+  /* a phone's header has no room for the word: the icon and the track, named by the button's title and its label for a
+     reader; a 44 px target */
+  .cz-switch {
+    min-height: 44px;
+    padding: 0.24rem 0.5rem;
+  }
+  .cz-switch-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ── the bar over the page: hint · the hidden widgets · Reset / Cancel / Done ─────────────────── */
+.cz-bar {
+  position: sticky;
+  top: calc(var(--top-h) + 8px);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius-band);
+  background: var(--mat-bar);
+  -webkit-backdrop-filter: var(--mat-blur);
+  backdrop-filter: var(--mat-blur);
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.45),
+    var(--shadow-card);
+}
+.cz-hint {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-dim);
+}
+.cz-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cz-tray-label {
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.cz-add {
+  display: inline-flex;
+  gap: 5px;
+  max-width: 100%;
+  font: inherit;
+  font-size: var(--t-small);
+  font-weight: 500;
+  min-height: 28px;
+  align-items: center;
+  padding: 0.3rem 0.65rem 0.3rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--ink);
+  cursor: pointer;
+}
+.cz-add:hover {
+  background: rgba(var(--accent-rgb), 0.26);
+}
+.cz-add span {
+  font-weight: 700;
+  color: var(--accent);
+}
+.cz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* ── the widget grid ──────────────────────────────────────────────────────────────────────────── */
+/* Rows that wrap: a full widget takes a row; two halves side by side share one by their weights — flex-basis 0, so the
+   row (less the gap) splits exactly w1 : w2, as a grid's minmax(0, w1fr) minmax(0, w2fr) did; the 34 % floor keeps a
+   third widget off their row. A half widget with no half beside it takes half the row. */
+.wg {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 16px;
+  align-items: flex-start;
+}
+.wg-item {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.wg-item.wg-pair {
+  flex: var(--wg-w) 1 0;
+  min-width: 34%;
+}
+.wg-item.wg-lone {
+  flex: 0 0 calc(50% - 8px);
+}
+.wg-body,
+.wg-body > * {
+  min-width: 0;
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .wg-item.wg-pair,
+  .wg-item.wg-lone {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+}
+
+/* the mode is on: each widget lifts onto a tile with its controls; what it shows is cut short and cannot be used */
+.wg-on {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wg-on .wg-item {
+  padding: 0 8px 8px;
+  border-radius: var(--radius-card);
+  background: var(--mat-fill);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-card);
+  transition:
+    box-shadow 0.2s ease,
+    scale 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wg-on .wg-item:hover {
+  box-shadow:
+    0 0 0 1px rgba(var(--accent-rgb), 0.55),
+    var(--shadow-card);
+}
+/* cut short, never a scroll box (a sticky table head inside stays in place), its last 36 px fading out where it is cut;
+   a glyph's overhang at the left edge is kept */
+.wg-on .wg-body {
+  max-height: 232px;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  border-radius: var(--radius-band);
+  -webkit-mask-image: linear-gradient(to bottom, black 196px, transparent 232px);
+  mask-image: linear-gradient(to bottom, black 196px, transparent 232px);
+}
+/* a finger held on a handle: the tile gives a little before it lifts */
+.wg-on .wg-item.wg-pressing {
+  scale: 0.985;
+}
+/* gliding to a new width: over the widgets it passes */
+.wg-on .wg-item.wg-gliding {
+  z-index: 5;
+}
+/* the dragged one: over everything of the page, the mode's bar too (under the header) */
+.wg-on .wg-item.wg-lifted {
+  z-index: 9;
+  scale: 1.015;
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 22px 44px -16px var(--scrim);
+}
+.wg-dragging .wg-handle {
+  cursor: grabbing;
+}
+.wg-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  min-width: 0;
+}
+.wg-hide {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-thumb);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.wg-hide:hover {
+  background: var(--bad);
+  color: var(--panel);
+}
+.wg-handle {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--radius-ctl-sm);
+  color: var(--ink-faint);
+  cursor: grab;
+  /* a vertical swipe over it scrolls the page; a held finger lifts the widget (the component then takes the moves) */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+.wg-handle:hover {
+  background: var(--mat-fill-2);
+  color: var(--ink-dim);
+}
+.wg-handle b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* six dots */
+.wg-grip {
+  flex: none;
+  width: 10px;
+  height: 15px;
+  background-image: radial-gradient(currentColor 1.3px, transparent 1.7px);
+  background-size: 5px 5px;
+}
+.wg-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wg-btn,
+.wg-size button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.wg-btn {
+  background: var(--mat-fill-2);
+}
+.wg-btn:hover:enabled,
+.wg-size button:hover {
+  color: var(--ink);
+}
+.wg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.wg-size {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  margin-left: 2px;
+  border-radius: var(--radius-ctl);
+  background: var(--mat-fill-2);
+}
+.wg-size button {
+  min-width: 26px;
+  height: 24px;
+}
+.wg-size button.on {
+  background: var(--mat-thumb);
+  color: var(--ink);
+  box-shadow: var(--shadow-thumb);
+}
+/* the width as a picture: a frame, half or all of it filled */
+.wg-size-ico {
+  width: 16px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+}
+.wg-size-half {
+  background-size: 50% 100%;
+}
+.wg-size-full {
+  background-size: 100% 100%;
+}
+/* one column (≤ 800 px): a width changes nothing — no choice shown */
+@media (max-width: 800px) {
+  .wg-size {
+    display: none;
+  }
+}
+/* a phone: every control a 44 px target (the − badge keeps its look, its hit area grows) */
+@media (max-width: 720px) {
+  .wg-hide::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+  .wg-btn {
+    min-width: 44px;
+    height: 44px;
+  }
+  .wg-chrome {
+    min-height: 52px;
+  }
+  .wg-handle {
+    min-height: 44px;
+  }
+  .cz-actions .btn,
+  .cz-add {
+    min-height: 44px;
+  }
+}
+/* what a move did, for a screen reader only */
+.wg-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* every widget hidden, the mode off */
+.wg-empty {
+  margin: 0;
+  padding: 18px 16px;
+  border-radius: var(--radius-card);
+  background: var(--mat-card);
+  color: var(--ink-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cz-track,
+  .cz-thumb,
+  .wg-on .wg-item {
+    transition: none;
+  }
+}
+
+/* entering the mode: the bar, each tile's ground and its controls fade in where they are (no widget slides); a chip
+   put back in the tray pops in */
+@media (prefers-reduced-motion: no-preference) {
+  .cz-bar {
+    animation: cz-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .wg-on .wg-chrome {
+    animation: cz-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .wg-on .wg-item {
+    animation: cz-tile-in 0.22s ease both;
+  }
+  .cz-add {
+    animation: cz-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes cz-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @keyframes cz-tile-in {
+    from {
+      background-color: transparent;
+      box-shadow: none;
+    }
+  }
+  @keyframes cz-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+  }
+}

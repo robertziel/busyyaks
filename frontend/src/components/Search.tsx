@@ -1,4 +1,5 @@
-// Spotlight for the whole app. The nav field opens a full-page results sheet; everything works from the
+// Spotlight for the whole app, and its command palette (card #752): the registry's actions (lib/keymap,
+// each with its keys), a switch to every skin and every settings page are rows too; `>` searches the commands only. The nav field opens a full-page results sheet; everything works from the
 // keyboard like macOS Spotlight: ⌘K / Ctrl+K anywhere opens (and closes), typing searches every source
 // (pages, projects, board cards + comments, commits, reports, notes, agent sessions), ↑/↓ move, Tab /
 // Shift+Tab jump between groups, Home/End, ↵ opens, ⌘↵ / Ctrl+↵ opens in a new tab, Esc clears then closes.
@@ -9,6 +10,11 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ApiError, apiGet } from "../api";
 import { ago } from "../lib/format";
+import { saveAppearance, skinApi } from "../lib/appearance";
+import { ACTIONS, keyText, onAction, readKeymap, runAction, type ActionId } from "../lib/keymap";
+import { isMac } from "../vendor/agents_kanban";
+import { choiceLabel } from "./Skin";
+import { useFlash } from "./Flash";
 import { get as storeGet, set as storeSet } from "../lib/store";
 import { ProjectIcon } from "./ProjectIcon";
 import type { SearchData, SearchGroup, SearchItem, SearchKind } from "../types";
@@ -26,7 +32,49 @@ const pages = (): SearchItem[] => [
     href: "/reports/components",
   },
   { kind: "page", title: t("nav.github"), subtitle: t("search.page.githubSub"), href: "/github" },
+  ...(
+    [
+      ["settings.appearance", "/settings/appearance"],
+      ["settings.agents", "/settings"],
+      ["settings.agentRules", "/settings/agent-rules"],
+      ["settings.dailyReport", "/settings/daily-report"],
+      ["settings.runtime", "/settings/runtime"],
+      ["settings.gitHosts", "/settings/git-hosts"],
+      ["settings.dictation", "/settings/dictation"],
+      ["settings.shortcuts", "/settings/shortcuts"],
+      ["settings.updates", "/settings/updates"],
+    ] as const
+  ).map(([key, href]): SearchItem => ({ kind: "page", title: t(key), subtitle: t("search.page.settingsSub"), href })),
 ];
+
+// the palette's commands: the registry's actions (but search itself) with this browser's keys, then a switch to each
+// skin. href = "action:<id>" | "skin:<key>": run, never navigated to, never kept in Recent
+const ACTION_HREF = "action:";
+const SKIN_HREF = "skin:";
+const commands = (): SearchItem[] => {
+  const mac = isMac(navigator.platform);
+  const map = readKeymap(mac);
+  const skin = skinApi();
+  return [
+    ...ACTIONS.filter((a) => a.id !== "search").map((a): SearchItem => ({
+      kind: "command",
+      title: a.label(),
+      subtitle: map[a.id].combos.map((c) => keyText(c, mac)).join(" · ") || undefined,
+      href: `${ACTION_HREF}${a.id}`,
+    })),
+    ...skin.choices.map((c): SearchItem => ({
+      kind: "command",
+      title: t("search.cmd.skin", { name: choiceLabel(skin, c) }),
+      subtitle: c === skin.get() ? t("search.cmd.current") : undefined,
+      href: `${SKIN_HREF}${c}`,
+    })),
+  ];
+};
+function commandHits(q: string): SearchItem[] {
+  const s = q.trim().toLowerCase();
+  if (!s) return commands();
+  return commands().filter((c) => c.title.toLowerCase().includes(s) || (c.subtitle || "").toLowerCase().includes(s));
+}
 const kindLabel = (k: SearchKind): string => t(`search.kind.${k}`);
 const RECENT_KEY = "busyyaks.search.recent-items";
 const RECENT_MAX = 8;
@@ -94,6 +142,7 @@ export function Search() {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const { setFlash } = useFlash();
 
   const close = useCallback(() => {
     setOpen(false);
@@ -104,18 +153,8 @@ export function Search() {
     setOpen(true);
   }, []);
 
-  // ⌘K / Ctrl+K anywhere
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (open) close();
-        else show();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, close, show]);
+  // its key (⌘K / Ctrl+K by default, lib/keymap) anywhere, or the palette's own row: open / close
+  useEffect(() => onAction("search", () => (open ? close() : show())), [open, close, show]);
 
   useEffect(() => {
     document.body.classList.toggle("search-open", open);
@@ -125,7 +164,7 @@ export function Search() {
   // debounced fetch, the previous one aborted
   useEffect(() => {
     const s = q.trim();
-    if (!open || !s) {
+    if (!open || !s || s.startsWith(">")) {
       setData(null);
       setErr(null);
       setBusy(false);
@@ -156,18 +195,24 @@ export function Search() {
   // groups shown: Top Hit, Pages, then the server's groups
   const recentItems = useMemo(() => (open ? recent() : []), [open]);
   const groups: SearchGroup[] = useMemo(() => {
+    if (!open) return [];
     const s = q.trim();
+    const cmd = { key: "commands", label: t("search.commands") };
+    if (s.startsWith(">")) return [{ ...cmd, items: commandHits(s.slice(1)) }];
     const pages = pageHits(s);
+    const cmds = commandHits(s);
     if (!s) {
       const rec = recentItems;
       return [
         ...(rec.length ? [{ key: "recent", label: t("search.recent"), items: rec }] : []),
         { key: "pages", label: t("search.pages"), items: pages },
+        { ...cmd, items: cmds },
       ];
     }
     const server = data && data.q === s ? data.groups : [];
     const all: SearchGroup[] = [
       ...(pages.length ? [{ key: "pages", label: t("search.pages"), items: pages }] : []),
+      ...(cmds.length ? [{ ...cmd, items: cmds }] : []),
       ...server,
     ];
     const firstPage = pages.find((p) => p.title.toLowerCase().startsWith(s.toLowerCase()));
@@ -177,7 +222,7 @@ export function Search() {
       { key: "top", label: t("search.top"), items: [top] },
       ...all.map((g) => ({ ...g, items: g.items.filter((i) => i !== top) })).filter((g) => g.items.length || g.error),
     ];
-  }, [q, data, recentItems]);
+  }, [q, data, recentItems, open]);
 
   const rows: Row[] = useMemo(
     () => groups.flatMap((g) => g.items.map((item, i) => ({ group: g.key, item, id: `sr-${g.key}-${i}` }))),
@@ -193,6 +238,20 @@ export function Search() {
 
   const go = (row: Row | undefined, newTab: boolean) => {
     if (!row) return;
+    const { href } = row.item;
+    if (href.startsWith(ACTION_HREF) || href.startsWith(SKIN_HREF)) {
+      close(); // the focus back where it was (a command opens nothing to put it in)
+      if (href.startsWith(ACTION_HREF)) runAction(href.slice(ACTION_HREF.length) as ActionId);
+      else
+        saveAppearance({ skin: href.slice(SKIN_HREF.length) }).catch((err: unknown) =>
+          setFlash({
+            ok: false,
+            text: err instanceof ApiError ? `${err.status} · ${err.message}` : String(err),
+            path: window.location.pathname,
+          }),
+        );
+      return;
+    }
     remember(row.item);
     if (newTab) {
       window.open(row.item.href, "_blank", "noopener");
@@ -406,7 +465,7 @@ function Preview({ item, q }: { item: SearchItem | undefined; q: string }) {
         </dl>
       )}
       <p className="sp-open">
-        <kbd>↵</kbd> {item.href}
+        <kbd>↵</kbd> {item.kind === "command" ? t("search.cmd.run") : item.href}
       </p>
     </aside>
   );

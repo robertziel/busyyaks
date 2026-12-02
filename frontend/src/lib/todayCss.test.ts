@@ -45,7 +45,6 @@ describe("today.css colours", () => {
 describe("today.css layout", () => {
   it("every grid child may shrink: the page never scrolls sideways", () => {
     expect(rules(".today > *")).toMatch(/min-width:\s*0;/);
-    expect(rules(".td-grid > section")).toMatch(/min-width:\s*0;/);
     for (const m of css.matchAll(/grid-template-columns:\s*([^;]+);/g)) {
       // a bare `1fr` track has an automatic minimum (its content): only minmax(0, …) or fixed tracks
       expect(m[1]!.replace(/minmax\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ""), m[0]).not.toMatch(/\dfr/);
@@ -56,9 +55,5 @@ describe("today.css layout", () => {
       expect(rules(sel)).toMatch(/text-overflow:\s*ellipsis;/);
       expect(rules(sel)).toMatch(/overflow:\s*hidden;/);
     }
-  });
-  it("two blocks side by side fold to one column on a phone", () => {
-    const phone = css.match(/@media \(max-width: 800px\) \{\s*\.td-grid \{([^}]*)\}/);
-    expect(phone?.[1]).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
   });
 });

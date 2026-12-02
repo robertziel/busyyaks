@@ -1,10 +1,17 @@
 // The frame every route shares: frosted header (brand, segmented nav, agents toggle, settings cog), the page,
 // the agents rail (a drawer below 1180px), the flash.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, NavigationType, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
+import { Link, NavigationType, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { CardPeek, type CardData } from "../vendor/agents_kanban";
-import { apiGet } from "../api";
+import { ApiError, apiGet } from "../api";
+import { nextShownWallpaper, nextSkin } from "../lib/appearance";
+import { customizeState, enterCustomize } from "../lib/customize";
+import { onAction, ROUTES, type ActionId } from "../lib/keymap";
+import { useKeymap } from "../lib/useKeymap";
+import { KeysHelp } from "./KeysHelp";
+import { AppearanceBanner } from "./AppearanceBanner";
 import { Agents, type AgentTotals } from "./Agents";
+import { CustomizeSwitch, useFinishCustomize } from "./Customize";
 import { ConnectionBadge, ConnectionBanner, useHealth } from "./Connection";
 import { FlashView, useFlash } from "./Flash";
 import { PageBoundary } from "./PageBoundary";
@@ -26,6 +33,38 @@ export function Layout() {
   const top = useRef<HTMLElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const health = useHealth();
+  const navigate = useNavigate();
+  const keymap = useKeymap();
+  const finishCustomize = useFinishCustomize();
+
+  // the registry's actions this frame runs (lib/keymap): go to a page, the next skin, the next wallpaper, Customize — from the
+  // keys or the palette; a save that fails is flashed with its reason
+  useEffect(() => {
+    const failed = (err: unknown) =>
+      setFlash({
+        ok: false,
+        text: err instanceof ApiError ? `${err.status} · ${err.message}` : String(err),
+        path: window.location.pathname,
+      });
+    const offs = (Object.keys(ROUTES) as ActionId[]).map((id) => onAction(id, () => void navigate(ROUTES[id]!)));
+    offs.push(onAction("skin.next", () => void nextSkin().catch(failed)));
+    offs.push(
+      onAction("wallpaper.next", () => {
+        const p = nextShownWallpaper();
+        if (p) p.catch(failed);
+        else setFlash({ ok: false, text: t("keys.noWallpapers"), path: window.location.pathname });
+      }),
+    );
+    offs.push(
+      onAction("customize", () => {
+        const { page, editing } = customizeState();
+        if (editing) void finishCustomize(true);
+        else if (page) enterCustomize();
+        else setFlash({ ok: false, text: t("customize.unavailable"), path: window.location.pathname });
+      }),
+    );
+    return () => offs.forEach((off) => off());
+  }, [navigate, setFlash, finishCustomize]);
 
   // the sticky toolbar / thead / rail offsets (CSS var --top-h) follow the header's real height
   useLayoutEffect(() => {
@@ -87,6 +126,7 @@ export function Layout() {
           <Search />
           <span className="spacer" />
           <ConnectionBadge health={health} />
+          <CustomizeSwitch />
           <button
             type="button"
             className="btn small agents-toggle"
@@ -113,6 +153,7 @@ export function Layout() {
       <ConnectionBanner health={health} />
       <div className="shell">
         <main className="wrap">
+          <AppearanceBanner />
           {flash && <FlashView flash={flash} onClose={() => setFlash(null)} />}
           <PageBoundary path={location.pathname}>
             <Outlet />
@@ -124,6 +165,7 @@ export function Layout() {
       </div>
       <WaitingWidget />
       <CardPeek load={loadCard} />
+      <KeysHelp keymap={keymap} />
     </>
   );
 }

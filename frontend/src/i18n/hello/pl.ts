@@ -37,7 +37,8 @@ export const pl: Translation<typeof en, "pl"> = {
   "ask.summary": "Poproś swojego agenta, by to skonfigurował",
   "ask.where": "proszę wkleić do Claude Code, hermes lub innego agenta na tym hoście",
   "ask.copy": "Kopiuj prompt",
-  "skin.note": "obecna: {name} · zapisana w tej przeglądarce · ikona ustawień → Motyw · więcej: {file} (host, restart)",
+  "skin.note":
+    "obecna: {name} · zapisana dla każdej przeglądarki i urządzenia · Ustawienia → Wygląd · własne motywy: {file}",
   "lang.heading": "Język",
   "lang.note": "zapisany w tej przeglądarce · wybór przeładowuje stronę w tym języku · później: ikona ustawień",
   "lang.unsavedAgents":

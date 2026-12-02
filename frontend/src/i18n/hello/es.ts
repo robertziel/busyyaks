@@ -33,7 +33,7 @@ export const es: Translation<typeof en, "es"> = {
   "ask.where": "péguelo en Claude Code, hermes o cualquier agente de este host",
   "ask.copy": "Copiar prompt",
   "skin.note":
-    "actual: {name} · guardado en este navegador · engranaje de ajustes → Tema · más: {file} (host, reinicio)",
+    "actual: {name} · guardado para todos los navegadores y dispositivos · Ajustes → Apariencia · tus propios temas: {file}",
   "lang.heading": "Idioma",
   "lang.note":
     "guardado en este navegador · al elegir uno la página se recarga en él · más tarde: engranaje de ajustes",

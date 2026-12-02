@@ -31,16 +31,9 @@
 
 :root {
   color-scheme: light;
-  --mat-blur: blur(20px) saturate(180%);
-  --sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, Roboto, Helvetica,
-    Arial, sans-serif;
+  /* --sans, --text-size, --mat-blur and the --radius-* scale (but the pill) are a skin's style (skins/<key>.yml
+     `style`, Busyyaks::Skins::STYLE), written with its colours; the Appearance page may override the font and size */
   --mono: ui-monospace, Menlo, "Cascadia Mono", "Fragment Mono", Consolas, monospace;
-  --radius-card: 18px;
-  --radius-band: 12px;
-  --radius-ctl: 10px;
-  --radius-ctl-sm: 8px;
-  --radius-chip: 6px;
   --radius-pill: 999px;
   --shadow-card: 0 1px 2px rgba(22, 24, 29, 0.04), 0 6px 20px -8px rgba(22, 24, 29, 0.08);
   --shadow-thumb: 0 1px 3px rgba(22, 24, 29, 0.16), 0 0 0 0.5px rgba(22, 24, 29, 0.12);
@@ -74,10 +67,15 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 var(--sans);
+  font: var(--text-size)/1.45 var(--sans);
   font-feature-settings: "cv11";
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.003em;
+}
+/* a skin's wallpaper (its backgrounds/, the one Appearance shows): skin.js sets --wallpaper and data-wallpaper on
+   <html>; the frosted surfaces (--mat-*) let it through */
+:root[data-wallpaper] body {
+  background: var(--bg) var(--wallpaper) center / cover fixed no-repeat;
 }
 :is(button, input, select, textarea) {
   font-family: inherit;

@@ -32,7 +32,8 @@ export const de: Translation<typeof en, "de"> = {
   "ask.summary": "Lassen Sie Ihren Agenten das einrichten",
   "ask.where": "in Claude Code, hermes oder einen anderen Agenten auf diesem Host einfügen",
   "ask.copy": "Prompt kopieren",
-  "skin.note": "aktuell: {name} · in diesem Browser gespeichert · Einstellungen → Skin · mehr: {file} (Host, Neustart)",
+  "skin.note":
+    "aktuell: {name} · für jeden Browser und jedes Gerät gespeichert · Einstellungen → Darstellung · eigene Skins: {file}",
   "lang.heading": "Sprache",
   "lang.note": "in diesem Browser gespeichert · eine Auswahl lädt die Seite in ihr neu · später: Einstellungen",
   "lang.unsavedAgents":

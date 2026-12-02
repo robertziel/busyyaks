@@ -1,6 +1,8 @@
 # the Light skin: built in; every token of Busyyaks::Skins::TOKENS
 label: Light
 base: light
+# the look beside the colours (Busyyaks::Skins::STYLE): a base sets every key; another skin any of them
+style: { font: system, radius: soft, text: medium, glass: true }
 tokens:
   "--bg": "#f4f3ee"
   "--panel": "#ffffff"

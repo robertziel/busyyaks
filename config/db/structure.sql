@@ -530,6 +530,18 @@ CREATE TABLE `session_roles`(
   `role` varchar(255),
   `created_at` integer NOT NULL
 );
+CREATE TABLE `appearance_settings`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `doc` text NOT NULL,
+  `author` varchar(255) NOT NULL,
+  `created_at` integer NOT NULL
+);
+CREATE TABLE `layout_settings`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `doc` text NOT NULL,
+  `author` varchar(255) NOT NULL,
+  `created_at` integer NOT NULL
+);
 INSERT INTO schema_migrations (filename) VALUES
 ('20261101000000_create_core.rb'),
 ('20261101230000_create_daily.rb'),
@@ -591,4 +603,6 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261227630000_git_host_connections.rb'),
 ('20261228634000_dictation_settings.rb'),
 ('20261229667000_session_roles.rb'),
-('20261229675000_gh_pr_states_head.rb');
+('20261229675000_gh_pr_states_head.rb'),
+('20261231752000_appearance_settings.rb'),
+('20261231752100_layout_settings.rb');

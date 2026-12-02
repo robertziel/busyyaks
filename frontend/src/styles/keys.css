@@ -1,0 +1,139 @@
+/* The keyboard (card #752): the cheatsheet overlay (components/KeysHelp.tsx) and the app keys' rows on Settings →
+   Shortcuts (routes/ShortcutsSettings.tsx). Skin tokens only (lib/keysCss.test.ts); a 390 px phone never scrolls
+   sideways. */
+.keys-help {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: start center;
+  padding: 8vh 16px 16px;
+  background: var(--scrim);
+  overflow-y: auto;
+}
+.keys-panel {
+  width: min(100%, 880px);
+  min-width: 0;
+  padding: 16px 18px;
+  background: var(--mat-card);
+  -webkit-backdrop-filter: var(--mat-blur);
+  backdrop-filter: var(--mat-blur);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+}
+.keys-panel:focus {
+  outline: none;
+}
+.keys-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.keys-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+.keys-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 14px 22px;
+  margin-top: 12px;
+}
+.keys-cols > * {
+  min-width: 0;
+}
+.keys-cols h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+/* one grid per group: the keys' column as wide as its widest key (no wider), the words beside it */
+.keys-cols dl {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 5px 12px;
+  align-items: baseline;
+  margin: 0;
+}
+.keys-cols dl > div {
+  display: contents;
+}
+.keys-cols dl > div.bad dd {
+  color: var(--bad);
+}
+.keys-cols dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--ink-faint);
+}
+.keys-cols dd {
+  margin: 0;
+  color: var(--ink-dim);
+}
+/* one case for every line — the board's own list (the engine's words) starts lower-case */
+.keys-cols dd::first-letter {
+  text-transform: uppercase;
+}
+.keys-cols kbd,
+.sc-item kbd .sc-cap {
+  font: 500 12px var(--mono);
+}
+.keys-cols kbd {
+  padding: 1px 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-chip);
+  color: var(--ink);
+}
+.keys-foot {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+/* ── Settings → Shortcuts: one row per action ── */
+.sc-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  gap: 6px 12px;
+  align-items: center;
+  min-width: 0;
+}
+.sc-item .sc-msg {
+  grid-column: 1 / -1;
+}
+.shortcuts .sc-key.small {
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 8px;
+  flex-wrap: wrap;
+}
+.shortcuts .sc-key.small .sc-cap {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+}
+.sc-or {
+  color: var(--ink-faint);
+}
+.sc-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .sc-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

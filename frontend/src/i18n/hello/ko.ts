@@ -32,7 +32,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "ask.summary": "에이전트에게 설정을 맡기기",
   "ask.where": "Claude Code, hermes 등 이 호스트의 에이전트에 붙여 넣으십시오",
   "ask.copy": "프롬프트 복사",
-  "skin.note": "현재: {name} · 이 브라우저에 저장 · 설정 톱니바퀴 → 스킨 · 추가: {file} (호스트, 재시작 필요)",
+  "skin.note": "현재: {name} · 모든 브라우저와 기기에 저장 · 설정 → 외관 · 직접 만든 스킨: {file}",
   "lang.heading": "언어",
   "lang.note": "이 브라우저에 저장 · 선택하면 해당 언어로 페이지를 다시 불러옵니다 · 나중에: 설정 톱니바퀴",
   "lang.unsavedAgents":

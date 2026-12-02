@@ -34,7 +34,7 @@ export const en = {
   "ask.where": "paste into Claude Code, hermes or any agent on this host",
   "ask.copy": "Copy prompt",
   // Skin + language
-  "skin.note": "current: {name} · stored in this browser · settings cog → Skin · more: {file} (host, restart)",
+  "skin.note": "current: {name} · saved for every browser and device · Settings → Appearance · your own skins: {file}",
   "lang.heading": "Language",
   "lang.note": "stored in this browser · choosing one reloads the page in it · later: settings cog",
   "lang.unsavedAgents": "Save or discard the Agents step's changes first — a new language reloads the page.",

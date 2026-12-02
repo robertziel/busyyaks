@@ -7,9 +7,12 @@
 <title><%= h.e(title) %> · busyyaks</title>
 <link rel="icon" href="<%= h.asset("/static/icon.svg") %>">
 <meta name="skins" content="<%= h.e(skins_meta) %>">
+<meta name="appearance" content="<%= h.e(appearance_meta) %>">
+<meta name="layout" content="<%= h.e(layout_meta) %>">
 <script src="<%= h.asset("/static/skin.js") %>"></script>
 <link rel="stylesheet" href="<%= h.asset("/static/app.css") %>">
 <style id="skins-css"><%= skins_css %></style>
+<style id="custom-css"><%= custom_css %></style>
 <%- scripts.each do |s| -%>
 <script src="<%= h.e(s) %>" defer></script>
 <%- end -%>

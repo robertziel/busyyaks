@@ -231,9 +231,7 @@ export function Skin() {
       <div className="hello-skin">
         <SkinSwitch />
       </div>
-      <p className="muted hello-host">
-        {tx("skin.note", { name: skinName(), file: <code>skins/&lt;key&gt;.yml</code> })}
-      </p>
+      <p className="muted hello-host">{tx("skin.note", { name: skinName(), file: <code>custom/skins/</code> })}</p>
     </section>
   );
 }
