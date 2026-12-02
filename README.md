@@ -354,7 +354,7 @@ first-start rows read what [`bin/setup check`](#quickstart) makes (doctor writes
 | **Project** `/projects/<slug>` | **Board** (below) and **Overview**: the branch, commits and notes. A [Backlog.md](https://github.com/MrLesk/Backlog.md) `backlog/` folder shows its tasks on the board, read-only |
 | **Reports** `/reports` | the daily reports and anything an agent posted with `post_report`; `/reports/components` is the block library |
 | **GitHub** `/github` | the people you follow: their stars and new follows over 24h · 7d · 30d; your github.com feed summarised |
-| **Agents** sidebar | every tmux session running a coding agent, by project, worst first: blocked (a dialog or a question) · review · working · finished · idle; links to its terminal and its Claude Code Remote Control session; **Open terminal** shows its live screen in the page, read-only until **Take control** ([Terminals](docs/DEPLOY.md#terminals-an-agents-live-screen)) |
+| **Agents** sidebar | every tmux session running a coding agent, by project, worst first: blocked (a dialog or a question) · review · working · finished · idle; opened, a link to each of its cards and to its terminal and its Claude Code Remote Control session (its live screen: the board's session strip and a card's **Terminals**, [Terminals](docs/DEPLOY.md#terminals-an-agents-live-screen)) |
 
 Two skins (dark by default, light, or follow the system), seven languages (English, Polski, 日本語, Deutsch, Español,
 Français, 한국어 — your browser's by default, changed in the settings menu or the setup wizard), Trello-style keyboard shortcuts on the board (`?`),
@@ -693,7 +693,7 @@ Some `.env` values point at tools outside busyyaks; every one is required:
 
 | Key | What to put there |
 |---|---|
-| `TEAM_TERMINAL_URL` | a web terminal that opens a tmux session (`{session}`, `{socket}`); behind the board's **Terminal** links. Required, no example value: without such a tool, the dashboard's own URL (each session's live screen is its **Open terminal** button) |
+| `TEAM_TERMINAL_URL` | a web terminal that opens a tmux session (`{session}`, `{socket}`); behind the board's **Terminal** links. Required, no example value: without such a tool, the dashboard's own URL (each session's live screen is the board session strip's **Open terminal** and a card's **Terminals**) |
 | `SSH_ATTACH_TEMPLATE` | the command the **iTerm** button copies, e.g. `ssh -t your-host tmux attach -t {session}` |
 | `CLAUDE_SESSIONS_DIR` · `CLAUDE_SESSION_URL` | where Claude Code keeps its live session records, and the Remote Control URL (`{id}`) behind the **Claude** links |
 

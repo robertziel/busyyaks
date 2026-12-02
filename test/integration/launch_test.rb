@@ -77,8 +77,6 @@ class LaunchTest < Minitest::Test
       { ok: true, jobs: [{ url: "https://github.com/o/r.git", path: "/projects/r", status: "failed", exit: 128,
                            tail: ["fatal: nope"], }], }
     when "agents" then @agents_refused || agents_snapshot
-    when "agent_tasks"
-      agent_tasks_answer
     when "reap_preview"
       { ok: true, quiet_min: 30, candidates: [{ name: "group_repo", socket: "default", reason: "idle", activity: 1,
                                                 project_path: "/projects/group/repo", engines: ["claudeapi"], title: "t", }], }
@@ -106,13 +104,6 @@ class LaunchTest < Minitest::Test
     row = { project_path: "/projects/group/repo", created: 1, attached: false }
     { ok: true,
       sessions: names.map { |n| row.merge(name: n, launched: true) } + [row.merge(name: "hand", launched: false)], }
-  end
-
-  def agent_tasks_answer
-    { ok: true,
-      agents: [{ id: "a1", description: "Sweep exhibitor pages", type: "subagent", state: "running",
-      mtime: Busyyaks::Clock.now.to_f, }],
-      workflows: [{ id: "wf_1", name: "review-changes", status: "running", agents_n: 4 }], }
   end
 
   def reap_answer(req)
@@ -433,13 +424,6 @@ class LaunchTest < Minitest::Test
                    "unread" => 0, "you" => 1, },
                  j["totals"])
     refute j["stale"]
-    j = api(:get, "/api/agents/team?session=group_repo&socket=default")
-    assert_equal ["Sweep exhibitor pages"], j["agents"].map { |a| a["label"] }
-    assert_equal ["review-changes"], j["workflows"].map { |w| w["label"] }
-    assert_equal({ "op" => "agent_tasks", "session" => "group_repo", "socket" => "default" },
-                 @requests.find { |r| r["op"] == "agent_tasks" })
-    api(:get, "/api/agents/team")
-    assert_equal 400, last_response.status
   end
 
   def test_session_links_carry_the_model_the_pane_runs

@@ -117,20 +117,5 @@ module Busyyaks
     end
 
     def rank(s) = STATES.index(s.state)
-
-    # The collector's tasks answer (Claude or Hermes shape) → uniform rows.
-    def team(res)
-      agents = Array(res["agents"]).map do |a|
-        { label: a["description"] || a["title"] || a["id"], type: a["agentType"] || a["subagent_type"] || a["type"],
-          state: a["state"] || (a["active"] ? "running" : "done"), mtime: a["mtime"], model: a["model"], }
-      end.sort_by { |a| [a[:state] == "running" ? 0 : 1, -a[:mtime].to_f] }
-      workflows = Array(res["workflows"]).map do |w|
-        { label: w["name"] || w["id"], state: w["status"], agents: w["agents_n"], summary: w["summary"], started: w["started"] }
-      end
-      tasks = Array(res["tasks"]).map do |t|
-        { label: t["description"] || t["command"] || t["id"], state: t["status"], mtime: t["mtime"] }
-      end
-      { agents: agents, workflows: workflows, tasks: tasks }
-    end
   end
 end

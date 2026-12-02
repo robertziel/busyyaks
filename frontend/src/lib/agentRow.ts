@@ -109,8 +109,16 @@ export function rowLines(s: AgentSession): RowLines {
   return { detail: about, waits: false, more: "" };
 }
 
-// the open row's uncut lines: the pane's title and every card — [] when it has neither
-export const fullLines = (s: AgentSession): string[] => [paneTitle(s), cardLine(s)].filter((l): l is string => !!l);
+// The open row's card links: each card it owns that is not done and not already linked above it as a
+// question or a review, with its column and what it waits for (`where`); `note` = how many are done, or that it owns
+// none / is not registered — null when there is nothing to say
+export function cardLinks(s: AgentSession): { cards: { card: Card; where: string }[]; note: string | null } {
+  if (!s.cards_known) return { cards: [], note: t("agentRow.notRegistered") };
+  const cards = otherCards(s).map((card) => ({ card, where: `${card.column_label}${tail(card)}` }));
+  if (s.cards_finished > 0) return { cards, note: t("agentRow.done", { n: s.cards_finished }) };
+  const none = cards.length === 0 && s.asks.length + s.reviews.length === 0;
+  return { cards, note: none ? t("agentRow.noCards") : null };
+}
 
 // the figure at the end of line 2: its running subagents — null = none
 export const subagentFigure = (s: AgentSession): { text: string; title: string } | null =>

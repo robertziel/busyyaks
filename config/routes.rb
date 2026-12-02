@@ -52,7 +52,6 @@ module Busyyaks
     get "/api/commits/:sha", to: "api.commits.show"
     get "/api/github", to: "api.github.show"                     # GitHub network feed (lib/busyyaks/github_network.rb)
     get "/api/agents", to: "api.agents.index"
-    get "/api/agents/team", to: "api.agents.team"
     get "/api/agents/reap", to: "api.agents.reap_preview"
     post "/api/agents/reap", to: "api.agents.reap"
     post "/api/agents/seen", to: "api.agents.seen"

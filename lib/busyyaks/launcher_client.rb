@@ -77,7 +77,6 @@ module Busyyaks
 
     # {ok:true} | {ok:false, gone:|retry:|unsupported:, error:} — the notifier decides; never raises on a refusal.
     def notify(session:, socket:, text:) = raw(op: "notify", session: session, socket: socket, text: text)
-    def agent_tasks(session:, socket:) = call(op: "agent_tasks", session: session, socket: socket)
     # {ok:true, dialog: SessionDialog.parse(screen) | nil} | {ok:false, gone:true, error:} — the session's screen now, parsed
     def dialog(session:, socket:) = raw(op: "dialog", session: session, socket: socket)
     # {"branch"=>, "last_commit_at"=>epoch|nil}: the git branch and newest commit time in the session's working dir

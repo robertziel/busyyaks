@@ -1,20 +1,20 @@
-// Agents sidebar: /api/agents every 10 s; open sessions stay open across refreshes and reload their team
-// (subagents · workflows · tasks) on every poll. herdr's states: blocked (needs input: the job is stopped on a
-// dialog / permission prompt — answered here —, a card question, the collector's waiting_for) · review (its card waits in
-// Human Check: a PR to review) · done (finished since you last opened it) · working · idle · unknown. The rows that wait
-// for you are highlighted whole. Filters Needs you (the default on every load: blocked or review — unread is not) / All /
-// Working / Teams.
-// "done" said nothing about the work — it is now `unread` (a dot: the turn ended since you last opened it;
-// opening the row marks it seen) and `finished` is a state the CARDS decide: every card it owns sits in a done column.
+// Agents sidebar: /api/agents every 10 s; open sessions stay open across refreshes. herdr's states: blocked (needs
+// input: the job is stopped on a dialog / permission prompt — answered here —, a card question, the collector's
+// waiting_for) · review (its card waits in Human Check: a PR to review) · done (finished since you last opened it) ·
+// working · idle · unknown. The rows that wait for you are highlighted whole. Filters Needs you (the default on every
+// load: blocked or review — unread is not) / All / Working / Teams.
+// "done" said nothing about the work — it is now `unread` (a dot: the turn ended since you last opened it; opening the
+// row marks it seen) and `finished` is a state the CARDS decide: every card it owns sits in a done column.
 // Each row lists its open cards by column label (`#3 In progress`), `+N done`, or `no cards`.
 // The row is compact (lib/agentRow.ts): the name owns line 1; the state is one coloured word on line 2, the
-// subagents a figure, the launcher named only when it is not the one most sessions run; the open row says all of it.
-// each project shows its active sessions only; the "N idle" toggle in its header unfolds the rest (remembered per project), and
-// rows fold in and out with a height + fade transition (lib/agentFold.ts decides what is visible).
+// subagents a figure, the launcher named only when it is not the one most sessions run.
+// each project shows its active sessions only; the "N idle" toggle in its header unfolds the rest (remembered per
+// project), and rows fold in and out with a height + fade transition (lib/agentFold.ts decides what is visible).
 // Hide finished: a toggle beside the filters, remembered; it names how many it hides.
-// Open terminal: the session's live tmux pane in the row (LiveTerminal), read-only until Take control.
+// The open row holds only what to act on and where to go: its dialogs, its questions and reviews, a link to
+// each of its cards, a screen error, and the session's links (tmux, Claude, iTerm, terminal) — no team list, no facts,
+// no live terminal (the board's session strip keeps Open terminal).
 import { ClaudeLink, CopyChip, ItermCopy, TerminalLink } from "./Copy";
-import { LiveTerminal } from "./LazyTerminal";
 import { ProjectIcon } from "./ProjectIcon";
 import { ReapButton } from "./Reap";
 import { YakLoader } from "./YakLoader";
@@ -26,9 +26,9 @@ import { fold, groupKey, finishedHideable, hideFinishedStored, storeHideFinished
 import {
   stateLabel,
   cardFlags,
+  cardLinks,
   engineNorm,
   engineTag,
-  fullLines,
   rowLines,
   rowTitle,
   stateTag,
@@ -36,7 +36,7 @@ import {
 } from "../lib/agentRow";
 import { ago, projectPath } from "../lib/format";
 import * as store from "../lib/store";
-import type { AgentDialog, AgentSession, AgentsData, TeamData } from "../types";
+import type { AgentDialog, AgentSession, AgentsData } from "../types";
 import { t, tx } from "../i18n/shell";
 
 const FILTERS: Filter[] = ["you", "all", "busy", "team"];
@@ -60,14 +60,6 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
     setHideFinished(!hideFinished);
   };
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  // the sessions whose live terminal is open here: connected only on Open terminal
-  const [terms, setTerms] = useState<Set<string>>(() => new Set());
-  const toggleTerm = (key: string) =>
-    setTerms((prev) => {
-      const n = new Set(prev);
-      if (!n.delete(key)) n.add(key);
-      return n;
-    });
   const [unfolded, setUnfolded] = useState<Set<string>>(
     () => new Set(store.getJSON<string[]>("busyyaks.agunfold", [])),
   );
@@ -298,40 +290,13 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                             <i className="dot bad" /> {t("agents.screen", { error: e })}
                           </p>
                         ))}
-                        {s.state_by && (
-                          <p className="ag-facts">
-                            {stateLabel(s.state)} · {s.state_by}
-                          </p>
-                        )}
-                        {fullLines(s).length > 0 && (
-                          <p className="ag-facts ag-full">
-                            {fullLines(s).map((line, i) => (
-                              <span key={i}>
-                                <CardText text={line} ids={ownIds(s)} />
-                              </span>
-                            ))}
-                          </p>
-                        )}
-                        <p className="ag-facts">
+                        <CardLinks s={s} />
+                        <p className="ag-facts ag-links">
                           <CopyChip text={`tmux attach -t ${s.name}`} />
                           <ClaudeLink url={s.claude_url} name={s.name} />
                           <ItermCopy command={s.ssh_attach} />
                           <TerminalLink url={s.terminal_url} name={s.name} />
-                          {s.engines.length > 0 && <> · {s.engines.join("·")}</>}
-                          {s.model && <> · {s.model}</>}
                         </p>
-                        {terms.has(s.key) ? (
-                          <LiveTerminal session={s.name} socket={s.socket} overlay onClose={() => toggleTerm(s.key)} />
-                        ) : (
-                          <p className="ag-facts">
-                            <button type="button" className="btn small" onClick={() => toggleTerm(s.key)}>
-                              {t("agents.openTerminal")}
-                            </button>
-                          </p>
-                        )}
-                        <div className="ag-teamlist" aria-live="polite">
-                          {open.has(s.key) && <Team session={s.name} socket={s.socket} />}
-                        </div>
                       </div>
                     </details>
                   </div>
@@ -457,6 +422,25 @@ function CardText({ text, ids }: { text: string; ids: ReadonlySet<number> }) {
   );
 }
 
+// The open row's links to its cards: each one a link to the card (its hover preview: CardPeek) with its
+// column and what it waits for, then how many are done — or that it owns none
+function CardLinks({ s }: { s: AgentSession }) {
+  const { cards, note } = cardLinks(s);
+  if (!cards.length && !note) return null;
+  return (
+    <p className="ag-cardlinks">
+      {cards.map(({ card, where }) => (
+        <Link key={card.id} className="ag-card" to={card.path} data-card-id={card.id}>
+          <b>#{card.id}</b>
+          <span className="ag-ctitle">{card.title}</span>
+          <span className="ag-where">{where}</span>
+        </Link>
+      ))}
+      {note && <span className="ag-cardnote muted">{note}</span>}
+    </p>
+  );
+}
+
 // A dialog on the session's screen, answered from here: the host presses the key only while the screen still shows
 // this exact dialog (hash), else it refuses and nothing is typed. Free-text choices are shown, never clickable.
 function DialogBox({ s, d }: { s: AgentSession; d: AgentDialog }) {
@@ -509,72 +493,5 @@ function DialogBox({ s, d }: { s: AgentSession; d: AgentDialog }) {
         </p>
       )}
     </div>
-  );
-}
-
-function Team({ session, socket }: { session: string; socket: string }) {
-  const key = `/api/agents/team?session=${encodeURIComponent(session)}&socket=${encodeURIComponent(socket)}`;
-  const { data, error } = useResource<TeamData>(key, { every: 10_000 });
-  if (error && !data)
-    return (
-      <p className="ag-err">
-        <i className="dot bad" /> {t("agents.team", { error: error.message })}
-      </p>
-    );
-  if (!data) return <span className="muted">…</span>;
-  const running = data.agents.filter((a) => a.state === "running").length;
-  const none = !data.agents.length && !data.workflows.length && !data.tasks.length;
-  return (
-    <>
-      {none && <p className="muted">{t("agents.teamNone")}</p>}
-      {data.workflows.length > 0 && (
-        <>
-          <p className="ag-sub">{t("agents.workflows", { n: data.workflows.length })}</p>
-          <ul className="ag-list">
-            {data.workflows.slice(0, 6).map((w, i) => (
-              <li key={i} className={w.state === "running" ? "st-busy" : "st-idle"}>
-                <i className="ag-dot" />
-                <span>{w.label}</span>
-                <em>
-                  {w.state}
-                  {w.agents != null && ` · ${t("agents.workflowAgents", { n: w.agents })}`}
-                </em>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {data.agents.length > 0 && (
-        <>
-          <p className="ag-sub">{t("agents.subagents", { running, total: data.agents.length })}</p>
-          <ul className="ag-list">
-            {data.agents.slice(0, 12).map((a, i) => (
-              <li key={i} className={a.state === "running" ? "st-busy" : "st-idle"}>
-                <i className="ag-dot" />
-                <span title={a.label}>{a.label.slice(0, 90)}</span>
-                <em>
-                  {a.type} {a.mtime ? ago(Math.floor(a.mtime)) : ""}
-                </em>
-              </li>
-            ))}
-          </ul>
-          {data.agents.length > 12 && <p className="muted">{t("agents.more", { n: data.agents.length - 12 })}</p>}
-        </>
-      )}
-      {data.tasks.length > 0 && (
-        <>
-          <p className="ag-sub">{t("agents.tasks", { n: data.tasks.length })}</p>
-          <ul className="ag-list">
-            {data.tasks.slice(0, 6).map((task, i) => (
-              <li key={i} className={task.state === "running" ? "st-busy" : "st-idle"}>
-                <i className="ag-dot" />
-                <span>{task.label.slice(0, 90)}</span>
-                <em>{task.state}</em>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </>
   );
 }
