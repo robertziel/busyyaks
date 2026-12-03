@@ -437,6 +437,7 @@ CREATE TABLE `gh_pr_states`(
   `auto_merge` boolean,
   `dirty` integer,
   `head` varchar(255),
+  `title` text,
   UNIQUE(`repo`, `ref`)
 );
 CREATE TABLE `agent_settings`(
@@ -604,5 +605,6 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261228634000_dictation_settings.rb'),
 ('20261229667000_session_roles.rb'),
 ('20261229675000_gh_pr_states_head.rb'),
+('20261230735000_gh_pr_states_title.rb'),
 ('20261231752000_appearance_settings.rb'),
 ('20261231752100_layout_settings.rb');

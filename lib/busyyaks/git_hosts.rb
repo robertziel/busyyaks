@@ -7,6 +7,7 @@ require "securerandom"
 require_relative "clock"
 require_relative "github_network"
 require_relative "github_prs"
+require_relative "pr_diff"
 # (CiChecks and PrStates — Github#poll's — require this file to ask the connection: the github service loads them)
 
 module Busyyaks
@@ -51,6 +52,10 @@ module Busyyaks
       # part runs whatever the other did; dirty: only the rows a webhook marked
       def poll(db:, token:, gate:, interval:, ci:, dirty: false) = raise(NotImplementedError)
 
+      # one pull request's head, text and files, read now (PrDiff) — the card dialog's preview
+      # gate: the pollers' (a rate limit met here pauses them too)
+      def pr_diff(_token, _repo, _number, gate:) = raise(NotImplementedError)
+
       def to_h = { key: key, label: label, available: available?, note: note }
     end
 
@@ -70,6 +75,16 @@ module Busyyaks
         raise Refused, "GitHub refused the token: #{e.message}"
       rescue GithubNetwork::Error => e # unreachable, 5xx, rate limited, a 403/404 at /user: the token is unknown
         raise Unreachable, "GitHub could not check the token: #{e.message}"
+      end
+
+      def pr_diff(token, repo, number, gate:)
+        PrDiff.new(client(token), repo, number).read
+      rescue PrDiff::Invalid => e
+        raise Refused, e.message
+      rescue GithubNetwork::RateLimited => e
+        raise Unreachable, "the PR could not be read: #{gate.rate_limited!(e)}"
+      rescue GithubNetwork::Error => e
+        raise Unreachable, "the PR could not be read: #{e.message}"
       end
 
       def client(token) = GithubNetwork::Client.new(token: token, http: @http)
@@ -111,6 +126,7 @@ module Busyyaks
       def identify(_token) = raise(Refused, "GitLab is coming soon: it cannot be connected yet")
       def collect(**) = raise(Refused, "GitLab is coming soon: nothing is collected")
       def poll(**) = raise(Refused, "GitLab is coming soon: nothing is polled")
+      def pr_diff(*, **) = raise(Refused, "GitLab is coming soon: no PR is read")
     end
 
     PROVIDERS = [Github, Gitlab].freeze
@@ -204,6 +220,18 @@ module Busyyaks
       { ok: true, login: login, same: login == cur[:login] }
     end
 
+    # the connected host's PR, read with the stored token; while the token's rate limit pauses the pollers nothing is
+    # asked: Unreachable says until when
+    def pr_diff(db:, store:, repo:, number:, http: GithubNetwork::Http.new)
+      cur = current(db) or raise Refused, not_connected
+      token = store.token(cur[:provider]) or raise Refused, "#{cur[:label]}'s token file is missing: connect it again"
+      gate = GithubPollers.new(db: db)
+      why = gate.paused
+      raise Unreachable, why if why
+
+      provider!(cur[:provider], http: http).pr_diff(token, repo, number, gate: gate)
+    end
+
     def disconnect!(db:, store:, author:)
       cur = current(db)
       PROVIDERS.each { store.remove!(_1.new.key) }
@@ -284,6 +312,8 @@ module Busyyaks
           @log.call("git hosts: #{cur[:provider]} connected as #{cur[:login]} by #{by}")
           [200, { current: cur }]
         when "test" then [200, GitHosts.test!(db: @db, store: @store, http: @http)]
+        when "pr_diff"
+          [200, GitHosts.pr_diff(db: @db, store: @store, repo: req["repo"].to_s, number: req["number"], http: @http)]
         when "disconnect"
           GitHosts.disconnect!(db: @db, store: @store, author: by)
           @log.call("git hosts: disconnected by #{by}")
@@ -310,6 +340,7 @@ module Busyyaks
       def connect(provider, token, by:) = call({ op: "connect", provider: provider, token: token, by: by })
       def disconnect(by:) = call({ op: "disconnect", by: by })
       def test(by:) = call({ op: "test", by: by })
+      def pr_diff(repo, number, by:) = call({ op: "pr_diff", repo: repo, number: number, by: by })
 
       def call(req, timeout: TIMEOUT)
         sock = ENV.fetch("GIT_HOSTS_SOCKET") # unset: KeyError naming it, never "no answer"

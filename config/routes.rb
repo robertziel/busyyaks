@@ -79,6 +79,7 @@ module Busyyaks
     get "/api/cards/:id/rev", to: "api.cards.rev"
     get "/api/cards/:id/live", to: "api.cards.live"   # the card dialog's live agent line: poll
     get "/api/cards/:id/terminals", to: "api.cards.terminals"   # the card's agent sessions, for its Terminals section
+    get "/api/cards/:id/pr", to: "api.cards.pr"   # one of its assigned PRs, read now, for the preview (card 735)
     get "/api/cards/:id", to: "api.cards.show"
     post "/api/cards/:id", to: "api.cards.update"
     patch "/api/cards/:id", to: "api.cards.update"

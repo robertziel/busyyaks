@@ -888,6 +888,17 @@ class MigrationsTest < Minitest::Test
     assert_equal old, JSON.parse(@db[:runtime_settings].reverse(:id).get(:doc)), "down: the key goes again"
   end
 
+  def test_pr_states_keep_the_title
+    migrate(20_261_229_675_000)
+    @db[:gh_pr_states].insert(repo: "o/p", ref: "pr:9", requested_at: 1, state: "merged")
+    @db[:gh_pages].insert(url: "pr:old", etag: "e", items: "{}", at: 1)
+    migrate(20_261_230_735_000)
+    assert_equal [["merged", nil]], @db[:gh_pr_states].select_map(%i[state title])
+    assert_empty @db[:gh_pages].where(url: "pr:old").all, "a page kept without the title is read again"
+    migrate(20_261_229_675_000)
+    refute_includes @db.schema(:gh_pr_states, reload: true).map(&:first), :title
+  end
+
   # config/db/structure.sql (the schema dump, edited by hand since the services migrate with --no-dump
   # — a table pasted twice once went unnoticed): every table once, the same tables the migrations create, every
   # migration listed once

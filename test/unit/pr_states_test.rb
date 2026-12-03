@@ -58,7 +58,7 @@ class PrStatesTest < Minitest::Test
 
   # base: a local repo's PR is on `local`, any other on `main` (ENROLLED's bases); open and mergeable unless said
   def pr(n, repo, state: "open", draft: false, merged: nil, head: nil, closed: "2026-11-16T23:06:57Z", **more)
-    { "number" => n, "state" => state, "draft" => draft, "merged_at" => merged,
+    { "number" => n, "title" => "PR #{n}", "state" => state, "draft" => draft, "merged_at" => merged,
       "closed_at" => state == "closed" ? merged || closed : nil,
       "html_url" => "https://github.com/#{repo}/pull/#{n}", "head_label" => head,
       "base" => { "ref" => repo.end_with?("_local") ? "local" : "main" }, "mergeable" => true,
@@ -266,6 +266,15 @@ class PrStatesTest < Minitest::Test
     assert_equal %w[open open], %w[pr:5 pr:6].map { |r| @reader.lookup("o/m", r)[:state] }
   end
 
+  # card 735: a merged PR read before titles were kept is read once more, for its title, and then never again
+  def test_a_merged_pr_without_a_title_is_read_once_more
+    @http.pulls = [pr(3, "o/m", state: "closed", merged: "2026-11-08T10:00:00Z", title: "Fix it")]
+    @reader.lookup("o/m", "pr:3")
+    @db[:gh_pr_states].update(state: "merged", checked_at: @now, title: nil)
+    assert_equal [1, "Fix it"], [@poller.run, @reader.lookup("o/m", "pr:3")[:title]]
+    assert_equal 0, @poller.run
+  end
+
   # a rate limit on a close's issue-events read is the token's, never the close's reason — it pauses
   # the pollers until the reset (the rest of the batch says so, nothing more is sent); the close is read after it
   def test_a_rate_limit_on_the_issue_events_read_pauses_the_gate
@@ -357,7 +366,7 @@ class PrStatesTest < Minitest::Test
     assert_equal "draft", @reader.lookup("o/m", "pr:1")[:state]
     page = @db[:gh_pages].where(url: PS::Poller.cache_key("/repos/o/m/pulls/1")).first
     items = JSON.parse(page[:items])
-    assert_equal %w[auto_merge base closed_at draft html_url mergeable mergeable_state merged_at number state],
+    assert_equal %w[auto_merge base closed_at draft html_url mergeable mergeable_state merged_at number state title],
                  items.keys.sort
     assert_equal ["ref"], items["base"].keys, "the base branch's name only, never its repo object"
     @now += 601
@@ -461,7 +470,8 @@ class PrStatesTest < Minitest::Test
     out = links_for(ENROLLED, links, metadata: both)
     assert_equal ["#5 widgets_local [local merged]", "#12 widgets [public open checks: not read yet]"], shown(out.drop(1))
     assert_equal [%w[local info], %w[merged done]], out[1][:tags].map { |t| t.values_at(:text, :tone) }
-    assert_equal({ "Repo" => "o/widgets_local", "Role" => "private local repo", "State" => "merged", "Base" => "local",
+    assert_equal({ "Title" => "PR 5", "Repo" => "o/widgets_local", "Role" => "private local repo",
+                   "State" => "merged", "Base" => "local",
                    "Assigned" => "agent-1 · #{Time.at(1).strftime('%Y-%m-%d %H:%M:%S %Z')}",
                    "Read" => "#{Time.at(@now).strftime('%Y-%m-%d %H:%M:%S %Z')} (GitHub)", },
                  detail(out[1]))
@@ -499,6 +509,31 @@ class PrStatesTest < Minitest::Test
     refute links_for(ENROLLED.merge(local_error: "x"), [], metadata: meta).last.key?(:unassign), "the config row does not"
     old = { "prs" => [{ "url" => "https://github.com/o/widgets_local/pull/5", "role" => "local" }] } # migrated: no by/at
     assert_equal "not recorded", detail(links_for(ENROLLED, [], metadata: old)[0])["Assigned"]
+  end
+
+  def test_a_pr_row_carries_its_state_title_and_provider
+    meta = prs_meta("local", "https://github.com/o/widgets_local/pull/5")
+    row = -> { links_for(ENROLLED, [], metadata: meta)[0].values_at(:state, :title, :provider) }
+    assert_equal ["checking", nil, "github"], row.()
+    @db[:gh_pr_states].update(state: "open", number: 5, title: "Fix <it>", checked_at: @now)
+    assert_equal ["open", "Fix <it>", "github"], row.()
+    @db[:gh_pr_states].update(error: "GitHub unreachable")
+    assert_equal ["unknown", nil, "github"], row.(), "a failed read shows no state and no title as current"
+  end
+
+  def test_a_pr_row_names_who_assigned_it_for_its_face
+    meta = prs_meta("local", "https://github.com/o/widgets_local/pull/5")
+    meta["prs"][0]["by"] = "worker-1"
+    assert_equal "worker-1", links_for(ENROLLED, [], metadata: meta)[0][:by]
+    old = { "prs" => [{ "url" => "https://github.com/o/widgets_local/pull/5", "role" => "local" }] } # migrated: no by
+    refute links_for(ENROLLED, [], metadata: old)[0].key?(:by), "no one recorded: no face"
+  end
+
+  def test_only_an_assigned_pr_row_offers_the_preview
+    meta = prs_meta("local", "https://github.com/o/widgets_local/pull/5", "public", "https://github.com/o/widgets/pull/12")
+    gone = meta.merge("prs_removed" => [{ "url" => "https://github.com/o/cf_local/pull/4", "role" => "local" }])
+    assert_equal [true, true, nil], links_for(ENROLLED, [], metadata: gone).map { |l| l[:preview] }, "a removed PR has none"
+    refute links_for(ENROLLED.merge(local_error: "x"), [], metadata: meta).last.key?(:preview), "the config row does not"
   end
 
   def assert_a_removed_row_says_its_year_or_only_removed(meta, gone)

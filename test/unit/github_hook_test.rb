@@ -235,7 +235,8 @@ class GithubHookTest < Minitest::Test
     gate = Busyyaks::GithubPollers.new(db: @db, clock: -> { @now })
     states = Busyyaks::PrStates::Poller.new(db: @db, client: client, gate: gate, wanted_for: 600, clock: -> { @now })
     id = row(:gh_pr_states, "o/r", "pr:1")
-    @db[:gh_pr_states].where(id: id).update(state: "merged", checked_at: @now, dirty: 2)
+    # merged and read with its title: final (a merged row read before titles were kept is read once more, PrStates)
+    @db[:gh_pr_states].where(id: id).update(state: "merged", checked_at: @now, title: "t", dirty: 2)
     waker = H::Waker.new(db: @db, settings: SETTINGS, wanted_for: 600, now: -> { @now })
     assert waker.dirty?
     assert_equal 0, states.run(dirty: true), "a final row is not read again"
