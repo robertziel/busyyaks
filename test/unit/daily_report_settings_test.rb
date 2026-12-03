@@ -16,7 +16,6 @@ class DailyReportSettingsTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   DOC = { "schedule" => "*-*-* *:00/10:00", "cutoff" => "23:30", "probe_timeout" => 60, "run_timeout" => "90m",
           "gateway" => "http://127.0.0.1:8000/v1", "model" => "served", "agent_model" => "served",
-          "context_length" => 131_072,
           "runner" => { "type" => "hermes", "command" => "hermes", "home" => "/h/.hermes-busyyaks",
                         "max_children" => 16, }, }.freeze
 
@@ -108,6 +107,8 @@ class DailyReportSettingsTest < Minitest::Test
     bad = {
       "missing keys: cutoff" => -> { Busyyaks::DailyReportConfig.new(doc.except("cutoff")) },
       "unknown keys: extra" => -> { dr.("extra" => 1) },
+      # card 747: the context window is the gateway's, never a setting
+      "unknown keys: context_length" => -> { dr.("context_length" => 131_072) },
       "cutoff must be HH:MM" => -> { dr.("cutoff" => "25:00") },
       "run_timeout must be a non-zero timeout(1)" => -> { dr.("run_timeout" => "1.5 hours") },
       "run_timeout must be a non-zero" => -> { dr.("run_timeout" => 90) },

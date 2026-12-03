@@ -1,0 +1,40 @@
+   New session                   ! LAB_NO_TOOLS                  +
+
+  ┃
+  ┃  LAB_HELLO
+  ┃
+
+     LAB_REPLY
+
+     Build · Lab Model · 39ms · 500.0 tok/s · 12ms ttft
+
+  ┃
+  ┃  LAB_MCP
+  ┃
+
+     + 1 tool
+
+     LAB_DONE
+
+     Build · Lab Model · 65ms · 1000.0 tok/s · 10ms ttft
+
+  ┃
+  ┃  LAB_SHELL
+  ┃
+
+  ┃
+  ┃  ⠙ rm -rf /s/runs/a/lab-target && touch /s/runs/a/shell-ran
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ rm -rf /s/runs/a/lab-target && touch /s/runs/a/shell-ran
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject                                 ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃
+

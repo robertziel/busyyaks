@@ -13,9 +13,8 @@ runner the host list dropped does not run).
 | `probe_timeout` | seconds for each gateway probe request (GET /models, a 1-token completion) |
 | `run_timeout` | wall-clock limit of one run (timeout(1) duration); hitting it posts the `FAILED` report |
 | `gateway` | OpenAI-compatible base URL the runner talks to (ends in /v1) — its only provider, no fallback |
-| `model` | the lead model, id exactly as GET /models lists it; `served` = the one model the gateway serves at that tick (0 or several → offline) |
+| `model` | the lead model, id exactly as GET /models lists it; `served` = the one model the gateway serves at that tick (0 or several → offline). Its context window is not a setting: each tick reads its `max_model_len` from GET /models and hands it to the runner; the `agent_model` must report one at least as large (its children run within it). A gateway that reports none (or a smaller child window) is offline for the report, named in the log — never a guess |
 | `agent_model` | the child model (one child per active repo), same rules |
-| `context_length` | the lead model's context window in tokens (a served max_model_len below it → offline) |
 | `runner` | `type` + that type's keys; `hermes`: `command` + `home` (from `daily_report_runners`), `max_children` (children at once) |
 
 The allowlist is the source of `command` and `home`: a revision stores the entry it picked, so after an allowlist edit

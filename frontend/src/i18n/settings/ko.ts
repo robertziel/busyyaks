@@ -217,7 +217,6 @@ export const ko: Translation<typeof en, "ko"> = {
   "daily.hintGateway": "OpenAI 호환 기본 URL (/v1로 끝남), 유일한 공급자",
   "daily.hintModel": "리드 모델 ID 또는 served",
   "daily.hintAgentModel": "하위 모델 ID (활성 저장소당 하나) 또는 served",
-  "daily.hintContextLength": "리드 모델 컨텍스트 창, 토큰",
 
   "dictation.tabTitle": "받아쓰기 설정",
   "dictation.what": "받아쓰기 설정",

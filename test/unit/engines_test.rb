@@ -11,9 +11,9 @@ class EnginesTest < Minitest::Test
 
   def test_the_committed_defaults_cover_claude_and_every_collector_engine
     t = E.load(nil)
-    assert_equal %w[claude claudeapi localclaude hermes], t.names
-    assert_equal %w[Claude Claude Local Hermes], t.names.map { |n| t.fetch(n).label }
-    assert_equal %w[claude claude claude hermes], t.names.map { |n| t.fetch(n).family.name }
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex], t.names
+    assert_equal %w[Claude Claude Local Hermes Pi OpenCode Codex], t.names.map { |n| t.fetch(n).label }
+    assert_equal %w[claude claude claude hermes pi opencode codex], t.names.map { |n| t.fetch(n).family.name }
   end
 
   def test_the_deployment_adds_and_relabels
@@ -31,9 +31,9 @@ class EnginesTest < Minitest::Test
   end
 
   def test_unknown_engine_is_loud
-    e = assert_raises(E::Unknown) { E.load(nil).fetch("codex") }
-    assert_match(/engine "codex" is not configured .*known: claude, claudeapi/, e.message)
-    refute E.load(nil).known?("codex")
+    e = assert_raises(E::Unknown) { E.load(nil).fetch("gemini") }
+    assert_match(/engine "gemini" is not configured .*known: claude, claudeapi/, e.message)
+    refute E.load(nil).known?("gemini")
   end
 
   # what bin/launcher puts on each pane and refuses to type into (its only engine logic)
@@ -41,11 +41,11 @@ class EnginesTest < Minitest::Test
     t = E.load(nil)
     assert_equal({ label: "Local", family: t.fetch("claude").family }, t.pane("localclaude"))
     assert_equal "Hermes", t.pane("hermes")[:label]
-    assert_match(/"codex" is not configured/, t.pane("codex")[:error])
+    assert_match(/"gemini" is not configured/, t.pane("gemini")[:error])
     assert_equal [], t.untypeable(%w[claudeapi localclaude claudeapi])
-    assert_equal [["hermes", "family hermes: not launched by busyyaks in queue mode"], ["codex", "not configured"]],
-                 t.untypeable(%w[claudeapi hermes codex])
-    assert_equal [["codex", "not configured"]], t.untypeable(%w[hermes codex], proven: true), "only with the launcher's proof"
+    assert_equal [["hermes", "family hermes: not launched by busyyaks in queue mode"], ["gemini", "not configured"]],
+                 t.untypeable(%w[claudeapi hermes gemini])
+    assert_equal [["gemini", "not configured"]], t.untypeable(%w[hermes gemini], proven: true), "only with the launcher's proof"
     COLLECTOR.each { |n| assert t.known?(n), n }
   end
 

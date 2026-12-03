@@ -223,7 +223,6 @@ export const de: Translation<typeof en, "de"> = {
   "daily.hintGateway": "OpenAI-kompatible Basis-URL (endet auf /v1), der einzige Anbieter",
   "daily.hintModel": "Modell-ID des Leads oder served",
   "daily.hintAgentModel": "Modell-ID der Kinder (eins pro aktivem Repo) oder served",
-  "daily.hintContextLength": "Kontextfenster des Lead-Modells, Tokens",
 
   "dictation.tabTitle": "Diktat-Einstellungen",
   "dictation.what": "Diktat-Einstellungen",

@@ -157,6 +157,44 @@ class CollectorTest < Minitest::Test
     refute f.claims?(1, procfs.new(["/v/bin/python", "/usr/local/bin/hermes", "gateway", "run"]))
   end
 
+  # card 747: Pi, OpenCode and Codex panes — the outermost process of the family's comm; argv read only by shape
+  def test_pi_opencode_and_codex_panes
+    process(50, 1, "bash", ["bash"])
+    process(51, 50, "pi", ["pi"], exe: "/usr/local/bin/node") # Pi overwrites its cmdline with its title
+    process(60, 1, "bash", ["bash"])
+    process(61, 60, "opencode", ["opencode", "--standalone", "--prompt", "secret prompt"], exe: "/o/bin/opencode.exe")
+    process(62, 61, "opencode.exe", ["/o/bin/opencode.exe", "serve", "--stdio", "--port", "0"])
+    process(70, 1, "bash", ["bash"])
+    process(71, 70, "codex",
+            ["/n/vendor/bin/codex", "-m", "gpt-5.5", "-c", "x=1", "$busyyaks-session-aaaaaaaaaaaa secret prompt"],
+            exe: "/n/vendor/bin/codex")
+    process(80, 1, "bash", ["bash"])
+    process(81, 80, "pi", ["pi"], exe: "/usr/bin/python3") # a process named pi that is no Pi
+    socket("default")
+    snap, = build(FakeTmux.new("default" => row(50, "%5", "by_pi") + row(60, "%6", "by_oc") + row(70, "%7", "by_cx") +
+                                            row(80, "%8", "by_notpi")))
+    by = snap["sessions"].to_h { |s| [s["name"], one(s["panes"])] }
+    assert_equal %w[by_cx by_oc by_pi], by.keys.sort, "a python named pi is not Pi"
+    assert_equal [["pi", 51], ["opencode", 61], ["codex", 71]],
+                 %w[by_pi by_oc by_cx].map { |n| by.fetch(n).values_at("engine", "pid") }
+    assert_equal C::FACTS.sort, by["by_pi"]["unknown"].keys.sort, "Pi: every fact unknown, with the reason"
+    assert_match(/overwrites its argv/, by["by_pi"]["unknown"]["model"])
+    assert_equal C::FACTS.sort, by["by_oc"]["unknown"].keys.sort, "OpenCode: every fact unknown, with the reason"
+    assert_match(/per-run config/, by["by_oc"]["unknown"]["model"])
+    assert_equal "gpt-5.5", by["by_cx"]["model"]
+    assert_equal (C::FACTS - ["model"]).sort, by["by_cx"]["unknown"].keys.sort
+    refute_match(/secret prompt/, JSON.generate(snap), "argv never leaves")
+  end
+
+  def test_codex_model_only_by_shape
+    f = C::Codex.new
+    procfs = Struct.new(:list) { def argv(_pid) = list }
+    pr = Struct.new(:pid).new(1)
+    assert_equal "o3", f.facts(pr, procfs.new(%w[codex --model o3]))["model"]
+    assert_nil f.facts(pr, procfs.new(["codex", "-m", "a model; rm -rf /"]))["model"]
+    assert_equal "no -m in its argv", f.facts(pr, procfs.new(%w[codex hi]))["unknown"]["model"]
+  end
+
   # The operator (2026-11-24): a session started from the terminal "should not be related to busyyaks in any way" — the
   # collector never reads a pane of a session without the `by_` prefix: not listed, no process, screen or facts read
   def test_a_session_started_from_the_terminal_is_never_read
@@ -276,7 +314,7 @@ class CollectorTest < Minitest::Test
   def test_families_match_the_engines_config
     engines = Busyyaks::Engines.load(nil)
     assert_nil C.check_engines!(families, engines)
-    assert_equal %w[claude hermes], families.map(&:name)
+    assert_equal %w[claude hermes pi opencode codex], families.map(&:name)
     assert_equal Busyyaks::Engines::FAMILIES.keys.sort, families.map(&:name).sort, "a family each side, by the same name"
     relabeled = Busyyaks::Engines.load({ "hermes" => { "label" => "H", "family" => "claude" } })
     e = assert_raises(C::Invalid) { C.check_engines!(families, relabeled) }

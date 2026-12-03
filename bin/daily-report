@@ -112,7 +112,6 @@ run_timeout=$(c .run_timeout)
 vllm=$(c .gateway)
 cfg_model=$(c .model)
 cfg_agent_model=$(c .agent_model)
-context_length=$(c .context_length)
 runner_type=$(c .runner.type)
 # checked HERE, on the host that runs it — not only by the MCP container that answered: a name, never a path
 [[ "$runner_type" =~ ^[a-z][a-z0-9_-]*$ ]] \
@@ -129,27 +128,46 @@ report_exists() { # any report titled "Daily report <day>…" (a real one, FAILE
   [ -n "$(grep -v -xF "Daily report $day NOT CONFIGURED" <<<"$titles" || true)" ]
 }
 
-# Gateway up = both models listed AND a real 1-token completion on the lead model answers.
-# Sets lead_model / agent_model (a configured id, or the one served model for "served"); on failure sets why.
-lead_model=""; agent_model=""; why=""
+# Gateway up = both models listed, the lead's context window reported AND a real 1-token completion on the lead model
+# answers. Sets lead_model / agent_model (a configured id, or the one served model for "served") and context_length
+# (the lead's max_model_len, read from the gateway at every tick — card 747: never a setting, which goes stale when
+# the served model changes); on failure sets why.
+lead_model=""; agent_model=""; context_length=""; why=""
 resolve_model() { # configured value, served ids (one per line) → prints the id to use
   [ "$1" != served ] && { printf '%s' "$1"; return 0; }
   local n; n=$(grep -c . <<<"$2" || true)
   [ "$n" -eq 1 ] || { printf 'model=served but the gateway serves %s models (%s)' "$n" "$(paste -sd, <<<"$2")"; return 1; }
   printf '%s' "$2"
 }
+window() { # model id → win = its max_model_len in the GET /models answer ($models), else why + return 1 (no subshell:
+  # why must reach the caller)
+  local w
+  w=$(jq -r --arg m "$1" \
+    'first(.data[] | select(.id == $m) | .max_model_len | select(type == "number" and . > 0 and . == floor) | floor) // empty' \
+    <<<"$models")
+  # as digits only: jq prints a huge number as 1e+300, which would reach Hermes's YAML as a float (security review)
+  [[ $w =~ ^[1-9][0-9]{0,14}$ ]] \
+    || { why="model $1: GET /models gives no max_model_len (its context window)"; return 1; }
+  win=$w
+}
 probe() {
-  local models served m len
+  local models served m
   models=$(curl -sfS -m "$probe_timeout" "$vllm/models" 2>&1) || { why="GET /models: ${models:0:120}"; return 1; }
   served=$(jq -r '.data[]?.id' <<<"$models" 2>/dev/null || true)
   lead_model=$(resolve_model "$cfg_model" "$served") || { why=$lead_model; return 1; }
   agent_model=$(resolve_model "$cfg_agent_model" "$served") || { why=$agent_model; return 1; }
   for m in "$lead_model" "$agent_model"; do
     grep -qxF -- "$m" <<<"$served" || { why="model $m not served (served: $(paste -sd, <<<"$served"))"; return 1; }
-    len=$(jq -r --arg m "$m" '.data[] | select(.id == $m) | .max_model_len // empty' <<<"$models")
-    [ -z "$len" ] || [ "$len" -ge "$context_length" ] \
-      || { why="model $m max_model_len $len < context_length $context_length"; return 1; }
   done
+  # a positive whole number, or the gateway is offline for the report: Hermes is never handed a guessed window. The
+  # children run within the lead's window, so the child model must report one at least as large.
+  local win
+  window "$lead_model" || return 1
+  context_length=$win
+  window "$agent_model" || return 1
+  local child=$win
+  [ "$child" -ge "$context_length" ] \
+    || { why="model $agent_model: max_model_len $child < the lead $lead_model's $context_length"; return 1; }
   local body out
   body=$(jq -cn --arg m "$lead_model" '{model:$m,max_tokens:1,messages:[{role:"user",content:"ping"}]}')
   out=$(curl -sfS -m "$probe_timeout" -X POST "$vllm/chat/completions" -H 'Content-Type: application/json' -d "$body" 2>&1) \
@@ -187,6 +205,7 @@ Last error: $(jq -cn --arg w "$why" '$w')
   fi
   exit 0
 fi
+say "gateway up: lead $lead_model (context $context_length from GET /models), children $agent_model"
 
 # --- 4. run
 fail() {

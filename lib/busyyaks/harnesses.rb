@@ -19,7 +19,7 @@ module Busyyaks
     KEY = /\A[a-z][a-z0-9_-]{0,31}\z/
     COMMAND = /\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\z/ # a program name, looked up — never a path or a shell word
     FIELDS = %w[command install_url kind label launch_args version_args version_pattern].freeze
-    KINDS = %w[claude_code hermes].freeze # the engine's Launch::KINDS a harness may name (null = none yet)
+    KINDS = %w[claude_code hermes pi opencode codex].freeze # the engine's Launch::KINDS a harness may name (null = none yet)
     RESOLVE_TIMEOUT_S = 8
     VERSION_TIMEOUT_S = 5
     OUTPUT_MAX = 4096 # what a runner keeps of a child's output

@@ -4,6 +4,7 @@
 // restart. The token field is empty and says whether one is saved; a new URL needs its token typed (or No token).
 // Connect = the typed server's models, Test = one second of silence through the form's server + model; nothing saved
 // by either. The server validates; its refusal is shown verbatim. Someone saved in between (409) → Load rev N.
+import { Select } from "../components/Select";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
@@ -291,25 +292,25 @@ export function DictationSettings() {
             <label htmlFor="dic-model">{t("dictation.model")}</label>
             <div className="dic-field">
               <div className="dic-inline">
-                <select
+                <Select
                   id="dic-model"
-                  className="dic-wide"
+                  className="sel-btn dic-wide"
                   value={draft.model}
                   disabled={saving}
-                  aria-describedby="dic-check"
-                  onChange={(e) => edit({ model: e.target.value })}
-                >
-                  <option value="">{options.length ? t("dictation.pickModel") : t("dictation.connectToList")}</option>
-                  {options.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.served
+                  ariaDescribedBy="dic-check"
+                  onChange={(model) => edit({ model })}
+                  options={[
+                    { value: "", label: options.length ? t("dictation.pickModel") : t("dictation.connectToList") },
+                    ...options.map((o) => ({
+                      value: o.id,
+                      label: o.served
                         ? o.id
                         : o.served === null
                           ? t("dictation.connectToCheck", { id: o.id })
-                          : t("dictation.notServedOption", { id: o.id })}
-                    </option>
-                  ))}
-                </select>
+                          : t("dictation.notServedOption", { id: o.id }),
+                    })),
+                  ]}
+                />
                 <button
                   type="button"
                   className="btn"

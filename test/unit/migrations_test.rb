@@ -36,6 +36,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_LEAD_UNASSIGNABLE = 20_261_225_100_000 # the last migration before v17 (card 612: a lead is never an assignee)
   BEFORE_COMMENT_ACTIONS = 20_261_225_612_000 # the last migration before v18 (comment actions)
   BEFORE_PARKED = 20_261_225_613_000 # the last migration before v19 (parked exits are the operator's)
+  BEFORE_GATEWAY_CONTEXT = 20_261_231_752_100 # the last migration before the daily report's context from the gateway
 
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
   # <POSTGRES_DB>_mig created on the same server (the CI role has CREATEDB) and dropped after each test.
@@ -338,6 +339,34 @@ class MigrationsTest < Minitest::Test
     migrate
     assert_equal n, @db[:agent_settings].count, "a prefixed revision is left alone: no new row"
     assert_equal "op", @db[:agent_settings].reverse(:id).first[:author]
+  end
+
+  # card 747: the daily report's context window is the gateway's — the newest revision loses `context_length` as a NEW
+  # revision, a revision without it is left alone, and the rollback brings the old one back while nothing came after
+  def test_the_daily_report_context_length_setting_goes_as_a_new_revision
+    migrate(BEFORE_GATEWAY_CONTEXT)
+    old = { "schedule" => "daily", "cutoff" => "23:30", "probe_timeout" => 5, "run_timeout" => "90m",
+            "gateway" => "http://g/v1", "model" => "served", "agent_model" => "served", "context_length" => 131_072,
+            "runner" => { "type" => "hermes", "command" => "hermes", "home" => "/h", "max_children" => 2 }, }
+    @db[:daily_report_settings].insert(doc: JSON.generate(old), author: "op", created_at: 1)
+    migrate
+    newest = @db[:daily_report_settings].reverse(:id).first
+    assert_equal "migration 20261231752200 (daily report: context window from the gateway)", newest[:author]
+    assert_equal old.except("context_length"), JSON.parse(newest[:doc])
+    later = @db[:daily_report_settings].insert(doc: newest[:doc], author: "op", created_at: 3)
+    e = assert_raises(StandardError) { migrate(BEFORE_GATEWAY_CONTEXT) }
+    assert_match(/rollback refused: 1 daily report settings revision\(s\) saved after migration 20261231752200/, e.message)
+    @db[:daily_report_settings].where(id: later).delete
+    migrate(BEFORE_GATEWAY_CONTEXT)
+    back = @db[:daily_report_settings].reverse(:id).first
+    assert_equal ["migration 20261231752200 (daily report: context window from the gateway) rollback", old],
+                 [back[:author], JSON.parse(back[:doc])]
+    # a newest revision without the key: up writes nothing
+    @db[:daily_report_settings].insert(doc: JSON.generate(old.except("context_length")), author: "op", created_at: 4)
+    n = @db[:daily_report_settings].count
+    migrate
+    assert_equal n, @db[:daily_report_settings].count
+    assert_equal "op", @db[:daily_report_settings].reverse(:id).first[:author]
   end
 
   # 2026-11-25, the operator: "what's sub team? where is lead?" — the lead's rules were titled "Launch" (its label was

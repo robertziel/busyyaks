@@ -185,12 +185,12 @@ class ConfigTest < Minitest::Test
 
   # engines are config — absent = config/engines.yml alone; a deployment adds its own; a bad table fails at boot
   def test_engines_default_to_claude_and_take_custom_ones
-    assert_equal %w[claude claudeapi localclaude hermes], Busyyaks::Config.new(OK).engines.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex], Busyyaks::Config.new(OK).engines.names
     e = Busyyaks::Config.new(OK.merge("engines" => { "wrap" => { "label" => "Local", "family" => "claude" } })).engines
-    assert_equal %w[claude claudeapi localclaude hermes wrap], e.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex wrap], e.names
     assert_equal %w[Local claude], [e.fetch("wrap").label, e.fetch("wrap").family.name]
-    assert_match(/family hermes|unknown family "codex"/, assert_raises(Busyyaks::Config::Invalid) {
-      Busyyaks::Config.new(OK.merge("engines" => { "x" => { "label" => "X", "family" => "codex" } }))
+    assert_match(/unknown family "gemini"/, assert_raises(Busyyaks::Config::Invalid) {
+      Busyyaks::Config.new(OK.merge("engines" => { "x" => { "label" => "X", "family" => "gemini" } }))
     }.message)
     assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("engines" => { "x" => { "label" => "X" } })) }
     assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("engines" => ["claude"])) }
@@ -198,7 +198,7 @@ class ConfigTest < Minitest::Test
 
   def test_the_example_config_loads
     example = File.expand_path("../../config/busyyaks.example.yml", __dir__)
-    assert_equal %w[claude claudeapi localclaude hermes claude-local], Busyyaks::Config.load(example).engines.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex claude-local], Busyyaks::Config.load(example).engines.names
   end
 
   # PROJECTS_MOUNT (.env) is the one place the container's mount point is set: a root outside it is refused at load
@@ -323,7 +323,7 @@ class ConfigTest < Minitest::Test
   def test_launch_commands_are_required_and_validated
     trusted = { "trusted_paths" => [], "start_seconds" => 30, "scopes" => nil }
     claude = { "kind" => "claude_code", "command" => "claude", "args" => [], "via_shell" => false }
-    bad = [nil, [], "claude", %w[claude], [claude, claude], [claude.except("args")], [claude.merge("kind" => "codex")],
+    bad = [nil, [], "claude", %w[claude], [claude, claude], [claude.except("args")], [claude.merge("kind" => "gemini")],
            [claude.merge("command" => "claude; rm")], [claude.merge("args" => "--yolo")], [claude.merge("via_shell" => "no")],
            [claude.merge("extra" => 1)], [claude.merge("kind" => "hermes", "via_shell" => true)],]
     bad.each do |v|

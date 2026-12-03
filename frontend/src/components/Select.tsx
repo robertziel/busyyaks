@@ -1,6 +1,8 @@
 // Custom select: a trigger + a frosted listbox portalled to <body> (so no overflow clips it). Keyboard: arrows,
 // Home/End, Enter/Space, Escape, Tab, type-ahead. One open at a time; closes on outside pointer, scroll, resize.
-// (public/static/projects.js's Select, ported.)
+// (public/static/projects.js's Select, ported.) The app's one dropdown (card 747): every form uses it, never the browser's
+// own select element, so a menu looks and behaves the same in both skins. Options may be disabled (shown, never chosen) and
+// grouped (a header where the group changes).
 import {
   useCallback,
   useEffect,
@@ -12,14 +14,18 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { firstEnabled, groupStarts, menuScroll, openAt, step, typeahead as findTyped } from "../lib/selectNav";
 
-export type Option = { value: string; label: string };
+export type Option = { value: string; label: string; disabled?: boolean; group?: string };
 type Props = {
   options: Option[];
   value: string;
   onChange: (value: string) => void;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  id?: string; // the trigger's id (a <label htmlFor>)
+  placeholder?: string; // shown when the value matches no option
   align?: "start" | "end";
   className?: string; // trigger class: "sel-btn" (default) or "btn primary small split-menu"
   disabled?: boolean;
@@ -34,6 +40,9 @@ export function Select({
   onChange,
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
+  id: triggerId,
+  placeholder = "—",
   align = "start",
   className = "sel-btn",
   disabled,
@@ -47,6 +56,7 @@ export function Select({
   const [pos, setPos] = useState<{ left: number; top: number; minWidth: number } | null>(null);
   const typed = useRef({ s: "", at: 0 });
   const current = options.find((o) => o.value === value);
+  const heads = groupStarts(options);
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
@@ -63,8 +73,7 @@ export function Select({
     closeOpen?.();
     closeOpen = closeRef.current;
     setOpen(true);
-    const i = options.findIndex((o) => o.value === value);
-    setActive(i < 0 ? 0 : i);
+    setActive(openAt(options, value));
   };
 
   useLayoutEffect(() => {
@@ -80,8 +89,13 @@ export function Select({
     let top = r.bottom + 4;
     if (top + mh > window.innerHeight - 8 && r.top - mh - 4 > 8) top = r.top - mh - 4;
     setPos({ left: Math.round(left + window.scrollX), top: Math.round(top + window.scrollY), minWidth });
-    m.focus({ preventScroll: true });
   }, [open, align]);
+
+  // focus moves into the menu once it is placed: until then it is visibility:hidden, which takes no focus, and the
+  // keys (arrows, Enter, Escape) would go nowhere (card 747)
+  useEffect(() => {
+    if (open && pos) menu.current?.focus({ preventScroll: true });
+  }, [open, pos]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,12 +118,18 @@ export function Select({
   }, [open, close]);
 
   useEffect(() => {
-    if (open && active >= 0) menu.current?.children[active]?.scrollIntoView({ block: "nearest" });
-  }, [active, open]);
+    // the menu scrolls itself, once placed: scrollIntoView would scroll the page too (before placing: to the menu's
+    // parking spot at the top of <body>), and a page scroll closes the menu
+    const m = menu.current;
+    const it = document.getElementById(`${id}-${active}`);
+    if (!open || !pos || !m || !it) return;
+    m.scrollTop = menuScroll({ top: it.offsetTop, height: it.offsetHeight }, m.scrollTop, m.clientHeight);
+  }, [active, open, pos, id]);
 
   const choose = (i: number) => {
     const o = options[i];
-    if (o) onChange(o.value);
+    if (!o || o.disabled) return;
+    onChange(o.value);
     close(true);
   };
 
@@ -119,34 +139,29 @@ export function Select({
     t.s = now - t.at > 500 ? ch : t.s + ch;
     t.at = now;
     const same = t.s.length > 1 && t.s.split("").every((c) => c === t.s[0]);
-    const needle = same ? t.s[0]! : t.s;
-    const n = options.length;
-    for (let k = 0; k < n; k++) {
-      const i = (active + 1 + k) % n;
-      if (options[i]!.label.trim().toLowerCase().startsWith(needle)) return setActive(i);
-    }
+    const i = findTyped(options, active, same ? t.s[0]! : t.s);
+    if (i >= 0) setActive(i);
   };
 
   const onMenuKey = (e: KeyboardEvent<HTMLUListElement>) => {
-    const n = options.length;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setActive((a) => Math.min(n - 1, a + 1));
+        setActive((a) => step(options, a, 1));
         break;
       case "ArrowUp":
         e.preventDefault();
-        setActive((a) => Math.max(0, a - 1));
+        setActive((a) => step(options, a, -1));
         break;
       case "Home":
       case "PageUp":
         e.preventDefault();
-        setActive(0);
+        setActive(firstEnabled(options, 1));
         break;
       case "End":
       case "PageDown":
         e.preventDefault();
-        setActive(n - 1);
+        setActive(firstEnabled(options, -1));
         break;
       case "Enter":
       case " ":
@@ -173,6 +188,7 @@ export function Select({
     <>
       <button
         ref={btn}
+        id={triggerId}
         type="button"
         className={className}
         aria-haspopup="listbox"
@@ -180,6 +196,7 @@ export function Select({
         aria-controls={`${id}-menu`}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         disabled={disabled}
         onClick={() => (open ? close(true) : openMenu())}
         onKeyDown={(e) => {
@@ -191,7 +208,7 @@ export function Select({
       >
         {children ?? (
           <>
-            <span className="sel-label">{current?.label ?? "—"}</span>
+            <span className="sel-label">{current?.label ?? placeholder}</span>
             <span className="chev" aria-hidden="true" />
           </>
         )}
@@ -215,23 +232,29 @@ export function Select({
               if (!t || (!menu.current?.contains(t) && t !== btn.current)) close(false);
             }}
           >
-            {options.map((o, i) => (
+            {options.map((o, i) => [
+              heads[i] && (
+                <li key={`g-${i}`} role="presentation" className="menu-group">
+                  {heads[i]}
+                </li>
+              ),
               <li
-                key={o.value}
+                key={`o-${i}`} // by place: an unsaved form may hold two options of one value for a moment
                 id={`${id}-${i}`}
                 role="option"
                 className={`item${i === active ? " active" : ""}`}
                 aria-selected={o.value === value}
+                aria-disabled={o.disabled || undefined}
                 tabIndex={-1}
-                onMouseMove={() => active !== i && setActive(i)}
+                onMouseMove={() => !o.disabled && active !== i && setActive(i)}
                 onClick={(e) => {
                   e.preventDefault();
                   choose(i);
                 }}
               >
                 {o.label}
-              </li>
-            ))}
+              </li>,
+            ])}
           </ul>,
           document.body,
         )}

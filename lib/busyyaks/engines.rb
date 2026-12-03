@@ -53,7 +53,37 @@ module Busyyaks
       def reads_input? = true
     end
 
-    FAMILIES = [ClaudeCode, Hermes].map(&:new).to_h { |f| [f.name, f] }.freeze
+    # Pi keeps a line typed mid-turn as steering for the running turn (measured on 1.5.2: the turn and its answer kept,
+    # the line delivered after it), and draws no dialog a paste could answer.
+    class Pi < Family
+      def name = "pi"
+      def rules = AgentScreen::PI
+      def typeable? = true
+    end
+
+    # OpenCode queues a line typed mid-turn after the running turn (measured on 2.3.0: the turn and its answer kept).
+    # A paste never goes onto its permission panel (Enter there is "Allow once").
+    class OpenCode < Family
+      def name = "opencode"
+      def rules = AgentScreen::OPENCODE
+      def typeable? = true
+      def paste_refusal(screen) = screen.to_s.include?("△ Permission required") ? "its permission panel is open" : nil
+    end
+
+    # Codex queues a line typed mid-turn but DISCARDS the running turn's answer (measured on 0.166.0 and 0.169.1; card
+    # 597): a line is typed only while its screen reads idle — mid-turn the ping waits (retried), never cuts a turn.
+    class Codex < Family
+      def name = "codex"
+      def rules = AgentScreen::CODEX
+      def typeable? = true
+
+      def paste_refusal(screen)
+        state = AgentScreen.detect(AgentScreen::CODEX, screen)[:state]
+        state == "idle" ? nil : "codex is #{state}: a line typed now would drop its running answer"
+      end
+    end
+
+    FAMILIES = [ClaudeCode, Hermes, Pi, OpenCode, Codex].map(&:new).to_h { |f| [f.name, f] }.freeze
     DEFAULTS_PATH = File.expand_path("../../config/engines.yml", __dir__)
     NAME = /\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/
 

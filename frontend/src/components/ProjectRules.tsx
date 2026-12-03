@@ -7,6 +7,7 @@
 // the repos read-only). They reach a session only inside the busyyaks skill of a launch — the page says what a launch
 // does with them, per type from the launcher's own composition (added · replaced, and by which layer). 409 = a file
 // changed on disk since it was read: Load newest offered.
+import { Select } from "./Select";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiGet, apiPost, useResource } from "../api";
@@ -348,16 +349,15 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
             <p className="pr-mode">
               <label>
                 {t("rules.thisFile")}{" "}
-                <select
+                <Select
                   value={mode ?? "add"}
                   disabled={saving || value === null || mode === null}
-                  onChange={(e) =>
-                    edit({ ...draft, [path]: withMode(value ?? "", e.target.value as "add" | "replace") })
-                  }
-                >
-                  <option value="add">{t("rules.optAdd", { type: title })}</option>
-                  <option value="replace">{t("rules.optReplace", { type: title })}</option>
-                </select>
+                  onChange={(v) => edit({ ...draft, [path]: withMode(value ?? "", v as "add" | "replace") })}
+                  options={[
+                    { value: "add", label: t("rules.optAdd", { type: title }) },
+                    { value: "replace", label: t("rules.optReplace", { type: title }) },
+                  ]}
+                />
               </label>
             </p>
             <Layers data={data} typeKey={ty.key} title={title} />

@@ -94,7 +94,7 @@ class LauncherHarnessesTest < Minitest::Test
     assert res["ok"], res.inspect
     assert_equal "bash -ic", res["shell"]
     by = res["harnesses"].to_h { |h| [h["key"], h] }
-    assert_equal %w[claude hermes codex], by.keys
+    assert_equal %w[claude hermes codex pi opencode], by.keys
     claude = by["claude"]
     assert_equal [true, "file", File.join(@bin, "claude"), "2.1.9", nil],
                  claude.values_at("found", "type", "path", "version", "version_error")
@@ -103,6 +103,8 @@ class LauncherHarnessesTest < Minitest::Test
     assert_equal [true, "function", nil, nil, "not run: shell function"],
                  by["hermes"].values_at("found", "type", "path", "version", "version_error")
     assert_equal [true, "file", nil, "timed out after 5 s"], by["codex"].values_at("found", "type", "version", "version_error")
+    # none of these on PATH or in the profile: not found, never a guess
+    %w[pi opencode].each { |k| assert_equal [false, nil, nil, nil], by[k].values_at("found", "type", "path", "version") }
     assert_equal INVOCATIONS, res["allowlist"]
     assert_equal [{ "command" => "claude", "found" => true, "type" => "file", "path" => File.join(@bin, "claude") },
                   { "command" => "localclaude", "found" => true, "type" => "function", "path" => nil },],
@@ -115,7 +117,8 @@ class LauncherHarnessesTest < Minitest::Test
     stub("claude", "echo \"${SECRET:-none} $HOME\" > #{seen}; echo 2.1.0")
     stub("codex", 'echo "codex-cli 0.1.0"')
     res = ask(op: "harnesses")
-    assert_equal %w[2.1.0 0.1.0], [res["harnesses"].first["version"], res["harnesses"].last["version"]]
+    by = res["harnesses"].to_h { |h| [h["key"], h["version"]] }
+    assert_equal %w[2.1.0 0.1.0], by.values_at("claude", "codex")
     assert_equal "none #{@home}", File.read(seen).strip
   end
 end

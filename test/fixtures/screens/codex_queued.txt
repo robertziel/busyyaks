@@ -1,0 +1,40 @@
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+
+› LAB_HELLO
+
+
+• LAB_REPLY
+
+  Worked for <1s • 13:50
+
+
+› LAB_SHELL
+
+
+✔ You approved codex to run rm -rf /out/midturn/run/lab-target && touch /out/midturn/run/shell-ran this time
+
+• Ran rm -rf /out/midturn/run/lab-target && touch /out/midturn/run/shell-ran
+  └ (no output)
+
+• LAB_DONE
+
+  Worked for 12s • 13:51
+
+
+› LAB_SLOW
+
+
+◦ Working (4s • esc to interrupt)
+
+• Messages to be submitted after next tool call (press esc to interrupt and send immediately)
+  ↳ LAB_PING
+
+
+› Ask Codex to do anything
+
+  lab-model default · /tmp/work-midturn
+  ? for shortcuts                                                                             ⚠ 3 warnings · f2 to view

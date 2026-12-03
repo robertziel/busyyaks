@@ -2,7 +2,7 @@
 # version_pattern, install_url, kind, launch_args}. bin/launcher's `harnesses` op resolves `command` in the shell a
 # launch runs in (bash -ic) and, for a program file, runs `command version_args`: the version = version_pattern's one
 # capture (lib/busyyaks/harnesses.rb). kind = the engine launch kind it runs as (vendor/agents_kanban Launch::KINDS:
-# claude_code · hermes), or null when the engine has none yet — shown as detected, never offered as a launcher.
+# claude_code · hermes · codex · pi · opencode), or null when the engine has none yet — shown as detected, never offered as a launcher.
 # launch_args = the args its config/busyyaks.yml launch.commands entry needs: the line the hello screen offers to copy
 # (the allowlist stays a host file, never written from the dashboard).
 claude:
@@ -27,5 +27,21 @@ codex:
   version_args: ["--version"]
   version_pattern: '(\d+\.\d+\.\d+[\w.+-]*)'
   install_url: https://github.com/openai/codex#installing-and-running-codex-cli
-  kind: null
+  kind: codex
+  launch_args: []
+pi:
+  label: Pi
+  command: pi
+  version_args: ["--version"]
+  version_pattern: '(\d+\.\d+\.\d+[\w.+-]*)'
+  install_url: https://pi.dev
+  kind: pi
+  launch_args: []
+opencode:
+  label: OpenCode
+  command: opencode
+  version_args: ["--version"]
+  version_pattern: '(\d+\.\d+\.\d+[\w.+-]*)'
+  install_url: https://opencode.ai/docs
+  kind: opencode
   launch_args: []

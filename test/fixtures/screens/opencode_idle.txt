@@ -1,0 +1,40 @@
+   New session                   • LAB_NO_TOOLS                  +
+
+  ┃
+  ┃  LAB_HELLO
+  ┃
+
+     LAB_REPLY
+
+     Build · Lab Model · 39ms · 500.0 tok/s · 12ms ttft
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Lab Model Lab
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  /s/runs/a/work                                                                            2.2K (1%)  ctrl+p commands
+

@@ -1,0 +1,82 @@
+/* busyyaks — the basic controls every form shares (card 747): a text field, the app's one dropdown (components/
+   Select.tsx: .sel-btn + its .menu) and their focus ring, in skin tokens only. A field gets this look unless a page
+   styles it on purpose (:where() = no specificity, so any page rule wins). */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea) {
+  font: inherit;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: var(--mat-fill-2);
+  box-shadow: inset 0 0 0 0.5px var(--line-strong);
+  color: var(--ink);
+}
+:where(input, textarea)::placeholder {
+  color: var(--ink-faint);
+}
+:where(input:not([type="checkbox"], [type="radio"]), textarea, .sel-btn):focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px rgba(var(--accent-rgb), 0.3);
+}
+:where(input, textarea):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* the dropdown's trigger: the same height and fill as a field, its chevron at the right edge */
+.sel-btn {
+  box-sizing: border-box;
+  min-height: 2rem;
+  max-width: 100%;
+}
+.sel-btn.wide {
+  width: 100%;
+  min-width: 0;
+}
+.sel-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sel-btn .sel-label {
+  min-width: 0;
+}
+/* its menu never wider than the screen (a long launcher command wraps), and set off from the page it covers */
+.menu {
+  max-width: calc(100vw - 16px);
+  box-shadow:
+    var(--menu-shadow),
+    inset 0 0 0 1px var(--line-strong);
+}
+.menu .item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* its menu: a group's header where the options' group changes; an option that cannot be chosen is shown dimmed */
+.menu .menu-group {
+  padding: 0.45rem 0.75rem 0.2rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.menu .menu-group:first-child {
+  padding-top: 0.2rem;
+}
+.menu .item[aria-disabled="true"],
+.menu .item[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+/* a section's own buttons (Add launcher, Add subagent …) are sized to their words, never stretched across a grid */
+.as-section > .btn,
+.as-item > .btn,
+.pa-block > .btn {
+  justify-self: start;
+}

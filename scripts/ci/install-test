@@ -182,7 +182,6 @@ run_timeout: 90m
 gateway: http://127.0.0.1:9/v1
 model: install-test
 agent_model: install-test
-context_length: 32768
 runner: { type: hermes, command: hermes, home: $HOME/.hermes-busyyaks, max_children: 2 }
 YML
   (cd "$co" && docker compose exec -T web bin/daily-report-settings import) < "$work/daily.yml"

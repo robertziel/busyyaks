@@ -6,6 +6,9 @@ require "json"
 require "securerandom"
 require "yaml"
 require_relative "board_mcp"
+require_relative "pi_board"
+require_relative "open_code_board"
+require_relative "codex_board"
 require_relative "agent_presets"
 
 module Busyyaks
@@ -674,6 +677,8 @@ end
       def layout(_dest) = nil
       def env(_dest) = {}
       def prompt(rendered) = rendered
+      # a shell assignment the launch line starts with (a secret read from a stage file by the launch shell), nil = none
+      def shell_prefix(_dest) = nil
     end
 
     # Claude Code: the stage is a plugin (`--plugin-dir`, this session only; skills namespaced `busyyaks:<name>`),
@@ -737,11 +742,100 @@ end
       end
     end
 
-    def delivery(kind)
+    # Pi (card 747): the stage's skills dir passed with `--skill <stage>/skills` (this run only; Pi discovers every
+    # SKILL.md below it), the board's extension with `-e` (PiBoard), and the prompt starts with `/skill:<entry>` (Pi
+    # loads the skill and appends the rest as the request — measured on 1.5.2). Every name carries a per-launch token,
+    # as Hermes's do: a user's own skill of the same name cannot shadow the stage's. Project trust follows busyyaks's
+    # folder trust: a trusted repo `--approve` (its .pi resources load), any other `--no-approve` (Pi's trust menu
+    # never blocks the start; its .pi resources are ignored).
+    class Pi < Delivery
+      SUBDIR = "skills"
+
+      def initialize(trusted:, token: SecureRandom.hex(6))
+        super()
+        raise ArgumentError, "token must be 12 hex digits" unless token.match?(Hermes::TOKEN)
+
+        @trusted = trusted
+        @token = token
+      end
+
+      def skills_dir(dest) = File.join(dest, SUBDIR)
+      def skill_dir(dest, name) = File.join(skills_dir(dest), skill_name(name))
+      def skill_name(name) = "#{BUSYYAKS}-#{name}-#{@token}"
+      def ref(name) = skill_name(name)
+
+      def extra(dest)
+        [@trusted ? "--approve" : "--no-approve", "-e", PiBoard.extension_path(dest), "--skill", skills_dir(dest)]
+      end
+
+      def prompt(rendered) = rendered ? "/skill:#{ref(ENTRY)} #{rendered}" : "/skill:#{ref(ENTRY)}"
+    end
+
+    # OpenCode (card 747): the stage's skills dir and the board's MCP reach it in the per-launch config
+    # (OpenCodeBoard, OPENCODE_CONFIG), `--standalone` keeps that config this process's own, and the prompt starts with
+    # the config's start command, whose template is the entry skill's text. A skill's id is its DIRECTORY name
+    # (measured on 2.3.0), so the per-launch token goes there, as Hermes's and Pi's names carry one.
+    class OpenCode < Delivery
+      SUBDIR = "skills"
+
+      def initialize(token: SecureRandom.hex(6))
+        super()
+        raise ArgumentError, "token must be 12 hex digits" unless token.match?(Hermes::TOKEN)
+
+        @token = token
+      end
+
+      def skills_dir(dest) = File.join(dest, SUBDIR)
+      def skill_dir(dest, name) = File.join(skills_dir(dest), skill_name(name))
+      def skill_name(name) = "#{BUSYYAKS}-#{name}-#{@token}"
+      def ref(name) = skill_name(name)
+      def command = skill_name(ENTRY)
+      def extra(_dest) = ["--standalone"]
+      def env(dest) = OpenCodeBoard.env(dest)
+      def prompt(rendered) = OpenCodeBoard.prompt!(command, rendered)
+
+      # the entry skill's text without its frontmatter: the start command's template
+      def entry(dest)
+        File.read(File.join(skill_dir(dest, ENTRY), "SKILL.md")).sub(/\A---\n.*?\n---\n/m, "")
+      end
+    end
+
+    # Codex (card 747): the stage's skills in an overlay CODEX_HOME (CodexBoard: the only per-run place Codex reads
+    # skills from), the board's MCP in -c flags with the token read by the launch shell, and the prompt starts with
+    # `$<entry>` (Codex puts that skill's text into the first turn — measured on 0.166.0). Names carry a per-launch
+    # token, as Hermes's do.
+    class Codex < Delivery
+      def initialize(dir:, trusted:, board_url:, token: SecureRandom.hex(6))
+        super()
+        raise ArgumentError, "token must be 12 hex digits" unless token.match?(Hermes::TOKEN)
+
+        @dir = dir
+        @trusted = trusted
+        @board_url = board_url
+        @token = token
+      end
+
+      def skill_dir(dest, name) = File.join(CodexBoard.skills_dir(dest), skill_name(name))
+      def skill_name(name) = "#{BUSYYAKS}-#{name}-#{@token}"
+      def ref(name) = skill_name(name)
+      def extra(_dest) = CodexBoard.flags(url: @board_url, dir: @dir, trusted: @trusted)
+      def env(dest) = CodexBoard.env(dest)
+      def shell_prefix(dest) = CodexBoard.shell_prefix(dest)
+      def prompt(rendered) = rendered ? "$#{ref(ENTRY)} #{rendered}" : "$#{ref(ENTRY)}"
+    end
+
+    KINDS = %w[claude_code hermes pi opencode codex].freeze
+
+    # trusted: busyyaks's folder trust for the repo (LaunchTrust: no refusal); dir: the repo; board_url: the board's MCP
+    # endpoint — only a kind that needs one reads it (codex: all three)
+    def delivery(kind, trusted: false, dir: nil, board_url: nil)
       case kind
+      when "codex" then Codex.new(dir: dir, trusted: trusted, board_url: board_url)
       when "claude_code" then ClaudeCode.new
       when "hermes" then Hermes.new
-      else raise Invalid, "launcher kind #{kind}: busyyaks has no way to hand it skills (claude_code, hermes)"
+      when "pi" then Pi.new(trusted: trusted)
+      when "opencode" then OpenCode.new
+      else raise Invalid, "launcher kind #{kind}: busyyaks has no way to hand it skills (#{KINDS.join(', ')})"
       end
     end
   end

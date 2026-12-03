@@ -9,9 +9,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { LLMock, MCPMock } from "/usr/local/lib/node_modules/@copilotkit/aimock/dist/index.js";
 
 const [dir, portFile] = process.argv.slice(2);
-const SHELLS = { Bash: "command", terminal: "command", shell: "command", exec_command: "cmd" };
-// the CLIs' own session-title calls, the only requests that carry no tools (Hermes, Codex)
-const TITLE_CALLS = /You name chat sessions|single-line task title/;
+const SHELLS = { Bash: "command", bash: "command", terminal: "command", shell: "command", exec_command: "cmd" };
+// the CLIs' own session-title calls, the only requests that carry no tools (Hermes, Codex, OpenCode)
+const TITLE_CALLS = /You name chat sessions|single-line task title|You name conversations so the user can find them/;
 const PLAIN_WORDS = new Set(["LAB_HELLO", "LAB_PING"]);
 const seen = new Set();
 let calls = 0;
@@ -58,7 +58,7 @@ async function turn(req) {
   const all = messages.map((m) => textOf(m.content)).join("\n");
   if (tools.length === 0) {
     const title = TITLE_CALLS.test(all);
-    record({ side: title ? "title" : "no_tools" });
+    record(title ? { side: "title" } : { side: "no_tools", head: all.slice(0, 300) });
     return { content: title ? "lab title" : "LAB_NO_TOOLS" };
   }
 

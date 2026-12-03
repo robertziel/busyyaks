@@ -4,6 +4,7 @@
 // loaded; "YAML" edits the file as text (a file the launcher did not read is edited only so). Save = POST …/agents
 // {base, text, briefs}: the writer checks it against the agent settings and the board and writes it (+ the new roles'
 // briefs, − the dropped roles'); bin/launcher reads it at every launch of a trusted repo. 409 = changed on disk.
+import { Select } from "./Select";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, apiGet, apiPost, useResource } from "../api";
 import {
@@ -108,13 +109,12 @@ function Form({
               </label>
               <label>
                 {t("agents.runsAs")}
-                <select value={r.like} onChange={(e) => setRole(i, { like: e.target.value })}>
-                  {types.map((ty) => (
-                    <option key={ty.key} value={ty.key}>
-                      {ty.label}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  className="sel-btn wide"
+                  value={r.like}
+                  onChange={(like) => setRole(i, { like })}
+                  options={types.map((ty) => ({ value: ty.key, label: ty.label }))}
+                />
               </label>
               <button type="button" className="btn small stop-btn" onClick={() => setF(removeRole(f, i))}>
                 {t("agents.remove")}
@@ -177,31 +177,23 @@ function Form({
                     {worksCards(c) ? (
                       <span className="pa-pick">
                         <span className="pa-pick-face">{w && <Face type={w.type} label={w.label} />}</span>
-                        <select
+                        <Select
+                          className="sel-btn wide"
                           value={name}
-                          aria-label={t("agents.whoWorksCol", { column: c.label })}
-                          onChange={(e) => setF({ ...f, columns: { ...f.columns, [c.key]: e.target.value } })}
-                        >
-                          <option value="">{t("agents.anyType")}</option>
-                          <optgroup label={t("agents.groupTypes")}>
-                            {types.map((ty) => (
-                              <option key={ty.key} value={ty.key}>
-                                {ty.label}
-                              </option>
-                            ))}
-                          </optgroup>
-                          {f.roles.some((r) => r.name.trim()) && (
-                            <optgroup label={t("agents.groupRoles")}>
-                              {f.roles
-                                .filter((r) => r.name.trim())
-                                .map((r) => (
-                                  <option key={r.name} value={r.name.trim()}>
-                                    {t("agents.roleOption", { label: r.label || r.name, type: r.like })}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          )}
-                        </select>
+                          ariaLabel={t("agents.whoWorksCol", { column: c.label })}
+                          onChange={(v) => setF({ ...f, columns: { ...f.columns, [c.key]: v } })}
+                          options={[
+                            { value: "", label: t("agents.anyType") },
+                            ...types.map((ty) => ({ value: ty.key, label: ty.label, group: t("agents.groupTypes") })),
+                            ...f.roles
+                              .filter((r) => r.name.trim())
+                              .map((r) => ({
+                                value: r.name.trim(),
+                                label: t("agents.roleOption", { label: r.label || r.name, type: r.like }),
+                                group: t("agents.groupRoles"),
+                              })),
+                          ]}
+                        />
                       </span>
                     ) : (
                       <span className="muted">{t("agents.noSession")}</span>

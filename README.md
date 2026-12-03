@@ -107,13 +107,50 @@ from <a href="https://robertz.co/feeds/architecture/how-i-reached-100-prs-a-day/
 | the agents sidebar, typing comments into sessions (optional) | an **agent-session collector**: busyyaks ships one, `bin/collector` (Ruby 3.2+, `tmux`, a systemd user manager; [below](#agent-sessions)) |
 | the daily report (optional) | the runner's CLI (e.g. `hermes`), Ruby 3.2+ (`bin/env` reads `.env`), `jq`, `curl`, `flock`, `timeout` on the host, a systemd user manager, and an OpenAI-compatible LLM gateway |
 
+### Harnesses: bring your own
+
+busyyaks ships **no agent harness of its own and will not**: a harness (the coding-agent CLI a session runs — its
+model loop, tools, permissions) is per team, and you attach the one you already use. busyyaks starts it in tmux, hands
+that one session its skills and the board's MCP (never in your own CLI config), reads its state off its screen and
+types card comments into it. The hello screen finds each one installed (`config/harnesses.yml`); a launcher is an
+entry of `launch.commands` (the host allowlist) of the harness's `kind`, picked per agent type in **Settings → Agents &
+launchers**, with any command of your own (a profile function, extra flags) as long as it is that CLI.
+
+Supported harnesses: each GIF is the web app launching that CLI's team lead from a project page and opening its
+terminal inside the page — the real CLI with its busyyaks skill, answering a scripted model (no network, no tokens:
+`scripts/harness-lab/board-e2e <dir> --harness <key> --film`).
+
+| harness | launched from the web app |
+|---|---|
+| **[Claude Code](https://code.claude.com/docs/en/setup)** · `claude_code`<br>its skills as a plugin + the board's MCP, answered dialogs, Remote Control | <img src="docs/images/harness-claude.gif" width="320" alt="A project page: the team-start pill launches the lead on Claude Code, its chip opens the session's terminal inside the page, and Claude Code starts with its busyyaks skill and answers the scripted model"> |
+| **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** · `hermes`<br>a per-session overlay in queue mode: skills, the board's MCP, answered dialogs | <img src="docs/images/harness-hermes.gif" width="320" alt="A project page: the team-start pill launches the lead on Hermes Agent, its chip opens the session's terminal inside the page, and Hermes starts with its busyyaks skill and answers the scripted model"> |
+| **[Codex CLI](https://github.com/openai/codex)** · `codex`<br>an overlay Codex home with the skills, the board's MCP by flags; comments typed while idle | <img src="docs/images/harness-codex.gif" width="320" alt="A project page: the team-start pill launches the lead on Codex, its chip opens the session's terminal inside the page, and Codex starts with its busyyaks skill and answers the scripted model"> |
+| **[OpenCode](https://opencode.ai/docs)** · `opencode`<br>a per-session config (model, skills, the board's MCP, a start command), standalone | <img src="docs/images/harness-opencode.gif" width="320" alt="A project page: the team-start pill launches the lead on OpenCode, its chip opens the session's terminal inside the page, and OpenCode starts with its busyyaks skill and answers the scripted model"> |
+| **[Pi](https://pi.dev)** · `pi`<br>its skills by `--skill` + an extension that registers the board's MCP | <img src="docs/images/harness-pi.gif" width="320" alt="A project page: the team-start pill launches the lead on Pi, its chip opens the session's terminal inside the page, and Pi starts with its busyyaks skill and answers the scripted model"> |
+
+How each one is wired:
+
+| harness (`kind`) | skills + board MCP, this session only | started with | a comment typed mid-turn | a dialog |
+|---|---|---|---|---|
+| [Claude Code](https://code.claude.com/docs/en/setup) (`claude_code`) | `--plugin-dir` + `--mcp-config` (stage files) | `/busyyaks:session <prompt>`, `--remote-control <session>` | queued | answered from the card |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) (`hermes`) | `HERMES_MANAGED_DIR` overlay (queue mode, MCP) | `-s <skill> -q <prompt>` | queued (queue mode) | answered from the card |
+| [Codex CLI](https://github.com/openai/codex) (`codex`) | an overlay `CODEX_HOME` (your home linked, `config.toml` copied) + `-c mcp_servers.busyyaks.*`, the token read by the launch shell | `-m <model> '$<skill> <prompt>'` | **typed only while idle**: Codex drops the running answer on a line typed mid-turn | shown as blocked; answered in the session |
+| [OpenCode](https://opencode.ai/docs) (`opencode`) | `OPENCODE_CONFIG` (model as `provider/id` + only that provider enabled, skills, MCP with `{file:…}` token, a start command), `--standalone`; only in a repo busyyaks trusts | `--prompt '/<command> <prompt>'` | queued | shown as blocked; answered in the session |
+| [Pi](https://pi.dev) (`pi`) | `--skill <stage>/skills` + `-e <stage>/pi/busyyaks.ts` (registers the MCP) | `--model <provider/id> '/skill:<entry> <prompt>'` | queued (steering) | none (Pi asks no permission) |
+
+Every row is measured on the real CLI in `scripts/harness-lab` (a scripted model, no network, no tokens spent) and
+the start is proven after it comes up — a launcher command that drops busyyaks's flags or environment is refused, the
+session killed. Session hosts other than tmux ([herdr](https://github.com/herdrdev/herdr),
+[aya](https://github.com/aya-hq/aya)) are not integrated: busyyaks's screen rules are a port of herdr's agent
+detection. Each harness is shown by its name: no logo or icon of a third party is bundled.
+
 ### Agent sessions
 
 An agent-session collector is a host program that walks `/proc` and tmux, writes a JSON snapshot of every pane running
 a coding agent, and answers `screen` / `send` requests on a unix socket; `bin/launcher` reads both. busyyaks ships one,
 **`bin/collector`** (stdlib Ruby, a systemd `--user` unit from `deploy/install-collector.sh`): every 5 s it reads this
 user's tmux servers only, finds each pane's agent by its process (Claude Code: `claude`; Hermes: `hermes` with its
-bootstrap), writes the snapshot atomically and serves the socket owner-only. You state which collector you run in
+bootstrap; Codex: `codex`; OpenCode: `opencode`; Pi: `pi`), writes the snapshot atomically and serves the socket owner-only. You state which collector you run in
 `config/busyyaks.yml` `agents` (required, no default):
 
 | `agents:` | |
@@ -124,16 +161,17 @@ bootstrap), writes the snapshot atomically and serves the socket owner-only. You
 What `bin/collector` reads, per engine (anything it cannot read is `null` in the snapshot, with the reason in the
 pane's `unknown`):
 
-| | Claude Code | Hermes |
-|---|---|---|
-| listed in the sidebar, its project from the pane's dir | yes | yes |
-| state (working · blocked · idle) | its own record `CLAUDE_SESSIONS_DIR/<pid>.json` (idle · busy · waiting, title, when) + its screen | its screen (`bin/launcher`'s Hermes rules: an approval or a question = blocked) |
-| a dialog answered from the card / sidebar | yes | no (shown as blocked) |
-| card comments typed into the session | yes (one bracketed paste + Enter, only while the same agent process runs and no dialog is on screen; a send whose outcome is unknown — tmux failed after the paste began, or no answer — is never sent again) | no |
-| live phase line (thinking · tool · writing) | yes | no |
-| subagents, workflows, background tasks | not read (the sidebar says so) | not read |
-| Clear idle | stops a quiet session only when its record says idle (subagents unread: a session in any other state is kept) | keeps it (state unread) |
-| several agent panes in one session | each listed; `screen` and card comments go to the first (lowest window.pane) | same |
+| | Claude Code | Hermes | Codex | OpenCode | Pi |
+|---|---|---|---|---|---|
+| listed in the sidebar, its project from the pane's dir | yes | yes | yes | yes | yes |
+| state (working · blocked · idle) | its own record `CLAUDE_SESSIONS_DIR/<pid>.json` (idle · busy · waiting, title, when) + its screen | its screen (`bin/launcher`'s Hermes rules: an approval or a question = blocked) | its screen (an approval or the folder prompt = blocked) | its screen (`△ Permission required` = blocked) | its screen (no blocked state: Pi asks nothing) |
+| a dialog answered from the card / sidebar | yes | yes (its dangerous-command panel) | no (shown as blocked) | no (shown as blocked) | — |
+| card comments typed into the session | yes (one bracketed paste + Enter, only while the same agent process runs and no dialog is on screen; a send whose outcome is unknown — tmux failed after the paste began, or no answer — is never sent again) | yes, in a session busyyaks started in queue mode | yes, only while its screen reads idle (a line mid-turn drops its running answer) | yes | yes |
+| model in the sidebar | its `--model` | not read | its `-m` | not read (in its per-run config) | not read (Pi overwrites its argv) |
+| live phase line (thinking · tool · writing) | yes | no | no | no | no |
+| subagents, workflows, background tasks | not read (the sidebar says so) | not read | not read | not read | not read |
+| Clear idle | stops a quiet session only when its record says idle (subagents unread: a session in any other state is kept) | keeps it (state unread) | keeps it | keeps it | keeps it |
+| several agent panes in one session | each listed; `screen` and card comments go to the first (lowest window.pane) | same | same | same | same |
 
 Install it before the launcher (`yaks doctor` checks it: a fresh snapshot, the socket, the unit):
 
@@ -192,7 +230,7 @@ edited on Settings → Agents & launchers, in the database; a fresh one starts w
 
 Open `http://127.0.0.1:8080` (`WEB_HOST_PORT`) — with `provider: none` there is no sign-in; the first page is the
 hello screen (`/hello`), which checks the database, the scanner, the launcher and GitHub and says what each needs, and
-looks for the agent CLIs on the host (Claude Code, Hermes, Codex — `config/harnesses.yml`): found with its version, or
+looks for the agent CLIs on the host (Claude Code, Hermes, Codex, OpenCode, Pi — `config/harnesses.yml`): found with its version, or
 an install link, and the `launch.commands` line to add for one installed but not allowed. Reopened from the settings
 cog (Setup), it lands on a summary of the current settings, each step editable.
 The scanner reads every repo under `PROJECTS_ROOT` (mounted read-only) within `scan_interval_seconds` (Settings → Runtime).
@@ -690,7 +728,7 @@ A deployment is configuration, never code. One place per value; an unknown or mi
 | `config/busyyaks.yml` (from [`config/busyyaks.example.yml`](config/busyyaks.example.yml)) | repo roots and search depth, your remotes and author emails, the history window, `reap_protect` (sessions "Clear idle" never stops), `auth` ([Sign-in](#sign-in)), `agents` ([Agent sessions](#agent-sessions)), optional `engines:` and `daily_report_runners` (the runners Settings → Daily report may pick; a bad one stops the scanner and github services at boot and fails the `daily_report_config` tool). |
 | `config/engines.yml` (committed) | the coding-agent engine names a collector reports → sidebar label + behaviour family (`claude` · `hermes`); `engines:` in `config/busyyaks.yml` adds or relabels. |
 | `config/kanban.yml` (from [`config/kanban.example.yml`](config/kanban.example.yml); the file `KANBAN_CONFIG` names) | the kanban module's host settings: concurrency caps, theme, the handoff / approval gates, the review loop. Not the launchers and agent types: they are rows in the database, edited on **Settings → Agents & launchers** (the header's cog). |
-| Settings → Agents & launchers (`/settings`; repo default [`config/agents.template.yml`](config/agents.template.yml)) | the launchers (the commands that start an agent session: kind `claude_code` or `hermes`, command, args, via shell) and the agent types (their launchers, model per launcher, prompt, caps). Every save is a new revision (history kept). A launcher is one of the invocations on `config/busyyaks.yml` `launch.commands`, **the host allowlist** (each a whole `{kind, command, args, via_shell}`): the page offers only those, and anything else is refused when saved and again by `bin/launcher` when it starts — no dashboard user can add an argument the host did not list. The fresh database runs plain `claude` in Claude Code's default permission mode (a permission prompt becomes a question on the card). |
+| Settings → Agents & launchers (`/settings`; repo default [`config/agents.template.yml`](config/agents.template.yml)) | the launchers (the commands that start an agent session: kind `claude_code`, `hermes`, `codex`, `opencode` or `pi`, command, args, via shell) and the agent types (their launchers, model per launcher, prompt, caps). Every save is a new revision (history kept). A launcher is one of the invocations on `config/busyyaks.yml` `launch.commands`, **the host allowlist** (each a whole `{kind, command, args, via_shell}`): the page offers only those, and anything else is refused when saved and again by `bin/launcher` when it starts — no dashboard user can add an argument the host did not list. The fresh database runs plain `claude` in Claude Code's default permission mode (a permission prompt becomes a question on the card). |
 
 ### Database
 

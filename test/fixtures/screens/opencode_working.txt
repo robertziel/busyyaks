@@ -1,0 +1,40 @@
+   New session                   ⠼ LAB_NO_TOOLS                  +
+  ┃
+  ┃  LAB_HELLO
+  ┃
+
+     LAB_REPLY
+
+     Build · Lab Model · 39ms · 500.0 tok/s · 12ms ttft
+
+  ┃
+  ┃  LAB_MCP
+  ┃
+
+     + 1 tool
+
+     LAB_DONE
+
+     Build · Lab Model · 65ms · 1000.0 tok/s · 10ms ttft
+
+  ┃
+  ┃  LAB_SHELL
+  ┃
+
+     + 1 command
+
+     LAB_DONE
+
+     Build · Lab Model · 8.0s · 1750.0 tok/s · 9ms ttft
+
+  ┃
+  ┃  LAB_SLOW
+  ┃
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Lab Model Lab
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ■■⬝⬝⬝⬝⬝⬝ esc interrupt                                                                   2.2K (1%)  ctrl+p commands
+

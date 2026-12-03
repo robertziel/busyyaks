@@ -157,7 +157,64 @@ module Busyyaks
       end
     end
 
+    # Pi (card 747): comm `pi`, a node process (`pi` is its process.title). Pi overwrites its own /proc cmdline with
+    # that title (measured on 1.5.2: `pi` and NULs), so nothing is read from argv; it keeps no per-process status file —
+    # its state is read off its screen by bin/launcher (AgentScreen::PI).
+    class Pi < Family
+      def name = "pi"
+      def comm = "pi"
+
+      # a node program titled `pi` (npm install) or a binary named pi (its installer); anything else named pi is not it
+      def claims?(pid, procfs) = %w[node pi].include?(File.basename(procfs.exe(pid).to_s))
+
+      def facts(_process, _procfs)
+        argv = "Pi overwrites its argv with its title: its flags cannot be read"
+        record = "Pi's session file is not read by busyyaks's collector"
+        complete({}, { "status" => "Pi keeps no status file: bin/launcher reads its state off its screen",
+                       "waiting_for" => "Pi asks no permission before a tool call", "status_at" => "Pi keeps no status file",
+                       "model" => argv, "effort" => argv, "version" => argv, "session_id" => record, "title" => record,
+                       "context" => record, "subagents_running" => record, })
+      end
+    end
+
+    # OpenCode (card 747): comm `opencode`, its native binary (measured on @opencode/cli 2.3.0: the pane's process is
+    # `opencode …`, a child `opencode.exe serve --stdio` = its private server, not a second session — the walk stops at
+    # the outermost). Its argv carries the start prompt, so nothing is read from it; it keeps no per-process status file.
+    class OpenCode < Family
+      def name = "opencode"
+      def comm = "opencode"
+
+      def facts(_process, _procfs)
+        record = "OpenCode's session database is not read by busyyaks's collector"
+        complete({}, { "status" => "OpenCode keeps no status file: bin/launcher reads its state off its screen",
+                       "waiting_for" => "OpenCode keeps no status file: a permission panel on its screen shows as blocked",
+                       "status_at" => "OpenCode keeps no status file",
+                       "model" => "the model is in its per-run config, which this collector does not read",
+                       "effort" => record, "version" => record, "session_id" => record, "title" => record,
+                       "context" => record, "subagents_running" => record, })
+      end
+    end
+
+    # Codex (card 747): comm `codex`, its native binary (measured on 0.166.0: the npm wrapper execs it, no node left in
+    # the pane). `-m <model>` is read from its argv by shape (anything else there — the prompt — never leaves).
+    class Codex < Family
+      def name = "codex"
+      def comm = "codex"
+
+      def facts(process, procfs)
+        model = shaped(flag(procfs.argv(process.pid), "-m") || flag(procfs.argv(process.pid), "--model"), MODEL)
+        record = "Codex's session files are not read by busyyaks's collector"
+        complete({ "model" => model },
+                 { "model" => "no -m in its argv", "status" => "Codex's state is read off its screen by bin/launcher",
+                   "waiting_for" => "an approval on its screen shows as blocked", "status_at" => record,
+                   "effort" => record, "version" => record, "session_id" => record, "title" => record,
+                   "context" => record, "subagents_running" => record, })
+      end
+    end
+
     # the families bin/collector walks for, in order (each family's comm is distinct)
-    def self.families(claude_sessions_dir:) = [ClaudeCode.new(claude_sessions_dir), Hermes.new]
+    def self.families(claude_sessions_dir:)
+      [ClaudeCode.new(claude_sessions_dir), Hermes.new, Pi.new, OpenCode.new, Codex.new]
+    end
   end
 end

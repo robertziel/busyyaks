@@ -591,17 +591,8 @@ table.daily tfoot td {
   display: block;
 }
 .as-item input:not([type="checkbox"]),
-.as-item select,
 .as-item textarea {
-  font: inherit;
-  min-width: 0;
   width: 100%;
-  box-sizing: border-box;
-  padding: 0.3rem 0.5rem;
-  border: 0.5px solid var(--line-strong);
-  border-radius: var(--radius-ctl-sm);
-  background: var(--panel);
-  color: var(--ink);
 }
 .as-item textarea {
   font-family: "Fragment Mono", ui-monospace, monospace;
@@ -627,6 +618,11 @@ table.daily tfoot td {
 table.as-preview {
   width: 100%;
   table-layout: fixed;
+}
+/* a header starts where its cells do (card 747) */
+table.as-preview th {
+  text-align: left;
+  vertical-align: bottom;
 }
 table.as-preview td code {
   overflow-wrap: anywhere;

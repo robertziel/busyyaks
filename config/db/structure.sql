@@ -607,4 +607,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261229675000_gh_pr_states_head.rb'),
 ('20261230735000_gh_pr_states_title.rb'),
 ('20261231752000_appearance_settings.rb'),
-('20261231752100_layout_settings.rb');
+('20261231752100_layout_settings.rb'),
+('20261231752200_daily_report_context_from_gateway.rb');
