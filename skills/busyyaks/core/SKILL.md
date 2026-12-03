@@ -55,7 +55,8 @@ release when the operator agrees, move on.
   `kanban_pr_unassign(id, pr_url, author, reason)`.
 - Work done → `kanban_handoff` (how to check it, PR, CI; a UI change's proof images (§ Proof images) attached first
   with `kanban_attach`: they show in Attachments, never in the qa): the only way into a gate. A gate
-  that waits for green CI refuses the handoff while the PR's checks are unread, pending or red — Monitor CI, hand off again.
+  that waits for green CI takes the handoff while CI still runs (the card waits there held; the Approve waits for green)
+  and refuses it while the checks are unread or red — Monitor CI, hand off again; from inside the gate, again in place.
 
 ## Proof images
 

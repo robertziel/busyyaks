@@ -20,8 +20,10 @@ class CiChecksMergeGateTest < Minitest::Test
     assert_equal "unpolled", @port.approval_checks(card, deploy)[:state], "merged: the merge commit's CI is asked"
     @http.statuses_by_sha["m1" * 20] = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
     @poller.run
+    pending = @port.approval_checks(card, deploy)
     assert_equal "jenkins/ci for the local PR o/r_local#112 merge is pending: merge commit m1m1m1m: running: jenkins/ci",
-                 @port.approval_checks(card, deploy)[:reason]
+                 pending[:reason]
+    refute pending.key?(:head), "a running merge CI pins no head — the Deploy check handoff still waits for green"
     assert(@http.requests.any? { |u| u.include?("/repos/o/r_local/commits/#{'m1' * 20}/status?") }, "the merge commit")
     @http.statuses_by_sha["m1" * 20] = [{ "state" => "success", "updated_at" => finish_at(@now) }]
     @poller.run
@@ -104,6 +106,27 @@ class CiChecksMergeGateTest < Minitest::Test
                  @port.approval_checks(card, step).values_at(:state, :reason)
     assert_equal "PR o/r#7 closed without merging (why not read yet)", @port.pr_checks(@kb.card(@id))[:reason],
                  "the idle watch says a closed PR too, naming its repo"
+  end
+
+  # several PRs, every one green or still running → the running answer pins every head and names every build
+  # (a handoff pins them all; one head would read "new commits since the handoff" once green). One PR with no check
+  # reported → no head: the engine refuses the handoff.
+  def test_several_running_prs_pin_every_head_or_none
+    card, first, = local_steps
+    insert_the_engine_project(local_base: "local")
+    assign!("local", "https://github.com/o/eng_local/pull/91")
+    card = @kb.card(@id)
+    @http.pulls = [PR, PR.merge("number" => 91, "head" => { "sha" => "def" })]
+    @http.statuses_by_sha["abc"] = [{ "state" => "success", "updated_at" => finish_at(@now) }]
+    @http.statuses_by_sha["def"] = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
+    @port.approval_checks(card, first)
+    @poller.run
+    assert_equal ["pending", "o/eng_local PR #91: CI is still running", "abc+def", [CI_URL, CI_URL]],
+                 @port.approval_checks(card, first).values_at(:state, :reason, :head, :builds)
+    @http.statuses_by_sha["abc"] = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
+    @http.statuses_by_sha["def"] = []
+    @poller.run
+    assert_equal ["pending", nil], @port.approval_checks(card, first).values_at(:state, :head)
   end
 
   # a card that changes two repos (busyyaks + the engine it vendors) holds a local PR on each; every one

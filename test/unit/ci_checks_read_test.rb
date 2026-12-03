@@ -134,6 +134,33 @@ class CiChecksReadTest < Minitest::Test
     assert_equal "operator", @kb.card(@id)[:approved_by]
   end
 
+  # a handoff is taken while the head's CI still runs — the card waits in the gate held "waiting for CI", its
+  # head pinned — and its ci_url is checked alike: an older build is refused at the handoff, the running build taken.
+  # The Approve still waits for green.
+  def test_a_handoff_on_a_running_ci_is_taken_with_the_heads_build_and_the_approve_waits
+    @http.pulls = [PR]
+    @http.statuses = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
+    @port.pr_checks(@card)
+    @poller.run
+    hand = lambda do |url|
+      @kb.handoff(@id, qa: "open the board and check the card moves", pr_url: "https://github.com/o/r/pull/112",
+                       ci_url: url, ui_change: false, by: "lead")
+    end
+    e = assert_raises(AgentsKanban::Invalid) { hand.call("https://ci.example.com/job/r/0/") }
+    assert_match(%r{ci_url https://ci.example.com/job/r/0/ is not the build of abc \(#{CI_URL}\)}, e.message)
+    assert_equal ["doing", nil], @kb.card(@id).values_at(:column, :ci_url), "nothing written"
+    hand.call(CI_URL)
+    card = @kb.card(@id)
+    assert_equal [CI_URL, "PR #112: CI is still running"],
+                 [card[:ci_url], @kb.gate_hold(card, @kb.board_of("o-r"))]
+    assert_match(/CI is still running/, assert_raises(AgentsKanban::Invalid) { @kb.approve(@id, by: "operator") }.message)
+    @http.statuses = [{ "state" => "success", "updated_at" => finish_at(@now) }]
+    @now += 60
+    @poller.run
+    @kb.approve(@id, by: "operator")
+    assert_equal "operator", @kb.card(@id)[:approved_by]
+  end
+
   # Local: Deploy check: the handoff's ci_url is the build of the merge commit on the working branch (jenkins/ci on
   # local, e.g. .../job/local/23/) — or, when Jenkins coalesced it, of the branch head that contains it
   def test_a_deploy_check_handoff_passes_with_the_merge_commits_build
