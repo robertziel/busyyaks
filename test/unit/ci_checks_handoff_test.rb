@@ -114,8 +114,8 @@ class CiChecksHandoffTest < Minitest::Test
 
   # end to end (card #247, the operator: "Mirror: Human review should be after CI passes, not before!"): busyyaks's
   # Store is built with the port and the board's gates require green CI, so the HANDOFF into the gate is
-  # refused until the github service read the PR's checks green — and the operator's Approve right after it answers at
-  # once.
+  # refused while the github service has not read the PR's checks or read them red (a run still going is taken:
+  # ci_checks_read_test) — and on green the operator's Approve right after it answers at once.
   def test_the_handoff_waits_for_green_ci_and_approve_then_answers_at_once
     hand = -> { @kb.handoff(@id, qa: "open the board and check the card moves", pr_url: "https://github.com/o/r/pull/112",
                                  ci_url: "https://ci.example.com/job/r/1/", ui_change: false, by: "lead") }
@@ -126,9 +126,6 @@ class CiChecksHandoffTest < Minitest::Test
     end
     refused.call(/its PR of card ##{@id} — CI not read yet \(asked now — hand off again in a minute\)/)
     @http.pulls = [PR]
-    @http.statuses = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
-    @poller.run
-    refused.call(/PR #112 of card ##{@id} — CI is still running/)
     @http.statuses = [{ "state" => "failure", "updated_at" => finish_at(@now) }]
     @poller.run
     refused.call(/PR #112 of card ##{@id} — CI failed/)

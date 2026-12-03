@@ -823,7 +823,7 @@ at boot, naming the move.
 
 | | without it (default) | `requires_green_ci: true` on the gate |
 |---|---|---|
-| `kanban_handoff` into the gate | moves the card | refused until the step's checks are read and green ("hand off once CI is green") |
+| `kanban_handoff` into the gate | moves the card | taken when the step's checks are green or still running on the head handed over (the card waits held "waiting for CI"); unread / red / stuck → refused ("hand off once CI is green"); from inside the gate, before the Approve, the agent hands off again in place |
 | **Approve** (or the step's own transition) | approves | refused 422 until green, naming the PR and its state |
 | a drag along the step | approves | approves, logged "(dragged: CI not asked)" |
 | Force | not shown | approves, logged "(forced: CI not asked)" |

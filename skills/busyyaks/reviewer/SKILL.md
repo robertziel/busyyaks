@@ -31,10 +31,11 @@ reviewer: the round, the new head, the open threads — never a new reviewer.
 > **With one:** open / DISAGREE threads left (minor / nit may stay open) and the round below
 > `review_loop.max_rounds` → `kanban_move(transition "Comments posted")`. None left, or the limit reached → ONE
 > comment `[Reviewer Agent] · SUMMARY · rounds: n/<max> · fixed: x · resolved-by-argument: y · needs_human: z ·
-> open: k` listing the NEEDS_HUMAN threads with links, posted as a PR comment and linked from the card, and once the
-> PR's CI is green `kanban_handoff(id, transition "Hand over", qa = the summary + how to check, pr_url, ci_url,
-> ui_change, author <author>, review_summary = {fixed, resolved_by_argument, needs_human, open})`. A handoff refused
-> for the CI state: wait on a Monitor, hand off again.
+> open: k` listing the NEEDS_HUMAN threads with links, posted as a PR comment and linked from the card, then at once
+> — CI green or still running on the head, never wait for it to finish — `kanban_handoff(id, transition "Hand over",
+> qa = the summary + how to check, pr_url, ci_url, ui_change, author <author>, review_summary = {fixed,
+> resolved_by_argument, needs_human, open})`. A handoff refused for the CI state (unread, red): wait on a Monitor,
+> hand off again.
 >
 > **Without one:** never `kanban_move`, never `kanban_handoff`. Threads left → reply to the author with them. None
 > left, or the limit reached → the same SUMMARY on the PR and the card, then stop: the author hands off.

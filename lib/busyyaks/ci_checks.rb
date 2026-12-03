@@ -156,11 +156,11 @@ module Busyyaks
       # refused) — every one of the step's PRs. A conflict with its base does not refuse: the green answer carries
       # rebase: and the engine accepts the approval marked needs rebase — the owner rebases, re-runs CI and merges on
       # green.
-      # Asked for a HANDOFF (the engine passes handoff_ci_url = its ci_url, a key only a handoff carries), a green
-      # answer is also checked against that ci_url: it must be the build of a required context on a commit the answer
-      # read (`builds`, any of the PRs' heads) — never an older build, nor a URL naming no build. An Approve or a watch
-      # pass asks only whether the heads' required checks are green: a rebuild of the same head after the handoff never
-      # parks the card.
+      # Asked for a HANDOFF (the engine passes handoff_ci_url = its ci_url, a key only a handoff carries), a green — or
+      # still running (the engine takes a handoff on a running CI with its head pinned) — answer is also checked
+      # against that ci_url: it must be the build of a required context on a commit the answer read (`builds`, any of
+      # the PRs' heads) — never an older build, nor a URL naming no build. An Approve or a watch pass asks only whether
+      # the heads' required checks are green: a rebuild of the same head after the handoff never parks the card.
       def approval_checks(card, step)
         # no git host connected (Settings → Git hosts): nothing can be read, so nothing is green — refused
         # naming why, never "not read yet" (that would wait forever)
@@ -262,7 +262,8 @@ module Busyyaks
         return answer unless card.key?(:handoff_ci_url)
 
         url = card[:handoff_ci_url].to_s.strip
-        return answer if url.empty? || answer.nil? || answer[:state] != "success"
+        # a handoff is taken on a run still going too (the engine pins its head) — its build is checked alike
+        return answer if url.empty? || answer.nil? || !%w[success pending].include?(answer[:state])
         return answer if answer[:builds]&.include?(url)
 
         builds = answer[:builds].to_a.empty? ? "no required check names a build" : answer[:builds].join(", ")
@@ -483,7 +484,10 @@ module Busyyaks
               answers.find { |a| a[:state] != "success" }
         if bad
           why = bad[:reason] || "PR ##{bad[:number]}: #{WORDS.fetch(bad[:state], "CI state #{bad[:state]}")}"
-          return bad.except(:repo).merge(reason: why.include?(bad[:repo]) ? why : "#{bad[:repo]} #{why}")
+          out = bad.except(:repo).merge(reason: why.include?(bad[:repo]) ? why : "#{bad[:repo]} #{why}")
+          return running(out, answers) if bad[:state] == "pending"
+
+          return out
         end
 
         # a PR that conflicts with its base: its rebase: and number go with the green answer — the engine
@@ -497,6 +501,20 @@ module Busyyaks
         builds = answers.flat_map { |a| a[:builds].to_a }
         out[:builds] = builds unless builds.empty?
         out
+      end
+
+      # Several PRs, every one green or still running, the first running one said — the answer carries every
+      # head ("+"-joined, as a green one does) and every build, so a handoff is taken with ALL the heads pinned (one
+      # head would read as "new commits since the handoff" once green). Another PR not read yet, or one whose head was
+      # not read → no head: the engine refuses the handoff as before (never one PR's head standing for all).
+      def running(out, answers)
+        out = out.except(:head)
+        return out unless answers.all? { |a| %w[success pending].include?(a[:state]) }
+
+        heads = answers.map { |a| a[:head] }
+        out[:head] = heads.join("+") if heads.all?
+        builds = answers.flat_map { |a| a[:builds].to_a }
+        builds.empty? ? out.except(:builds) : out.merge(builds: builds)
       end
 
       # The merge:<N> answer; anything but green carries what was read (the shas) as the refusal's reason.
