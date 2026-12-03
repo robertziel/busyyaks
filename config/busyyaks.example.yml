@@ -129,6 +129,9 @@ launch:
   #   - { kind: claude_code, command: claude, args: ["--permission-mode", "bypassPermissions"], via_shell: false }
   #   - { kind: claude_code, command: my_claude_function, args: [], via_shell: true }
   #   - { kind: hermes, command: hermes, args: [chat], via_shell: false }
+  #   - { kind: codex, command: codex, args: [], via_shell: false }
+  #   - { kind: opencode, command: opencode, args: [], via_shell: false }
+  #   - { kind: pi, command: pi, args: [], via_shell: false }
   commands:
     - { kind: claude_code, command: claude, args: [], via_shell: false }
   # trusted_paths: [/projects/my-app, /projects/group/tool]
@@ -154,8 +157,9 @@ launch:
 #                                   without core), or null
 skills: { max_bytes: 65536, max_start_bytes: 32768, project: allow, local_dir: null }
 # engines:       (optional) more engine names your agent_engines collector reports → {label, family}, merged
-#                 over the committed config/engines.yml (claude, claudeapi, localclaude, hermes); an entry with
-#                 a name from there relabels it. family: claude (Claude Code) · hermes. A pane whose engine is in
+#                 over the committed config/engines.yml (claude, claudeapi, localclaude, hermes, pi, opencode,
+#                 codex); an entry with a name from there relabels it. family: claude (Claude Code) · hermes · codex
+#                 · opencode · pi. A pane whose engine is in
 #                 neither shows "<name> (not configured)" and a screen error naming this key.
 engines:
   # a renamed Claude Code wrapper your collector reports under its own name

@@ -2,6 +2,7 @@
 // this host's allowlist) and the agent types (what a session is), saved as a new revision of the database's agent
 // settings. The server validates (the engine + the allowlist) and its refusal is shown verbatim; Save is refused when
 // someone saved in between (409: reload).
+import { Select } from "../components/Select";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
@@ -65,21 +66,17 @@ function LauncherRow({
       </label>
       <label className="as-wide">
         {tr("agents.runs")}{" "}
-        <select
+        <Select
+          className="sel-btn wide"
           value={at < 0 ? "off" : String(at)}
-          onChange={(e) => onChange(withInvocation(l, commands[Number(e.target.value)]!))}
-        >
-          {at < 0 && (
-            <option value="off" disabled>
-              {tr("common.notAllowlisted", { line: invocationLine(l) })}
-            </option>
-          )}
-          {commands.map((c, i) => (
-            <option key={i} value={String(i)}>
-              {invocationLine(c)}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange(withInvocation(l, commands[Number(v)]!))}
+          options={[
+            ...(at < 0
+              ? [{ value: "off", label: tr("common.notAllowlisted", { line: invocationLine(l) }), disabled: true }]
+              : []),
+            ...commands.map((c, i) => ({ value: String(i), label: invocationLine(c) })),
+          ]}
+        />
       </label>
       <button type="button" className="btn small stop-btn" onClick={onRemove}>
         {tr("agents.remove")}

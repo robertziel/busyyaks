@@ -1,0 +1,40 @@
+ LAB_HELLO
+
+
+ LAB_REPLY
+
+
+ LAB_MCP
+
+
+
+ busyyaks/lab_echo text="from-model"
+
+ echoed
+
+
+ LAB_DONE
+
+
+ LAB_SHELL
+
+
+
+ $ rm -rf /w/run-a/dir/lab-target && touch /w/run-a/dir/shell-ran
+
+ (no output)
+
+ Took 0.0s
+
+
+ LAB_DONE
+
+
+ LAB_SLOW
+
+
+── ⠼ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/w/run-a/work
+↑3.5k ↓38 0.6%/128k (auto)                                                                                     lab-model

@@ -10,6 +10,14 @@
 #   PRIVATE_TERMS=<file>[:<file>…] scripts/readme-images/gifs <workdir> <casts>
 #     → docs/images/{board,today,install,start}.gif
 #
+# The five harness GIFs (README § Harnesses: bring your own; card 747) come from the harness lab, not from here: per
+# harness, the web app launches its lead and opens its terminal in the page, the real CLI against a scripted model —
+#   for h in claude hermes codex opencode pi; do
+#     XDG_STATE_HOME=<a 0700 dir whose path holds no private term> scripts/harness-lab/board-e2e <new dir>/$h --harness $h --film
+#   done
+#   → <new dir>/<h>/harness-<h>.gif, copied to docs/images/ after a look at every frame (the CLIs print the project's
+#     path, which is under XDG_STATE_HOME: the private-terms check cannot read pixels)
+#
 # A fresh stage per run: filming answers the question and approves the card (the marker `filmed` refuses a second run).
 # Every word filmed is checked against PRIVATE_TERMS (as build does); docs/images/ is written only when none is there and
 # every GIF is at most MAX_BYTES. A picture's pixels are read by no gate: look at the GIFs frame by frame before a push.

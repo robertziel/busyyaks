@@ -11,7 +11,9 @@ module Busyyaks
   class DailyReportConfig
     class Invalid < StandardError; end
 
-    KEYS = %w[schedule cutoff probe_timeout run_timeout gateway model agent_model context_length runner].freeze
+    # no context_length: the lead's context window is the gateway's (GET /models max_model_len, read by bin/daily-report
+    # at every tick, card 747) — a setting would go stale when the served model changes
+    KEYS = %w[schedule cutoff probe_timeout run_timeout gateway model agent_model runner].freeze
     RUNNERS = {
       # Hermes (NousResearch hermes-agent): `command` on the host PATH, its own HERMES_HOME (config generated per run),
       # max_children = delegate_task children at once (one per active repo).
@@ -39,7 +41,6 @@ module Busyyaks
         gateway: yaml_safe(h, "gateway", url(h, "gateway")),
         model: yaml_safe(h, "model", str(h, "model")),
         agent_model: yaml_safe(h, "agent_model", str(h, "agent_model")),
-        context_length: pos_int(h, "context_length"),
         runner: runner(h["runner"]),
       }
     end

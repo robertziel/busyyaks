@@ -468,7 +468,74 @@ e.message)
   def test_the_delivery_per_kind
     assert_instance_of S::ClaudeCode, S.delivery("claude_code")
     assert_instance_of S::Hermes, S.delivery("hermes")
-    refused(/kind codex: busyyaks has no way to hand it skills/) { S.delivery("codex") }
+    assert_instance_of S::Pi, S.delivery("pi", trusted: true)
+    assert_instance_of S::OpenCode, S.delivery("opencode")
+    assert_instance_of S::Codex, S.delivery("codex", trusted: false, dir: "/r", board_url: "http://127.0.0.1:1/mcp")
+    refused(/kind gemini: busyyaks has no way to hand it skills \(claude_code, hermes, pi, opencode, codex\)/) do
+      S.delivery("gemini")
+    end
+    assert_nil S.delivery("claude_code").shell_prefix("/s"), "only codex reads a secret in the launch shell"
+  end
+
+  # card 747: Pi reads the stage's skills dir from --skill (this run only), its board extension from -e; the prompt
+  # loads the entry skill with /skill:<name>; busyyaks's folder trust → --approve / --no-approve
+  def test_the_pi_stage_is_a_skills_dir_passed_with_skill
+    d = S::Pi.new(trusted: false, token: LAUNCH_ID)
+    dest, = staged(d)
+    entry = File.read(File.join(dest, "skills/busyyaks-session-#{LAUNCH_ID}/SKILL.md"))
+    assert_match(/\A---\nname: busyyaks-session-#{LAUNCH_ID}\n/, entry)
+    assert_includes entry, "`busyyaks-reviewer-#{LAUNCH_ID}`"
+    assert File.file?(File.join(dest, "skills/busyyaks-reviewer-#{LAUNCH_ID}/SKILL.md"))
+    assert_equal ["--no-approve", "-e", File.join(dest, "pi/busyyaks.ts"), "--skill", File.join(dest, "skills")],
+                 d.extra(dest)
+    assert_equal "--approve", S::Pi.new(trusted: true, token: LAUNCH_ID).extra(dest).first
+    assert_equal "/skill:busyyaks-session-#{LAUNCH_ID} hi", d.prompt("hi")
+    assert_equal "/skill:busyyaks-session-#{LAUNCH_ID}", d.prompt(nil)
+    assert_empty d.env(dest)
+    assert_nil d.shell_prefix(dest)
+    refute_equal S::Pi.new(trusted: true).skill_name("session"), S::Pi.new(trusted: true).skill_name("session")
+    assert_raises(ArgumentError) { S::Pi.new(trusted: true, token: "x; rm") }
+  end
+
+  # card 747: OpenCode reads skills from its per-launch config (a skill's id = its DIRECTORY name), standalone; the
+  # prompt is the config's start command, named like the entry skill
+  def test_the_opencode_stage_is_a_skills_dir_its_config_names
+    d = S::OpenCode.new(token: LAUNCH_ID)
+    dest, = staged(d)
+    dir = File.join(dest, "skills/busyyaks-session-#{LAUNCH_ID}")
+    assert File.file?(File.join(dir, "SKILL.md"))
+    assert_equal File.join(dest, "skills"), d.skills_dir(dest)
+    assert_equal ["--standalone"], d.extra(dest)
+    assert_equal({ "OPENCODE_CONFIG" => File.join(dest, "opencode/opencode.json") }, d.env(dest))
+    assert_equal "busyyaks-session-#{LAUNCH_ID}", d.command
+    assert_equal "/busyyaks-session-#{LAUNCH_ID} go", d.prompt("go")
+    assert_equal "/busyyaks-session-#{LAUNCH_ID}", d.prompt(nil)
+    body = d.entry(dest)
+    refute_match(/\A---/, body, "the template is the skill's text without its frontmatter")
+    assert_includes body, "# busyyaks session (agent type worker)"
+    assert_raises(ArgumentError) { S::OpenCode.new(token: "nope") }
+  end
+
+  # card 747: Codex reads skills only from <CODEX_HOME>/skills — the stage's overlay home; the board's MCP in -c flags,
+  # the token read by the launch shell; the prompt mentions the entry skill with $<name>
+  def test_the_codex_stage_is_the_overlay_homes_skills_dir
+    url = "http://127.0.0.1:8081/mcp"
+    d = S::Codex.new(dir: "/p/app", trusted: true, board_url: url, token: LAUNCH_ID)
+    dest, = staged(d)
+    entry = File.read(File.join(dest, "codex-home/skills/busyyaks-session-#{LAUNCH_ID}/SKILL.md"))
+    assert_match(/\A---\nname: busyyaks-session-#{LAUNCH_ID}\n/, entry)
+    assert_includes entry, "`busyyaks-reviewer-#{LAUNCH_ID}`"
+    assert_equal ["-c", "mcp_servers.busyyaks.url=\"#{url}\"", "-c",
+                  "mcp_servers.busyyaks.bearer_token_env_var=\"BUSYYAKS_MCP_TOKEN\"", "-c",
+                  "mcp_servers.busyyaks.required=true", "-c",
+                  "mcp_servers.busyyaks.default_tools_approval_mode=\"approve\"", "-c",
+                  "projects={\"/p/app\"={trust_level=\"trusted\"}}",], d.extra(dest)
+    assert_equal 8, S::Codex.new(dir: "/p/app", trusted: false, board_url: url, token: LAUNCH_ID).extra(dest).size,
+                 "an untrusted repo: no trust flag (Codex's own prompt stays for the operator)"
+    assert_equal({ "CODEX_HOME" => File.join(dest, "codex-home") }, d.env(dest))
+    assert_equal "BUSYYAKS_MCP_TOKEN=\"$(cat #{File.join(dest, 'codex/token')})\"", d.shell_prefix(dest)
+    assert_equal "$busyyaks-session-#{LAUNCH_ID} hi", d.prompt("hi")
+    assert_equal "$busyyaks-session-#{LAUNCH_ID}", d.prompt(nil)
   end
 
   # --- links and shell lines (review round 1) ----------------------------------------------------------------------

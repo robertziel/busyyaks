@@ -221,7 +221,6 @@ export const ja: Translation<typeof en, "ja"> = {
   "daily.hintGateway": "OpenAI 互換のベース URL (/v1 で終わる)、唯一のプロバイダー",
   "daily.hintModel": "リードモデルの ID、または served",
   "daily.hintAgentModel": "子モデルの ID (アクティブなリポジトリごとに 1 つ)、または served",
-  "daily.hintContextLength": "リードモデルのコンテキスト長 (トークン)",
 
   "dictation.tabTitle": "音声入力の設定",
   "dictation.what": "音声入力の設定",

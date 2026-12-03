@@ -173,12 +173,22 @@ class ProjectAgentRulesTest < Minitest::Test
     assert_includes receipt, ["agents/worker", "project"]
   end
 
-  # Codex has no engine launch kind yet (config/harnesses.yml kind: null): no delivery, so no launch at all — it can
-  # never start WITHOUT the rules. The rules are a part of the selection: a kind's Delivery class is all it needs.
-  def test_a_harness_with_no_delivery_is_refused_never_launched_without_the_rules
-    e = assert_raises(S::Invalid) { S.delivery("codex") }
-    assert_match(/launcher kind codex: busyyaks has no way to hand it skills/, e.message)
-    assert_nil YAML.safe_load_file(File.join(ROOT, "config/harnesses.yml")).dig("codex", "kind")
+  # card 747: every harness busyyaks launches (Pi, OpenCode, Codex too) gets the project's rules the same way — its
+  # kind's Delivery class is all it needs; a kind with no Delivery is refused, so nothing ever starts WITHOUT the rules
+  def test_every_harness_gets_the_same_rules_and_one_with_no_delivery_is_refused
+    save({ "worker" => "APP-WORKER: run e2e.\n" })
+    part = /^## Agent type worker \(project\)\n\nAPP-WORKER: run e2e\.$/
+    for_claude, = launched("app", "worker", claude)
+    [S.delivery("pi", trusted: true), S.delivery("opencode"),
+     S.delivery("codex", trusted: true, dir: repo("app"), board_url: "http://127.0.0.1:1/mcp"),].each do |d|
+      entry, receipt, = launched("app", "worker", d)
+      assert_equal for_claude[part], entry[part], d.class.name
+      assert_includes receipt, ["agents/worker", "project"]
+    end
+    e = assert_raises(S::Invalid) { S.delivery("gemini") }
+    assert_match(/launcher kind gemini: busyyaks has no way to hand it skills/, e.message)
+    kinds = YAML.safe_load_file(File.join(ROOT, "config/harnesses.yml")).values.filter_map { _1["kind"] }
+    kinds.each { |k| assert S.delivery(k, trusted: true, dir: "/r", board_url: "http://127.0.0.1:1/mcp"), k }
   end
 
   # "bound to the project, but that does NOT mean any session in the directory reads them": the page writes only

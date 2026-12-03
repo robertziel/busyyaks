@@ -25,8 +25,8 @@ const t = (key: string, follows: string | null) => ({
   key,
   label: key,
   launchers: [
-    { key: "fullclaude", label: "fullclaude" },
-    { key: "localclaude", label: "localclaude" },
+    { key: "fullclaude", label: "fullclaude", kind: "claude_code" },
+    { key: "localclaude", label: "localclaude", kind: "claude_code" },
   ],
   model: null,
   takes: [],

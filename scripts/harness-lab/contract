@@ -36,7 +36,14 @@ class Lab
   def tmux(*args) = Open3.capture2e("tmux", "-u", "-L", "lab-#{@name}", *args)
   def screen = tmux("capture-pane", "-p", "-t", "lab").first
   def keys(*k) = tmux("send-keys", "-t", "lab", *k)
-  def snap(step) = File.write(File.join(@out, "#{step}.txt"), screen)
+  # each step's screen as text, and as the pane drew it (SGR colours) → a PNG (render_screens.py)
+  def snap(step)
+    File.write(File.join(@out, "#{step}.txt"), screen)
+    ansi = File.join(@out, "#{step}.ansi")
+    File.write(ansi, tmux("capture-pane", "-e", "-p", "-t", "lab").first)
+    system("python3", File.join(__dir__, "render_screens.py"), "png", ansi, File.join(@out, "#{step}.png"),
+           "#{@name} · #{step}", exception: false)
+  end
 
   def start(env, argv)
     envs = env.flat_map { |k, v| ["-e", "#{k}=#{v}"] }
@@ -170,6 +177,53 @@ class CodexLab < Harness
   end
 end
 
+# OpenCode (card 747): the user's own config holds the scripted model as a provider and the MCP server; --standalone,
+# as bin/launcher starts it (OpenCodeBoard); every shell command asks (its permission panel)
+class OpenCodeLab < Harness
+  DIALOG = /Permission required/
+  def name = "opencode"
+  def ready?(s) = s.include?("ctrl+p commands")
+
+  def launch
+    dir = File.join(@lab.home, ".config/opencode")
+    FileUtils.mkdir_p(dir)
+    provider = { name: "Lab", env: ["LAB_KEY"], package: "@opencode/ai/providers/openai-compatible",
+                 settings: { baseURL: "#{@lab.url}/v1" }, models: { "lab-model" => { name: "Lab Model" } }, }
+    File.write(File.join(dir, "opencode.json"), JSON.generate(
+      model: "lab/lab-model", update: "disable", providers: { lab: provider },
+      mcp: { servers: { lab: { type: "remote", url: "#{@lab.url}/mcp", oauth: false, codemode: false } } },
+      permissions: [{ action: "shell", resource: "*", effect: "ask" }]
+    ))
+    @lab.start({ "HOME" => @lab.home, "LAB_KEY" => "lab" }, %w[opencode --standalone])
+  end
+end
+
+# Pi (card 747): the scripted model as a provider in its agent dir (models.json), the MCP server registered by an
+# extension (-e), as bin/launcher's PiBoard does. Pi asks no permission before a tool call (measured on 1.5.2): its
+# shell step has no dialog to wait for.
+class PiLab < Harness
+  NO_DIALOG = "n/a: Pi asks no permission before a tool call (measured on 1.5.2; docs/security.md)"
+  def name = "pi"
+  def ready?(s) = s.match?(%r{\d+(?:\.\d+)?%/\S+}) && s.include?("lab-model")
+  def dialog?(_screen) = false
+
+  def launch
+    agent = File.join(@lab.home, "agent")
+    FileUtils.mkdir_p(agent)
+    File.write(File.join(agent, "models.json"), JSON.generate(
+      providers: { lab: { baseUrl: "#{@lab.url}/v1", api: "openai-completions", apiKey: "lab", models: [{ id: "lab-model" }] } }
+    ))
+    ext = File.join(@lab.dir, "lab.ts")
+    File.write(ext, <<~TS)
+      export default function (pi: any) {
+        pi.registerMcpServer("lab", { url: #{JSON.generate("#{@lab.url}/mcp")}, exposure: "direct" });
+      }
+    TS
+    @lab.start({ "HOME" => @lab.home, "PI_CODING_AGENT_DIR" => agent, "PI_OFFLINE" => "1" },
+               ["pi", "--no-approve", "--model", "lab/lab-model", "-e", ext])
+  end
+end
+
 # a message while a turn is held: the turn is kept, the message arrives after it, the turn's own answer stays
 def midturn(lab, r)
   lab.paste("LAB_SLOW")
@@ -187,12 +241,24 @@ end
 
 # the dialog before a shell command, and its approval
 def shell_dialog(lab, h, r)
+  return no_dialog(lab, h, r) if h.class.const_defined?(:NO_DIALOG)
+
   lab.paste("LAB_SHELL")
   r[:dialog_before_shell] = lab.wait("dialog", 15) { h.dialog?(lab.screen) && !File.exist?(lab.path("shell-ran")) }
   lab.snap("4-dialog")
   sleep 1.5 # a dialog takes keys only once it has drawn
   h.approve
   r[:shell_after_approve] = lab.wait("shell ran", 15) { File.exist?(lab.path("shell-ran")) }
+  r[:shell_answered] = lab.wait("shell turn done", 10) { lab.screen.scan("LAB_DONE").size >= 2 }
+  lab.snap("5-shell")
+end
+
+# a harness that asks nothing: the steps that need a dialog say why they do not apply; the command still runs
+def no_dialog(lab, h, r)
+  lab.paste("LAB_SHELL")
+  r[:dialog_before_shell] = h.class::NO_DIALOG
+  r[:shell_after_approve] = h.class::NO_DIALOG
+  r[:shell_ran_unasked] = lab.wait("shell ran", 15) { File.exist?(lab.path("shell-ran")) }
   r[:shell_answered] = lab.wait("shell turn done", 10) { lab.screen.scan("LAB_DONE").size >= 2 }
   lab.snap("5-shell")
 end
@@ -232,6 +298,8 @@ HARNESSES = {
   "hermes" => HermesLab,
   "hermes-interrupt" => HermesInterruptLab,
   "codex" => CodexLab,
+  "opencode" => OpenCodeLab,
+  "pi" => PiLab,
 }.freeze
 
 out = ARGV.fetch(0)
@@ -240,7 +308,8 @@ keys.each { |k| HARNESSES.fetch(k) { abort "unknown harness #{k} (#{HARNESSES.ke
 failed = keys.flat_map do |k|
   res = run_harness(k, HARNESSES.fetch(k), out)
   puts JSON.generate(res)
-  res.except(:harness).reject { |_step, ok| ok }.keys.map { |step| "#{k}.#{step}" }
+  # a step is true, false, or a string saying why it does not apply to this harness (never a pass)
+  res.except(:harness).select { |_step, ok| ok == false || ok.nil? }.keys.map { |step| "#{k}.#{step}" }
 end
 failed.each { |f| warn "FAILED #{f}" }
 exit(failed.empty? ? 0 : 1)

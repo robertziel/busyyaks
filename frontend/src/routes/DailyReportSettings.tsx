@@ -2,6 +2,7 @@
 // models, runner), saved as a new revision of the database's daily report settings. The runner is one of this host's
 // allowlisted entries (config/busyyaks.yml daily_report_runners); the server validates and its refusal is shown
 // verbatim; Save is refused when someone saved in between (409: reload).
+import { Select } from "../components/Select";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
@@ -131,7 +132,7 @@ export function DailyReportSettings() {
                 onChange={(e) => field(k, e.target.value)}
                 spellCheck={false}
                 placeholder={fieldHint(k)}
-                inputMode={k === "probe_timeout" || k === "context_length" ? "numeric" : undefined}
+                inputMode={k === "probe_timeout" ? "numeric" : undefined}
               />
             </label>
           ))}
@@ -146,25 +147,27 @@ export function DailyReportSettings() {
           </legend>
           <label className="as-wide">
             {t("daily.runs")}{" "}
-            <select
+            <Select
+              className="sel-btn wide"
               value={draft.runner < 0 ? "off" : String(draft.runner)}
-              onChange={(e) => setDraft(pickRunner(data, draft, Number(e.target.value)))}
-            >
-              {draft.runner < 0 && (
-                <option value="off" disabled>
-                  {draft.saved
-                    ? t("common.notAllowlisted", { line: String(draft.saved.type) })
-                    : data.runners.length
-                      ? t("daily.pickRunner")
-                      : t("daily.noRunner")}
-                </option>
-              )}
-              {data.runners.map((r, i) => (
-                <option key={i} value={String(i)}>
-                  {entryLine(r)}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setDraft(pickRunner(data, draft, Number(v)))}
+              options={[
+                ...(draft.runner < 0
+                  ? [
+                      {
+                        value: "off",
+                        disabled: true,
+                        label: draft.saved
+                          ? t("common.notAllowlisted", { line: String(draft.saved.type) })
+                          : data.runners.length
+                            ? t("daily.pickRunner")
+                            : t("daily.noRunner"),
+                      },
+                    ]
+                  : []),
+                ...data.runners.map((r, i) => ({ value: String(i), label: entryLine(r) })),
+              ]}
+            />
           </label>
           {Object.keys(draft.extra).map((k) => (
             <label key={k} className="as-wide">

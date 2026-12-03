@@ -16,16 +16,18 @@ class HarnessesTest < Minitest::Test
       .merge(over.transform_keys(&:to_s))
   end
 
-  def test_the_committed_list_is_claude_hermes_codex
+  def test_the_committed_list_is_claude_hermes_codex_pi_opencode
     list = H.load
-    assert_equal %w[claude hermes codex], list.map(&:key)
-    assert_equal ["claude_code", "hermes", nil], list.map(&:kind)
-    assert_equal [[], ["chat"], []], list.map(&:launch_args)
+    assert_equal %w[claude hermes codex pi opencode], list.map(&:key)
+    assert_equal %w[claude_code hermes codex pi opencode], list.map(&:kind)
+    assert_equal [[], ["chat"], [], [], []], list.map(&:launch_args)
     assert(list.all? { |h| h.install_url.start_with?("https://") })
     assert_equal "2.1.326", "2.1.326 (Claude Code)"[list[0].version_pattern, 1]
     assert_equal "0.21.5+8082.gbaef00b",
                  "Hermes Agent v0.21.5+8082.gbaef00b (2026.9.24) · upstream baef00bf"[list[1].version_pattern, 1]
     assert_equal "0.166.0", "codex-cli 0.166.0"[list[2].version_pattern, 1]
+    assert_equal "1.5.2", "1.5.2"[list[3].version_pattern, 1]
+    assert_equal "2.3.0", "opencode v2.3.0"[list[4].version_pattern, 1]
   end
 
   # a new engine launch kind with no harness behind it fails here, not on a host
@@ -41,7 +43,7 @@ class HarnessesTest < Minitest::Test
       { command: "../x" } => /x\.command/,
       { command: "a b" } => /x\.command/,
       { install_url: "http://x" } => /install_url/,
-      { kind: "codex" } => /kind must be one of claude_code, hermes or null/,
+      { kind: "gemini" } => /kind must be one of claude_code, hermes, pi, opencode, codex or null/,
       { version_args: "--version" } => /version_args/,
       { label: " " } => /label/,
       { launch_args: [1] } => /launch_args/,

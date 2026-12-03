@@ -1,6 +1,7 @@
 // Settings → Daily report: the revision ↔ form round trip, the runner picked from the host allowlist.
 import { describe, expect, it } from "vitest";
 import {
+  FIELDS,
   entryLine,
   fromDraft,
   hasRunner,
@@ -21,7 +22,6 @@ const DOC: DailyDoc = {
   gateway: "http://127.0.0.1:8000/v1",
   model: "served",
   agent_model: "served",
-  context_length: 131072,
   runner: { type: "hermes", command: "hermes", home: "/h/a", max_children: 16 },
 };
 const data = (over: Partial<DailyReportSettingsData> = {}): DailyReportSettingsData => ({
@@ -40,6 +40,10 @@ const data = (over: Partial<DailyReportSettingsData> = {}): DailyReportSettingsD
 });
 
 describe("dailyReportSettings", () => {
+  // card 747: the lead's context window is read from the gateway (GET /models max_model_len) at each run
+  it("has no context window field: the gateway reports it", () => {
+    expect(FIELDS as readonly string[]).not.toContain("context_length");
+  });
   it("round trip: the saved doc comes back unchanged, integers as numbers", () => {
     const d = data();
     expect(fromDraft(d, toDraft(d))).toEqual(DOC);

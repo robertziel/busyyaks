@@ -88,7 +88,10 @@ require_relative "../lib/busyyaks/trust_dialog"
 require_relative "../lib/busyyaks/agent_settings"
 # the skills every launch hands its session: busyyaks's own + the project's, staged per launch
 require_relative "../lib/busyyaks/skills"
-# a board's own agent types: the repo's .busyyaks/agents.yml, read for a trusted repo only
+require_relative "../lib/busyyaks/pi_board"
+require_relative "../lib/busyyaks/open_code_board"
+require_relative "../lib/busyyaks/codex_board"
+# a board's own agent types (card 667): the repo's .busyyaks/agents.yml, read for a trusted repo only
 require_relative "../lib/busyyaks/project_agents"
 # the live terminal's stream: its frames, names and limits — the same file the web relays it with
 require_relative "../lib/busyyaks/terminal"
@@ -515,8 +518,9 @@ end
 HERMES_PROBE_SECONDS = 60
 HERMES_TABLE_COLUMNS = "400"
 
-# The session's Hermes as DATA: [pid, its environment]. Nothing read here is ever executed.
-def hermes_session(name, command)
+# The session's agent process (its command, as command_running? finds it) as DATA: [pid, its environment]. Nothing read
+# here is ever executed (card 596, review round 1; card 747: Hermes and OpenCode).
+def agent_process(name, command)
   pane_pid = tmux("list-panes", "-t", "=#{name}", "-F", "\#{pane_pid}")[0].lines.first.to_i
   pid = tree(pane_pid).find do |p|
     argv = (File.read("/proc/#{p}/cmdline") rescue "").split("\0")
@@ -542,7 +546,7 @@ def hermes_env_refusal(env, delivery, stage)
 end
 
 def hermes_skills_on(name, launcher, stage, delivery)
-  _pid, env = hermes_session(name, launcher.command)
+  _pid, env = agent_process(name, launcher.command)
   return "no #{launcher.command} process in the pane to ask for its skills" unless env
 
   why = hermes_env_refusal(env, delivery, stage)
@@ -560,7 +564,7 @@ end
 # process is checked to run with that same environment and home. Its user config is read, never written. Proven →
 # recorded (pid + start time), so pings may be typed into this process. → nil, else why
 def hermes_board_on(name, launcher, stage, delivery)
-  pid, env = hermes_session(name, launcher.command)
+  pid, env = agent_process(name, launcher.command)
   return "no #{launcher.command} process in the pane to ask for its board settings" unless pid
 
   why = hermes_env_refusal(env, delivery, stage)
@@ -748,7 +752,7 @@ HOST_KINDS = {
                      up?: ->(r) { r[:remote_control] == "on" },
                      skills_why: ->(name, _launcher, stage, _delivery) { claude_skills_on(name, stage) },
                      # the board MCP (MCP_BOARD_TOKEN) for this session only: <stage>/mcp.json, --mcp-config
-                     stage_env: lambda { |stage|
+                     stage_env: lambda { |stage, _model, _delivery|
                        Busyyaks::BoardMcp.claude!(stage, Busyyaks::BoardMcp.endpoint!(ENV_FILE))
                        {}
                      },
@@ -756,12 +760,86 @@ HOST_KINDS = {
   "hermes" => { trust: false, up: ->(name, launcher, clock) { confirm_process(name, launcher.command, clock) },
                 up?: ->(r) { r[:process] == "on" },
                 skills_why: ->(name, launcher, stage, delivery) { hermes_skills_on(name, launcher, stage, delivery) },
-                # the per-launch overlay (queue mode + the busyyaks MCP), proven after the start
-                stage_env: lambda { |stage|
+                # card 596: the per-launch overlay (queue mode + the busyyaks MCP), proven after the start
+                stage_env: lambda { |stage, _model, _delivery|
                   Busyyaks::HermesBoard.env(Busyyaks::HermesBoard.stage!(stage, Busyyaks::HermesBoard.mcp!(ENV_FILE)))
                 },
                 board_why: ->(name, launcher, stage, delivery) { hermes_board_on(name, launcher, stage, delivery) }, },
+  # card 747: no trust prompt (busyyaks's folder trust is passed as --approve / --no-approve), no remote control: its
+  # command running in the pane, then the record its board extension writes when Pi loads it (PiBoard)
+  "pi" => { trust: false, up: ->(name, launcher, clock) { confirm_process(name, launcher.command, clock) },
+            up?: ->(r) { r[:process] == "on" },
+            skills_why: ->(name, _launcher, stage, delivery) { pi_loaded_why(name, stage, delivery) },
+            stage_env: lambda { |stage, _model, _delivery|
+              Busyyaks::PiBoard.stage!(stage, Busyyaks::PiBoard.mcp!(ENV_FILE))
+              {}
+            },
+            # the extension that registers the board's MCP is the one that wrote the record skills_why proved
+            board_why: ->(_name, _launcher, _stage, _delivery) {}, },
+  # card 747: no trust prompt (OpenCode has none), no remote control: its command running in the pane, started with
+  # this launch's config (OPENCODE_CONFIG, read from its environment as data) and --standalone (its argv)
+  "opencode" => { trust: false, up: ->(name, launcher, clock) { confirm_process(name, launcher.command, clock) },
+                  up?: ->(r) { r[:process] == "on" },
+                  skills_why: ->(name, launcher, stage, _delivery) { open_code_why(name, launcher, stage) },
+                  stage_env: lambda { |stage, model, delivery|
+                    Busyyaks::OpenCodeBoard.stage!(stage, Busyyaks::OpenCodeBoard.mcp!(ENV_FILE), model: model,
+                                                   skills: delivery.skills_dir(stage), command: delivery.command,
+                                                   entry: delivery.entry(stage))
+                  },
+                  # the board's MCP is in the config skills_why proved the process runs with
+                  board_why: ->(_name, _launcher, _stage, _delivery) {}, },
+  # card 747: no remote control: its command running in the pane, with this launch's CODEX_HOME overlay, token and
+  # board MCP flags (its environment and argv read as data). A repo busyyaks does not trust keeps Codex's folder prompt
+  # on screen for the operator.
+  "codex" => { trust: false, up: ->(name, launcher, clock) { confirm_process(name, launcher.command, clock) },
+               up?: ->(r) { r[:process] == "on" },
+               skills_why: ->(name, launcher, stage, _delivery) { codex_why(name, launcher, stage) },
+               stage_env: lambda { |stage, _model, _delivery|
+                 Busyyaks::CodexBoard.stage!(stage, Busyyaks::CodexBoard.mcp!(ENV_FILE),
+                                             user_home: Busyyaks::CodexBoard.user_home!(ENV.to_h))
+               },
+               # the board's MCP flag is part of what skills_why proved
+               board_why: ->(_name, _launcher, _stage, _delivery) {}, },
 }.freeze
+
+# the board's MCP endpoint, as a launch hands it to a CLI that takes it on argv (codex: no token there)
+def board_url!
+  Busyyaks::BoardMcp.endpoint!(ENV_FILE)[:url]
+rescue Busyyaks::BoardMcp::Invalid => e
+  raise ArgumentError, e.message
+end
+
+# codex: the pane's codex runs with this launch's overlay, token and board MCP flag → nil, else why
+def codex_why(name, launcher, stage)
+  pid, env = agent_process(name, launcher.command)
+  return "no #{launcher.command} process in the pane" unless pid
+
+  argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+  Busyyaks::CodexBoard.refusal(env, argv, stage, url: board_url!)
+end
+
+# opencode: the pane's opencode runs with this launch's config and standalone → nil, else why (its environment and
+# argv read as data, never executed)
+def open_code_why(name, launcher, stage)
+  pid, env = agent_process(name, launcher.command)
+  return "no #{launcher.command} process in the pane" unless pid
+
+  argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+  Busyyaks::OpenCodeBoard.refusal(env, argv, stage)
+end
+
+# pi: the record its board extension wrote (PiBoard), awaited while the process loads it → nil, else why (the last
+# refusal read, beside the start check's own reason)
+def pi_loaded_why(name, stage, delivery)
+  last = nil
+  proven = lambda do |pane_pid|
+    last = Busyyaks::PiBoard.refusal(Busyyaks::PiBoard.read(stage), pids: tree(pane_pid), stage: stage,
+                                     skills: delivery.skills_dir(stage))
+    last.nil?
+  end
+  why = await_start(name, start_clock, "pi with this session's board extension", proven)
+  why && "#{last || why} (#{why})"
+end
 
 # The start of a session the engine already registered (Api#launch → this): the type's argv from the board config
 # (the prompt — the type's template rendered with the engine's values + {dir}, which only this side knows — passed
@@ -795,7 +873,12 @@ def launch(req)
   rescue Busyyaks::LaunchTrust::Invalid => e
     raise ArgumentError, "folder trust: #{e.message}"
   end
-  # the board's agent types, checked here too — what the container asks is never trusted past this socket:
+  # a kind with no folder-trust control of its own (opencode: a repo's own config and plugins load at start) runs
+  # only in a repo busyyaks trusts — refused before anything is staged or started (card 747, review round 1)
+  if (why = Busyyaks::OpenCodeBoard.trust_refusal(launcher.kind, refusal))
+    raise ArgumentError, why
+  end
+  # the board's agent types (card 667), checked here too — what the container asks is never trusted past this socket:
   # an opt-in type only on a board whose .busyyaks/agents.yml uses it, a role only from that (trusted) file and as the
   # type it runs as; an invalid file refuses every launch on the board, as an invalid skills layer does
   role = req["role"]
@@ -817,7 +900,8 @@ def launch(req)
   # the session's skills: selected, validated, staged as a copy — any failure refuses the launch, nothing started
   stage = File.join(STAGES, name)
   delivery, receipt, project_skills = begin
-    d = Busyyaks::Skills.delivery(launcher.kind)
+    d = Busyyaks::Skills.delivery(launcher.kind, trusted: refusal.nil?, dir: dir,
+                                                 board_url: launcher.kind == "codex" ? board_url! : nil)
     selected, ps = Busyyaks::Skills.plan!(checkout: ROOT, repo: dir, type: t.key, types: cfg.agent_type_keys,
                                           settings: SKILLS, trust_refusal: refusal, role: role)
     STAGE_LOCK.synchronize do
@@ -850,13 +934,15 @@ def launch_staged(job)
     prompt = delivery.prompt(t.prompt && AgentsKanban::Launch.render(t.prompt, **vars))
     argv = AgentsKanban::Launch.argv(cfg, type: t.key, launcher: launcher.key, session: name, prompt: prompt,
                                           extra: delivery.extra(stage))
-    kind_env = host_kind[:stage_env].call(stage)
-  rescue AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::BoardMcp::Invalid, SystemCallError => e
+    kind_env = host_kind[:stage_env].call(stage, t.model_for(launcher.key), delivery)
+  rescue AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::PiBoard::Invalid,
+         Busyyaks::OpenCodeBoard::Invalid, Busyyaks::CodexBoard::Invalid, Busyyaks::BoardMcp::Invalid,
+         SystemCallError => e
     FileUtils.rm_rf(stage)
     raise ArgumentError, e.message
   end
   argv = Busyyaks::LauncherRules.scoped(argv, scopes: SCOPES, session: name, lead: cfg.lead_type?(t))
-  cmd = Shellwords.join(argv)
+  cmd = [delivery.shell_prefix(stage), Shellwords.join(argv)].compact.join(" ")
   # `bash -ic` so ~/.bashrc functions (fullclaude, …) exist; `exec bash` keeps the pane open after claude exits.
   env = delivery.env(stage).merge(kind_env).flat_map { |k, v| ["-e", "#{k}=#{v}"] }
   _out, err, ok = tmux("new-session", "-d", "-s", name, "-c", dir, *env, "bash", "-ic", "#{cmd}; exec bash")
@@ -878,17 +964,19 @@ def launch_staged(job)
   # and a key is only ever answered while its session runs.
   alive = ->(s) { tmux("has-session", "-t", "=#{s}")[2] }
   LEADS.record(session: name, type: t.key, dir: dir, key: lead_key, alive: alive) if lead_key && up
+  # the proof that busyyaks started it (launched?): its pane's pid + start time, recorded in its own stage — also
+  # before the checks below (card 747: a first turn that spawns at once — Pi against a fast model — found its lead
+  # missing from the live sessions while they ran). A start they refuse kills the session and removes the stage.
+  if up && (why = record_launched(name, stage))
+    up = false
+    rc = rc.merge(reason: why)
+  end
   # an agent that is up without the stage (a shell function that drops the extra flags, an env reset): refused loudly
   if up && (why = host_kind[:skills_why].call(name, launcher, stage, delivery))
     up = false
     rc = rc.merge(reason: why)
   end
   if up && (why = host_kind[:board_why].call(name, launcher, stage, delivery))
-    up = false
-    rc = rc.merge(reason: why)
-  end
-  # the proof that busyyaks started it (launched?): its pane's pid + start time, recorded in its own stage
-  if up && (why = record_launched(name, stage))
     up = false
     rc = rc.merge(reason: why)
   end

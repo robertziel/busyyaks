@@ -2,6 +2,7 @@
 // its colour, name, key, what it is, its description, counts — a click opens the type's editor in a drawer, "Create
 // agent" asks key / label / description (or starts from a preset) and opens the new type's drawer. Every edit stays
 // in the page's draft: the page's Save writes the revision (the drawer carries the same Save / Discard).
+import { Select } from "./Select";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t as tr } from "../i18n/settings";
 import { AgentFace, typeToken } from "../vendor/agents_kanban";
@@ -167,14 +168,15 @@ function TypeEditor({
         <legend>{tr("agents.legendPlace")}</legend>
         <label className="as-wide" title={tr("agents.underTitle")}>
           {tr("agents.runsUnder")}{" "}
-          <select value={t.under} onChange={(e) => onChange({ ...t, under: e.target.value })}>
-            <option value="">{tr("agents.noLead")}</option>
-            {leadChoices(types, t).map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
+          <Select
+            className="sel-btn wide"
+            value={t.under}
+            onChange={(under) => onChange({ ...t, under })}
+            options={[
+              { value: "", label: tr("agents.noLead") },
+              ...leadChoices(types, t).map((k) => ({ value: k, label: k })),
+            ]}
+          />
         </label>
         <div className="as-wide">
           <span className="as-checks">

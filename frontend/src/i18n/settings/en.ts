@@ -221,7 +221,6 @@ export const en = {
   "daily.hintGateway": "OpenAI-compatible base URL (ends in /v1), the only provider",
   "daily.hintModel": "lead model id, or served",
   "daily.hintAgentModel": "child model id (one per active repo), or served",
-  "daily.hintContextLength": "lead model context window, tokens",
 
   // Settings → Dictation
   "dictation.tabTitle": "dictation settings",

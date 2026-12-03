@@ -56,7 +56,8 @@ module Busyyaks
 
     # Every agent type × each of its launchers → the argv a launch runs, as bin/launcher builds it: what busyyaks adds
     # for the session's skills and board MCP (Skills' delivery for the launcher's kind: claude_code --mcp-config
-    # <stage>/mcp.json --plugin-dir <stage> and the prompt behind /busyyaks:session; hermes -s busyyaks-session-<token>)
+    # <stage>/mcp.json --plugin-dir <stage> and the prompt behind /busyyaks:session; hermes -s busyyaks-session-<token>;
+    # codex / opencode / pi as Skills says)
     # included, the prompt itself shown as a placeholder. It is the AGENT's argv: bin/launcher runs it inside tmux
     # (`bash -ic '…; exec bash'` with the session's env) and, with launch.scopes set, a systemd user scope — the page
     # says so beside it rather than imitating those wrappers here.
@@ -76,6 +77,16 @@ module Busyyaks
       [[], e.message]
     end
 
-    def preview_delivery(kind) = kind == "hermes" ? Skills::Hermes.new(PREVIEW_TOKEN) : Skills.delivery(kind)
+    # the delivery as a launch builds it, with the placeholders a preview shows: the per-launch token, the repo (`<dir>`),
+    # the board's MCP url (`<board-mcp-url>`); a pi launch is shown as for a repo busyyaks does not trust
+    def preview_delivery(kind)
+      case kind
+      when "hermes" then Skills::Hermes.new(PREVIEW_TOKEN)
+      when "pi" then Skills::Pi.new(trusted: false, token: PREVIEW_TOKEN)
+      when "opencode" then Skills::OpenCode.new(token: PREVIEW_TOKEN)
+      when "codex" then Skills::Codex.new(dir: "<dir>", trusted: false, board_url: "<board-mcp-url>", token: PREVIEW_TOKEN)
+      else Skills.delivery(kind)
+      end
+    end
   end
 end

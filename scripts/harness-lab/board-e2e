@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# The board end to end: a real Hermes lead + worker take a card through the whole flow against a throwaway
-# busyyaks stack built from THIS checkout, with a scripted model and no network at run time. Exit 0 only when every step
-# of board_e2e.rb passed; a failed step is named. usage: scripts/harness-lab/board-e2e <new output dir>
+# The board end to end (card 596; every harness: card 747): a real lead + worker of one agent CLI take a card through
+# the flow against a throwaway busyyaks stack built from THIS checkout, with a scripted model and no network at run
+# time. Exit 0 only when every step of board_e2e.rb passed; a failed step is named.
+# usage: scripts/harness-lab/board-e2e <new output dir> [--harness hermes|claude|codex|opencode|pi] [--film]
+#        (default hermes)
+# --film: instead of the steps, the README's GIF of this harness — the web app launches the lead from the project page
+#         and opens its terminal inside the page (film_harness.mjs) → <output dir>/harness-<harness>.gif
+#
+# hermes runs the whole card-596 suite (refusals, dialogs answered from the card, what a ping leaves in the input);
+# the others run the team flow (lead → worker → comment → mid-turn ping → ask → answer → handoff) through the same real
+# bin/launcher, bin/collector and services. Every run keeps each step's lead + worker screens as PNGs and one GIF of
+# the run (render_screens.py) under <output dir>/proof/, and a screenshot of the card's board page.
 #
 # Nothing of a deployment is read or touched: no .env, no ~/.hermes, no live compose project, image or tmux server. The
 # stack lives in a private temp dir (bin/setup writes its own secrets) and everything is removed on exit; <output dir>
@@ -9,7 +18,18 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-out=${1:?usage: board-e2e <new output dir>}
+out=${1:?usage: board-e2e <new output dir> [--harness hermes|claude|codex|opencode|pi]}
+harness=hermes
+film=no
+shift
+while [ $# -gt 0 ]; do
+  case $1 in
+    --harness) harness=${2:?--harness needs a name}; shift 2 ;;
+    --film) film=yes; shift ;;
+    *) echo "board-e2e: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+case $harness in hermes|claude|codex|opencode|pi) ;; *) echo "board-e2e: unknown harness $harness" >&2; exit 2 ;; esac
 [ ! -e "$out" ] || { echo "board-e2e: $out already exists" >&2; exit 2; }
 mkdir -p "$(dirname "$out")"
 mkdir -m 700 "$out"
@@ -19,7 +39,9 @@ out=$(cd "$out" && pwd)
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 mkdir -p "$state"
 base=$(mktemp -d "$state/busyyaks-board-e2e.XXXXXX")
-id=$(basename "$base" | tr -cd 'a-zA-Z0-9' | tr '[:upper:]' '[:lower:]')
+# BOARD_E2E_ID: this run's container / compose project / image name (lowercase letters, digits, -), else from the dir
+id=${BOARD_E2E_ID:-$(basename "$base" | tr -cd 'a-zA-Z0-9' | tr '[:upper:]' '[:lower:]')}
+[[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "board-e2e: BOARD_E2E_ID must be lowercase letters, digits and -" >&2; exit 2; }
 box=$id-box
 project=$id
 image=busyyaks:$id
@@ -28,6 +50,15 @@ cleanup() {
   status=$?
   trap - EXIT INT TERM
   [ -d "$base/out" ] && cp -r "$base/out/." "$out/"
+  # the run's logs, for a failed step's why (none holds a token: the last steps check that on a passing run)
+  mkdir -p "$out/logs"
+  for f in launcher.log collector.log mock.log mock/turns.jsonl collector/sessions.json; do
+    [ -f "$base/$f" ] && cp "$base/$f" "$out/logs/$(echo "$f" | tr / -)"
+  done
+  # Codex's own log, written in the session's overlay home (codex: the MCP handshake and tool list)
+  for f in "$base"/state/skills/*/codex-home/log/codex-tui.log; do
+    [ -f "$f" ] && cp "$f" "$out/logs/codex-tui-$(basename "$(dirname "$(dirname "$(dirname "$f")")")").log"
+  done
   [ -f "$base/app/board-e2e.override.yml" ] && compose down -v --remove-orphans >/dev/null 2>&1
   docker rm -f "$box" >/dev/null 2>&1
   docker image rm "$image" >/dev/null 2>&1
@@ -37,7 +68,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 mkdir -m 700 "$base"/{app,projects,run,state,collector,home,mock,out}
-mkdir -p "$base/home/.hermes" "$base/home/.claude/sessions"
+mkdir -p "$base/home/.hermes" "$base/home/.claude/sessions" "$base/home/.codex"
 git -C "$repo" ls-files -co --exclude-standard -z | tar -C "$repo" --null -T - -cf - | tar -C "$base/app" -xf -
 git init -q "$base/projects/demo"
 git -C "$base/projects/demo" -c user.name=e2e -c user.email=e2e@example.invalid commit -q --allow-empty -m init
@@ -73,22 +104,50 @@ for kv in "WEB_HOST_PORT=$web_port" "WEB_CONTAINER_PORT=$web_port" "MCP_HOST_POR
   put "${kv%%=*}" "${kv#*=}"
 done
 driver="$base/app/scripts/harness-lab/board_e2e.rb"
-docker exec "$box" ruby "$driver" configure "$base"
+docker exec "$box" ruby "$driver" configure "$base" "$harness"
 "$base/app/bin/setup" check >/dev/null
 compose up -d --wait --no-build web mcp scanner notifier writer >/dev/null 2>&1 || { echo "FAILED stack_up"; compose logs --tail 20 >&2; exit 1; }
 compose exec -T web bin/agent-settings show 2>/dev/null > "$base/settings.yml"
-docker exec "$box" ruby "$driver" settings "$base"
-compose exec -T web bin/agent-settings import < "$base/settings-hermes.yml" >/dev/null 2>&1
+docker exec "$box" ruby "$driver" settings "$base" "$harness"
+compose exec -T web bin/agent-settings import < "$base/settings-$harness.yml" > "$base/import.log" 2>&1 ||
+  { echo "FAILED settings_import"; cat "$base/import.log" >&2; exit 1; }
+# the harness's own user config (its model = the scripted one), as an operator would have it before busyyaks starts it
+film_env=()
+[ "$film" = no ] || film_env=(-e BOARD_E2E_FILM=1)
+docker exec -e BOARD_E2E_MODEL_PORT="$model_port" "${film_env[@]}" "$box" ruby "$driver" home "$base" "$harness"
 # the real bin/collector, its tmux through board_tmux_shim (a paste can be held until the dialog is open)
 mkdir "$base/shim"
 ln -s "$base/app/scripts/harness-lab/board_tmux_shim" "$base/shim/tmux"
 docker exec -d "$box" sh -c "PATH='$base/shim':\$PATH BOARD_E2E_MOCK='$base/mock' ruby bin/collector > '$base/collector.log' 2>&1"
 docker exec "$box" ruby "$driver" await-file "$base/collector/sessions.json"
-docker exec -d "$box" sh -c "ruby bin/launcher > '$base/launcher.log' 2>&1"
+# the launcher's environment is every session's (its tmux server): the scripted model's address for the CLIs that take
+# it from there, and no network-bound start-up work
+launcher_env=(-e BOARD_E2E_HARNESS="$harness")
+case $harness in
+  claude) launcher_env+=(-e ANTHROPIC_BASE_URL="http://127.0.0.1:$model_port" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+                         -e ENABLE_TOOL_SEARCH=false) ;;
+  pi) launcher_env+=(-e PI_OFFLINE=1) ;;
+  opencode) launcher_env+=(-e LAB_KEY=lab) ;;
+esac
+docker exec -d "${launcher_env[@]}" "$box" sh -c "ruby bin/launcher > '$base/launcher.log' 2>&1"
 docker exec "$box" ruby "$driver" await-file "$base/run/launcher.sock"
-docker exec -d -e BOARD_E2E_MODEL_PORT="$model_port" "$box" sh -c "node '$base/app/scripts/harness-lab/board_mock.mjs' '$base/mock' > '$base/mock.log' 2>&1"
+docker exec -d -e BOARD_E2E_MODEL_PORT="$model_port" -e BOARD_E2E_HARNESS="$harness" "${film_env[@]}" "$box" sh -c "node '$base/app/scripts/harness-lab/board_mock.mjs' '$base/mock' > '$base/mock.log' 2>&1"
 docker exec "$box" ruby "$driver" await-file "$base/mock/up"
-docker exec -e BOARD_E2E_MODEL_PORT="$model_port" "$box" ruby "$driver" run "$base"
+if [ "$film" = yes ]; then
+  docker exec "$box" node "$base/app/scripts/harness-lab/film_harness.mjs" "$base" "$web_port" "$base/out/film"
+  # frames → one small GIF (the README's: 640 px wide, ≤ 12 s — a frame every 0.25 s of the run played at 0.16 s —, a
+  # palette of its own), with the pinned ffmpeg of readme-images
+  for f in "$base/out/film"/[0-9]*.png; do printf "file '%s'\nduration 0.16\n" "$(basename "$f")"; done > "$base/out/film/list.txt"
+  docker run --rm --network none -u "$(id -u):$(id -g)" -v "$base/out/film:/f" -w /f \
+    jrottenberg/ffmpeg:7.1-alpine@sha256:8ec1ee1f6a0fcd37c97725827b6b7832795c9596e3439b8da56d7700d61ae778 \
+    -hide_banner -loglevel error -y -f concat -safe 0 -i list.txt -filter_complex \
+    "fps=6,scale=640:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+    -loop 0 "/f/harness-$harness.gif"
+  cp "$base/out/film/harness-$harness.gif" "$out/"
+  echo "board-e2e: filmed $out/harness-$harness.gif ($(wc -c < "$out/harness-$harness.gif") bytes)"
+  exit 0
+fi
+docker exec -e BOARD_E2E_MODEL_PORT="$model_port" "${launcher_env[@]}" "$box" ruby "$driver" run "$base" "$harness"
 # the services' own logs, read here: the token through grep's pattern FILE, never on a command line
 sed -n -e 's/^MCP_TOKEN=//p' -e 's/^MCP_BOARD_TOKEN=//p' "$base/app/.env" > "$base/token"   # both bearers: neither in a log
 if compose logs --no-color 2>&1 | grep -q -F -f "$base/token"; then

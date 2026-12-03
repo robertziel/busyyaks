@@ -136,7 +136,7 @@ class McpTest < Minitest::Test
   def test_daily_report_config_tool
     assert_includes rpc("tools/list").dig("result", "tools").map { |t| t["name"] }, "daily_report_config"
     dr = { "schedule" => "daily", "cutoff" => "23:30", "probe_timeout" => 5, "run_timeout" => "90m", "gateway" => "http://g/v1",
-           "model" => "served", "agent_model" => "served", "context_length" => 1000,
+           "model" => "served", "agent_model" => "served",
            "runner" => { "type" => "hermes", "command" => "hermes", "home" => "/h", "max_children" => 2 }, }
     base = { "roots" => [{ "path" => "/p", "prefix" => "" }], "search_depth" => 1, "owner_remotes" => ["example.com/x/"],
              "author_emails" => ["a@x"], "window_days" => 1, "reap_protect" => [], "auth" => { "provider" => "none" },

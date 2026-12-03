@@ -129,6 +129,58 @@ module Busyyaks
       r("osc_title_idle", "idle", 100, "osc_title", regex: [/\A✓[︎️]?(?:\s|\z)/]),
     ].freeze
 
+    # Pi (card 747): herdr's pi manifest (distribution/agent-detection/pi.toml, commit e8d7d97: working_literal,
+    # working_border) + busyyaks's idle rule from real panes (Pi 1.5.2, scripts/harness-lab): its status line under the
+    # input box ("↑3.5k ↓38 0.6%/128k (auto) … <model>"; a session before its first turn: "0.0%/128k (auto) … <model>")
+    # with no Working line above. Pi asks no permission before a tool call and keeps a line typed mid-turn as steering,
+    # so it has no blocked rule.
+    PI_SPIN = "[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]"
+    PI = [
+      r("working_literal", "working", 100, "whole_recent",
+        any: [{ contains: ["Working..."] }, { line_regex: [/\A#{PI_SPIN} Working\z/] }]),
+      r("working_border", "working", 100, "bottom_non_empty_lines(12)",
+        any: [{ line_regex: [/\A── #{PI_SPIN} Working ─+\z/] }, { line_regex: [/\A#{PI_SPIN} Working\z/] }]),
+      r("status_line_idle", "idle", 50, "bottom_non_empty_lines(3)",
+        line_regex: [%r{\A(?:↑\S+ ↓\S+ (?:\S+ )*)?\d+(?:\.\d+)?%/\d+k? }]),
+    ].freeze
+
+    # OpenCode (card 747): herdr's opencode manifest (distribution/agent-detection/opencode.toml, commit e8d7d97:
+    # permission_required, interrupt_hint_working, progress_bar_working) + busyyaks's idle rule from real panes
+    # (@opencode/cli 2.3.0, scripts/harness-lab): the footer "<dir> … <tokens> (<pct>%)  ctrl+p commands" with no
+    # progress bar ("■■⬝⬝⬝⬝⬝⬝ esc interrupt") — the working rules outrank it.
+    OPENCODE = [
+      r("permission_required", "blocked", 300, "whole_recent",
+        any: [{ contains: ["△ Permission required"] },
+              { contains: ["esc dismiss"],
+                any: [{ contains: ["enter confirm"] }, { contains: ["enter submit"] }, { contains: ["enter toggle"] }],
+                all: [{ any: [{ contains: ["↑↓ select"] }, { contains: ["⇆ tab"] }] }], },]),
+      r("interrupt_hint_working", "working", 110, "whole_recent",
+        any: [{ contains: ["esc to interrupt"] }, { contains: ["ctrl+c to interrupt"] },
+              { contains: ["press esc to interrupt"] }, { line_regex: [/opencode.*esc (?:again to )?interrupt/i] },]),
+      r("progress_bar_working", "working", 100, "whole_recent", regex: [/(?:■|⬝){4,}/]),
+      r("footer_idle", "idle", 50, "bottom_non_empty_lines(2)", line_regex: [/ctrl\+p commands\s*\z/]),
+    ].freeze
+
+    # Codex (card 747): herdr's codex manifest (distribution/agent-detection/codex.toml, commit e8d7d97) — its title
+    # rules and blockers as they are; its prompt-marker regions are busyyaks's simpler ones (the bottom rows, where
+    # Codex draws its status above the composer), read on real panes (Codex 0.166.0, scripts/harness-lab):
+    # working "◦ Working (4s • esc to interrupt)", the approval "Press enter to confirm or esc to cancel", idle the
+    # composer "› Ask Codex to do anything" over "? for shortcuts".
+    CODEX_TIMER = /\A(?:[•◦]\s+)?[^\s›•◦■✗✓─].* \((?:\d+[hm] )*\d+s(?: • .+? to interrupt)?\)(?: · .*)?\z/
+    CODEX = [
+      r("osc_title_blocked", "blocked", 1100, "osc_title", contains: ["Action Required"]),
+      r("osc_title_working", "working", 1050, "osc_title", regex: [/(?:\A| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |\z)/]),
+      r("trust_directory", "blocked", 950, "whole_recent",
+        any: [{ contains: ["Do you trust the contents of this directory?"] },
+              { contains: ["Trust this folder?", "Codex can read, edit, and run files here"] },]),
+      r("live_strong_blocker", "blocked", 900, "bottom_non_empty_lines(14)",
+        any: [{ contains: ["press enter to confirm or esc to cancel"] }, { contains: ["enter to submit answer"] },
+              { contains: ["enter to submit all"] }, { contains: ["allow command?"] },]),
+      r("screen_working", "working", 500, "bottom_non_empty_lines(10)", line_regex: [CODEX_TIMER],
+        not: [{ line_regex: [/\AReconnect failed — check the endpoint, then relaunch/] }]),
+      r("composer_idle", "idle", 100, "bottom_non_empty_lines(4)", line_regex: [/\A›\s/], contains: ["? for shortcuts"]),
+    ].freeze
+
     module_function
 
     # rules: a family's manifest (Engines::Family#rules — which engine runs which family is config).

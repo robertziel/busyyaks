@@ -14,7 +14,6 @@ export type DailyDoc = {
   gateway: string;
   model: string;
   agent_model: string;
-  context_length: number;
   runner: Runner;
 };
 export type Revision = { id: number; author: string; at: number };
@@ -38,8 +37,7 @@ export const FIELDS = [
   "gateway",
   "model",
   "agent_model",
-  "context_length",
-] as const;
+] as const; // no context_length: the lead's context window is read from the gateway at each run (card 747)
 export type Field = (typeof FIELDS)[number];
 
 // each field's hint, in the page's language (read when shown)
@@ -59,11 +57,9 @@ export function fieldHint(k: Field): string {
       return t("daily.hintModel");
     case "agent_model":
       return t("daily.hintAgentModel");
-    case "context_length":
-      return t("daily.hintContextLength");
   }
 }
-const INTEGER: readonly Field[] = ["probe_timeout", "context_length"];
+const INTEGER: readonly Field[] = ["probe_timeout"];
 
 export type Draft = {
   fields: Record<Field, string>;
