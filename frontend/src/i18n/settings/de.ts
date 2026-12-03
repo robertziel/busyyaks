@@ -63,7 +63,7 @@ export const de: Translation<typeof en, "de"> = {
   "agents.launchers": "Launcher",
   "agents.launchersGroup": "Launcher von {key}",
   "agents.modelOn": "Modell auf {launcher}",
-  "agents.modelPlaceholder": "Standard von Claude Code",
+  "agents.modelPick": "Modell wählen",
   "agents.launchableTitle":
     "aus = die Launch-Leiste bietet ihn nie an: nur kanban_spawn seines Leads startet einen (ein Worker für eine Karte)",
   "agents.launchable": "in der Launch-Leiste",
@@ -81,6 +81,17 @@ export const de: Translation<typeof en, "de"> = {
   "agents.removeType": "{name} entfernen",
   "agents.launchersHeading": "Launcher · {n}",
   "agents.addLauncher": "Launcher hinzufügen",
+  "agents.launcherModels": "Modelle",
+  "agents.launcherModelsTitle":
+    "die Modell-IDs, die der Harness dieses Launchers ausführt, kommagetrennt – jeder Typ und jeder Subagent wählt sein Modell daraus",
+  "agents.launcherModelsPlaceholder": "IDs, kommagetrennt",
+  "agents.subagentsHeading": "Subagenten-Modelle ({n})",
+  "agents.subagentsHint":
+    "Die Subagenten, die eine Sitzung startet, und das Modell, auf dem jeder bei jedem Launcher läuft. Ein Skill nennt eine Rolle als {{model:<role>}}; ein Start schreibt das hier gewählte Modell. Ein Projekt kann jedes davon in seinem Tab Einstellungen überschreiben.",
+  "agents.colSubagent": "Subagent",
+  "agents.subagentKey": "Subagenten-Schlüssel",
+  "agents.subagentModelOn": "{key} auf {launcher}",
+  "agents.addSubagent": "Subagent hinzufügen",
   "agents.typesHeading": "Agententypen · {n}",
   "agents.typesHint":
     "die Gesichter jedes Typs tragen auf jedem Board seine Farbe · klicken Sie auf eine Kachel, um ihn zu bearbeiten",

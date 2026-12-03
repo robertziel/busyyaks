@@ -8,6 +8,7 @@ require "hanami/prepare"
 require "busyyaks/kanban"
 require "busyyaks/clock"
 require "busyyaks/runtime_settings"
+require "busyyaks/comment_metrics"
 
 db = Busyyaks::Kanban.db
 $stdout.sync = true
@@ -45,6 +46,10 @@ loop do
     end
     n.watch
     gate_guard.check(Busyyaks::Kanban.stale_gates)
+    # each agent comment's run metrics, read by bin/collector off the transcripts → set on the comments
+    cm = Busyyaks::CommentMetrics.sync(Busyyaks::Kanban.store, db)
+    puts "notifier: comment metrics set on #{cm[:set]} comment(s)" if cm[:set].positive?
+    puts "notifier: comment metrics: #{cm[:error]}" if cm[:error]
     last_watch = Busyyaks::Clock.epoch
   end
   sleep t[:notifier_interval_seconds]

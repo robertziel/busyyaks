@@ -28,10 +28,16 @@ before=$(mtime)
 systemctl --user daemon-reload
 systemctl --user enable --now busyyaks-collector.service
 systemctl --user restart busyyaks-collector.service
-# active, and a snapshot written by this start (it writes one before it listens, then every interval)
+# active, and a snapshot written by this start (it writes one before it listens, then every interval). The first one
+# reads agents.collector.transcripts' last 48 h first, which can take longer than 10 s, so the wait follows
+# THIS process: it ends the moment the unit stops or systemd restarts it (another MainPID), and at 300 s at the latest.
+main_pid() { systemctl --user show -p MainPID --value busyyaks-collector.service; }
+pid=$(main_pid)
 fresh() { systemctl --user is-active --quiet busyyaks-collector.service && [ "$(mtime)" -gt "$before" ]; }
-for _ in $(seq 1 20); do
+up() { systemctl --user is-active --quiet busyyaks-collector.service && [ "$(main_pid)" = "$pid" ]; }
+for _ in $(seq 1 600); do
   fresh && break
+  up || break
   sleep 0.5
 done
 if ! fresh; then

@@ -10,6 +10,7 @@ import { at } from "../lib/format";
 import { useTitle } from "../lib/title";
 import { t as tr } from "../i18n/settings";
 import { AgentTile, CreateAgent, TypeDrawer } from "../components/AgentTypes";
+import { SubagentModels } from "../components/SubagentModels";
 import { RULES_PATH, type AgentRulesData } from "../lib/agentRules";
 import {
   changedTypes,
@@ -20,6 +21,9 @@ import {
   invocationIndex,
   invocationLine,
   newLauncher,
+  modelChoices,
+  modelsOf,
+  modelsText,
   fromPreset,
   presetsLeft,
   removeLauncher,
@@ -76,6 +80,15 @@ function LauncherRow({
               : []),
             ...commands.map((c, i) => ({ value: String(i), label: invocationLine(c) })),
           ]}
+        />
+      </label>
+      <label className="as-wide" title={tr("agents.launcherModelsTitle")}>
+        {tr("agents.launcherModels")}{" "}
+        <input
+          value={modelsText(l.models)}
+          placeholder={tr("agents.launcherModelsPlaceholder")}
+          spellCheck={false}
+          onChange={(e) => onChange({ ...l, models: modelsOf(e.target.value) })}
         />
       </label>
       <button type="button" className="btn small stop-btn" onClick={onRemove}>
@@ -246,6 +259,12 @@ export function Settings() {
         </button>
       </section>
 
+      <SubagentModels
+        subagents={draft.subagents}
+        launchers={draft.launchers}
+        onChange={(subagents) => setDraft({ ...draft, subagents })}
+      />
+
       <section className="card as-section">
         <h2>{tr("agents.commandsHeading", { id: data.revision.id })}</h2>
         <table className="as-preview">
@@ -274,6 +293,7 @@ export function Settings() {
         t={editType}
         data={data}
         launchers={launcherKeys}
+        choices={(k, cur) => modelChoices(draft.launchers, k, cur)}
         types={draft.types}
         clash={editing !== null ? clashes[editing] : undefined}
         dirty={dirty}

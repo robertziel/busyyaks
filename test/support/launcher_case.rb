@@ -269,7 +269,12 @@ module LauncherCase
     false
   end
 
+  # no project overrides: a launch carries the project's model overrides; a test that sends its own (or
+  # none at all, to see the refusal: "models" => nil) names the key
+  NO_OVERRIDES = { "id" => nil, "doc" => { "types" => {}, "subagents" => {} } }.freeze
+
   def ask(req)
+    req = { "models" => NO_OVERRIDES }.merge(req) if req["op"] == "launch"
     UNIXSocket.open(File.join(@base, "run/launcher.sock")) do |s|
       s.puts(JSON.generate(req))
       JSON.parse(s.gets)
@@ -305,21 +310,31 @@ module LauncherCase
     end.sort
   end
 
+  # The suite's agent settings with a hermes launcher (its harness runs HERMES_MODEL) that `types` run, and
+  # every subagent's model on it
+  HERMES_MODEL = "hm-1"
+  def hermes_doc(types)
+    hermes = { "key" => "hermes", "label" => "hermes", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
+               "via_shell" => false, "models" => [HERMES_MODEL], }
+    ts = AGENTS["agent_types"].map do |t|
+      next t unless types.include?(t["key"])
+
+      t.merge("launchers" => t["launchers"] + ["hermes"], "model" => t["model"].merge("hermes" => HERMES_MODEL))
+    end
+    subs = AGENTS["subagents"].map { |s| s.merge("model" => s["model"].merge("hermes" => HERMES_MODEL)) }
+    AGENTS.merge("launchers" => AGENTS["launchers"] + [hermes], "agent_types" => ts, "subagents" => subs)
+  end
+
   # A lead of project "fresh" (made by the launcher: trusted) started on a hermes launcher → the launcher's answer.
   # The block runs after the repo exists, before the launch (to put files into it).
   def launch_hermes
     ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
     yield if block_given?
     FileUtils.touch(@hermes)
-    hermes = { "key" => "hermes", "label" => "hermes", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
-               "via_shell" => false, }
     # the lead on hermes (a prompted type; a standalone one has no prompt): every type under it runs hermes too
-    types = AGENTS["agent_types"].map do |t|
-      n = t.merge("launchers" => t["launchers"] + ["hermes"],
-                  "model" => t["model"].is_a?(Hash) ? t["model"].merge("hermes" => nil) : t["model"])
-      t["key"] == "lead" ? n.merge("prompt" => "work on {slug}") : n
-    end
-    doc = AGENTS.merge("launchers" => AGENTS["launchers"] + [hermes], "agent_types" => types)
+    doc = hermes_doc(AGENTS["agent_types"].map { _1["key"] })
+    doc = doc.merge("agent_types" => doc["agent_types"].map {
+ _1["key"] == "lead" ? _1.merge("prompt" => "work on {slug}") : _1 })
     ask("op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "lead", "launcher" => "hermes",
         "lead_key" => LEAD_KEY, "settings" => { "id" => 3, "doc" => doc },
         "vars" => { "slug" => "fresh", "session" => "by_fresh_s", "agent" => "a", "type" => "lead", "cards" => "-" })

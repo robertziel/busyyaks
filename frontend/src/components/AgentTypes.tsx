@@ -130,6 +130,7 @@ function TypeEditor({
   t,
   data,
   launchers,
+  choices,
   types,
   clash,
   onChange,
@@ -137,6 +138,7 @@ function TypeEditor({
   t: TypeDraft;
   data: AgentSettingsData;
   launchers: string[];
+  choices: (launcher: string, current: string) => string[]; // the ids that launcher's harness runs
   types: TypeDraft[];
   clash: string[] | undefined;
   onChange: (t: TypeDraft) => void;
@@ -225,11 +227,10 @@ function TypeEditor({
         {t.launchers.map((k) => (
           <label key={k}>
             {tr("agents.modelOn", { launcher: k })}{" "}
-            <input
+            <ModelSelect
               value={t.models[k] ?? ""}
-              placeholder={tr("agents.modelPlaceholder")}
-              spellCheck={false}
-              onChange={(e) => onChange({ ...t, models: { ...t.models, [k]: e.target.value } })}
+              ids={choices(k, t.models[k] ?? "")}
+              onChange={(v) => onChange({ ...t, models: { ...t.models, [k]: v } })}
             />
           </label>
         ))}
@@ -406,10 +407,36 @@ function Drawer({
   );
 }
 
+// one model of a launcher's harness ("" = none picked yet: the save is refused naming the pair)
+export function ModelSelect({
+  value,
+  ids,
+  onChange,
+  label,
+}: {
+  value: string;
+  ids: string[];
+  onChange: (v: string) => void;
+  label?: string;
+}) {
+  return (
+    <Select
+      value={value}
+      ariaLabel={label}
+      onChange={onChange}
+      options={[
+        ...(value === "" ? [{ value: "", label: tr("agents.modelPick") }] : []),
+        ...ids.map((id) => ({ value: id, label: id })),
+      ]}
+    />
+  );
+}
+
 export function TypeDrawer({
   t,
   data,
   launchers,
+  choices,
   types,
   clash,
   dirty,
@@ -424,6 +451,7 @@ export function TypeDrawer({
   t: TypeDraft | null;
   data: AgentSettingsData;
   launchers: string[];
+  choices: (launcher: string, current: string) => string[];
   types: TypeDraft[];
   clash: string[] | undefined;
   dirty: boolean;
@@ -452,7 +480,15 @@ export function TypeDrawer({
             </button>
           </header>
           <div className="as-drawer-body">
-            <TypeEditor t={t} data={data} launchers={launchers} types={types} clash={clash} onChange={onChange} />
+            <TypeEditor
+              t={t}
+              data={data}
+              launchers={launchers}
+              choices={choices}
+              types={types}
+              clash={clash}
+              onChange={onChange}
+            />
           </div>
           {error && (
             <div className="flash bad as-drawer-err" role="alert">

@@ -145,7 +145,8 @@ CREATE TABLE `card_activity`(
   `created_at` integer NOT NULL,
   `edited_at` integer,
   `by_operator` boolean,
-  `undelivered` boolean
+  `undelivered` boolean,
+  `metrics` text
 );
 CREATE INDEX `card_activity_card_id_index` ON `card_activity`(`card_id`);
 CREATE TABLE `board_labels`(
@@ -531,6 +532,16 @@ CREATE TABLE `session_roles`(
   `role` varchar(255),
   `created_at` integer NOT NULL
 );
+CREATE TABLE `project_models`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `project_slug` varchar(255) NOT NULL,
+  `doc` text NOT NULL,
+  `author` varchar(255) NOT NULL,
+  `created_at` integer NOT NULL
+);
+CREATE INDEX `project_models_project_slug_index` ON `project_models`(
+  `project_slug`
+);
 CREATE TABLE `appearance_settings`(
   `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
   `doc` text NOT NULL,
@@ -606,6 +617,8 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261229667000_session_roles.rb'),
 ('20261229675000_gh_pr_states_head.rb'),
 ('20261230735000_gh_pr_states_title.rb'),
+('20261230744000_agent_models.rb'),
+('20261230744001_comment_metrics.rb'),
 ('20261231752000_appearance_settings.rb'),
 ('20261231752100_layout_settings.rb'),
 ('20261231752200_daily_report_context_from_gateway.rb');

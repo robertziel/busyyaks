@@ -50,7 +50,8 @@ class AgentSettingsTest < Minitest::Test
     assert_includes plain[:argv], "/busyyaks:session", "a type with no prompt still starts on the entry skill"
     local = body[:preview].find { |p| p[:type] == "worker" && p[:launcher] == "localclaude" }
     assert_equal ["bash", "-ic"], local[:argv].first(2)
-    assert_match(/\Alocalclaude --mcp-config .* --plugin-dir .* --remote-control SESSION\z/, local[:argv].last)
+    # model per harness: under the gateway launcher the gateway's own id
+    assert_match(/\Alocalclaude --model gw-large --mcp-config .* --plugin-dir .* --remote-control SESSION\z/, local[:argv].last)
   end
 
   def test_a_save_writes_a_new_revision_that_the_engine_config_runs_at_once
@@ -179,15 +180,17 @@ class AgentSettingsTest < Minitest::Test
     assert_equal %w[lead worker team], S.template["agent_types"].map { |t| t["key"] }
   end
 
-  # the worker's PR subagents (QA + Reviewer) run on haiku, never on the worker's own model — said once, in the
-  # worker's part of the skills busyyaks hands every worker session (skills/busyyaks/agents/worker.md)
-  def test_the_worker_prompt_runs_its_qa_and_reviewer_subagents_on_haiku
+  # each PR subagent the worker dispatches (QA, reviewer, critic, security, design) runs the model the settings give
+  # its role, never the worker's own: the brief names it only as {{model:<role>}} (no model of its own), and the stage
+  # of a launch writes the role's effective id there
+  def test_the_worker_dispatches_each_subagent_on_its_roles_model
     author = File.read(File.expand_path("../../skills/busyyaks/agents/worker.md", __dir__))
-    # the worker names each subagent's skill; each brief, its own file, says the subagent runs on haiku
-    %w[qa reviewer critic].each do |s|
-      assert_match(/dispatch the on-demand `#{s}` skill's/, author, s)
+    %w[qa reviewer critic security design].each do |s|
+      assert_match(/`#{s}` skill's/, author, s)
       brief = File.read(File.expand_path("../../skills/busyyaks/#{s}/SKILL.md", __dir__))
-      assert_match(/Dispatch a fresh subagent with `model: "haiku"`/, brief, s)
+      assert_match(/Dispatch a fresh subagent with `model: "\{\{model:#{s}\}\}"`/, brief, s)
+      assert_equal "Dispatch a fresh subagent with `model: \"sonnet\"`",
+                   Busyyaks::AgentModels.render(brief, SUBAGENT_MODELS)[/Dispatch a fresh subagent with `model: "[^"]+"`/], s
     end
   end
 
@@ -266,7 +269,11 @@ class AgentSettingsTest < Minitest::Test
     assert(body[:presets].all? { _1["opt_in"] == true && _1["launchable"] == false && _1["under"] == "lead" })
     d = doc
     lead = d["agent_types"].find { |t| t["key"] == "lead" }
-    body[:presets].each { |p| d["agent_types"] << Busyyaks::AgentPresets.type(p, launchers: lead["launchers"]) }
+    # a preset names no model of a deployment's harnesses: the page asks one per launcher before the save
+    picked = { "fullclaude" => "sonnet", "localclaude" => "gw-small" }
+    body[:presets].each do |p|
+      d["agent_types"] << Busyyaks::AgentPresets.type(p, launchers: lead["launchers"]).merge("model" => picked)
+    end
     status, out = save(d)
     assert_equal 200, status, out.inspect
     assert_equal %w[copywriter researcher], S.opt_in(out[:doc])

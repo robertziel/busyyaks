@@ -61,7 +61,7 @@ const type = (key: string, over: Partial<AgentType> = {}): AgentType => ({
 });
 const doc = (): AgentDoc => ({
   launchers: [
-    { key: "claude", label: "claude", ...claude },
+    { key: "claude", label: "claude", ...claude, models: ["opus", "sonnet"] },
     {
       key: "old",
       label: "old",
@@ -69,8 +69,10 @@ const doc = (): AgentDoc => ({
       command: "gone",
       args: [],
       via_shell: false,
+      models: ["gw-1"],
     },
   ],
+  subagents: [{ key: "qa", model: { claude: "sonnet", old: "gw-1" } }],
   agent_types: [
     type("lead", {
       launchers: ["claude", "old"],
@@ -107,7 +109,7 @@ describe("rowsFrom", () => {
 
   it("a new row's key never repeats an existing one", () => {
     const d = doc();
-    d.launchers[1] = { key: "hermes", label: "h", ...claude };
+    d.launchers[1] = { key: "hermes", label: "h", ...claude, models: [] };
     const keys = rowsFrom(d, commands).map((r) => r.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain("hermes_2");
@@ -155,9 +157,11 @@ describe("applyRows", () => {
   it("drops the launcher on no allowlist entry, adds the picked commands, the default first", () => {
     const rows = rowsFrom(doc(), commands).map((r) => (r.key === "hermes" ? { ...r, use: true, label: "Hermes" } : r));
     const out = applyRows(doc(), commands, rows, "hermes");
+    // a kept launcher keeps the ids its harness runs; a new one has none yet (the operator lists them on
+    // Settings — the save is refused naming what is missing, nothing is picked here)
     expect(out.launchers).toEqual([
-      { key: "claude", label: "claude", ...claude },
-      { key: "hermes", label: "Hermes", ...hermes },
+      { key: "claude", label: "claude", ...claude, models: ["opus", "sonnet"] },
+      { key: "hermes", label: "Hermes", ...hermes, models: [] },
     ]);
     const lead = out.agent_types[0]!;
     expect(lead.launchers).toEqual(["hermes", "claude"]);
@@ -167,16 +171,18 @@ describe("applyRows", () => {
     const worker = out.agent_types[1]!;
     expect(worker.launchers).toEqual(["hermes", "claude"]);
     expect(worker.under).toBe("lead");
-    expect(worker.model).toBeNull();
+    expect(worker.model).toEqual({ hermes: null, claude: null });
+    // the subagents over the launchers in use: kept ids, a new launcher's null, a dropped one gone
+    expect(out.subagents).toEqual([{ key: "qa", model: { claude: "sonnet", hermes: null } }]);
   });
 
-  it("a model map left with no model is null; one model for all is kept", () => {
+  it("a model map keeps each launcher still in use; one model for all is kept on each", () => {
     const d = doc();
     d.agent_types[0]!.model = { claude: null, old: "x" };
     d.agent_types[1]!.model = "sonnet";
     const out = applyRows(d, commands, rowsFrom(d, commands), "claude");
-    expect(out.agent_types[0]!.model).toBeNull();
-    expect(out.agent_types[1]!.model).toBe("sonnet");
+    expect(out.agent_types[0]!.model).toEqual({ claude: null });
+    expect(out.agent_types[1]!.model).toEqual({ claude: "sonnet" });
     expect(out.agent_types[0]!.launchers).toEqual(["claude"]);
   });
 
@@ -428,8 +434,12 @@ describe("typeChanges", () => {
 
   it("an untouched page changes nothing", () => {
     const d: AgentDoc = {
-      launchers: [{ key: "claude", label: "claude", ...claude }],
-      agent_types: [type("lead"), type("worker", { under: "lead" })],
+      launchers: [{ key: "claude", label: "claude", ...claude, models: ["opus"] }],
+      agent_types: [
+        type("lead", { model: { claude: "opus" } }),
+        type("worker", { under: "lead", model: { claude: "opus" } }),
+      ],
+      subagents: [{ key: "qa", model: { claude: "opus" } }],
     };
     const rows = rowsFrom(d, commands);
     const out = applyRows(d, commands, rows, defaultFrom(d, rows));

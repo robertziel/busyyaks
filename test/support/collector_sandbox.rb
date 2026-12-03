@@ -79,7 +79,8 @@ module CollectorSandbox
       "reap_protect" => [], "auth" => { "provider" => "none" },
       "agents" => { "collector" => { "snapshot" => File.join(@coll, "sessions.json"),
                                      "read_socket" => File.join(@coll, "read.sock"), "tmux_timeout_seconds" => 2,
-                                     "answer_timeout_seconds" => 9, } },
+                                     "answer_timeout_seconds" => 9,
+                                     "transcripts" => [File.join(@coll, "transcripts")], } },
       "terminal" => { "public_host" => "deny", "max_open" => 4 },
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
@@ -187,6 +188,7 @@ module CollectorSandbox
   def plain_launch(session)
     launcher("op" => "launch", "path" => "/projects/app", "session" => session, "type" => "plain",
              "launcher" => "fullclaude", "settings" => { "id" => 1, "doc" => AGENTS },
+             "models" => { "id" => nil, "doc" => { "types" => {}, "subagents" => {} } }, # none overridden
              "vars" => { "slug" => "app", "session" => session, "agent" => "a", "type" => "plain", "cards" => "-" })
   end
 end

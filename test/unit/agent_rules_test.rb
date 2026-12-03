@@ -94,7 +94,7 @@ class AgentRulesTest < Minitest::Test
     sel, = S.plan!(checkout: @checkout, repo: @checkout, type: type, types: types, settings: @skills,
                    trust_refusal: "not trusted")
     stage = File.join(@root, "stage-#{type}")
-    S.stage!(sel, stage, S.delivery("claude_code"))
+    S.stage!(sel, stage, S.delivery("claude_code"), subagents: SUBAGENT_MODELS)
     File.read(File.join(stage, "skills/session/SKILL.md"))
   end
 
@@ -113,7 +113,8 @@ class AgentRulesTest < Minitest::Test
     entry = entry_skill("lead")
     at = lead[:start].map do |p|
       text = File.read(File.join(@checkout, p)).sub(/\A---\n.*?^---\n/m, "").strip
-      entry.index(text) || flunk("#{p} is not in the staged entry skill")
+      # as staged: each {{model:<role>}} written as the role's id
+      entry.index(Busyyaks::AgentModels.render(text, SUBAGENT_MODELS)) || flunk("#{p} is not in the staged entry skill")
     end
     assert_equal at.sort, at, "the page's order is the entry skill's"
     assert_equal %w[critic design qa reviewer security deploy-flow], lead[:on_demand]

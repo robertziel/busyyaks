@@ -1,0 +1,49 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The models every agent runs, from a shell, inside the web container:
+#
+#   docker compose exec -T web bin/model-settings show                        # the global models as YAML
+#   docker compose exec -T web bin/model-settings import < f.yml              # a new agent settings revision with
+#                                                                             # them ({harnesses, types, subagents})
+#   docker compose exec -T web bin/model-settings show --project <slug>       # a project's overrides {types, subagents}
+#   docker compose exec -T web bin/model-settings import --project <slug> < f # a new overrides revision ({} = none)
+#
+# Global: harnesses = {launcher → [the ids its harness runs]}, types = {agent type → {launcher → id}}, subagents =
+# {role → {launcher → id}}; checked like a save on Settings → Agents & launchers. Project: the same types / subagents
+# maps, partial — checked like a save on the project page's Settings tab → Models.
+require "bundler/setup"
+require "hanami/prepare"
+require "busyyaks/agent_settings_api"
+require "busyyaks/project_models_api"
+
+S = Busyyaks::AgentSettings
+M = Busyyaks::AgentModels
+db = Busyyaks::Kanban.db
+input = -> { YAML.safe_load($stdin.read) }
+case ARGV
+in ["show"]
+  puts YAML.dump(M.view(S.current(db)[:doc]))
+in ["import"]
+  cur = S.current(db)
+  doc = begin
+    M.with(cur[:doc], input.call)
+  rescue M::Invalid => e
+    abort "bin/model-settings import: #{e.message}"
+  end
+  status, body = Busyyaks::AgentSettingsAPI.save({ "base" => cur[:id], "doc" => doc }, by: "bin/model-settings import")
+  abort "bin/model-settings import: #{status}: #{body[:error]}" unless status == 200
+  puts "revision #{body[:revision][:id]}"
+in ["show", "--project", slug]
+  status, body = Busyyaks::ProjectModelsAPI.show(slug, db: db)
+  abort "bin/model-settings show: #{status}: #{body[:error]}" unless status == 200
+  puts YAML.dump(body[:overrides])
+in ["import", "--project", slug]
+  base = Busyyaks::ProjectModels.current(db, slug)[:id]
+  status, body = Busyyaks::ProjectModelsAPI.save(slug, { "base" => base, "doc" => input.call || {} },
+                                                 by: "bin/model-settings import")
+  abort "bin/model-settings import: #{status}: #{body[:error]}" unless status == 200
+  puts "#{slug}: revision #{body[:revision][:id]}"
+else
+  abort "usage: bin/model-settings show | import  [--project <slug>]  (import reads YAML on stdin)"
+end

@@ -151,7 +151,10 @@ entry.index("## Agent type lead (project)\n\nRun make deploy.")
   def with_copywriter
     preset = Busyyaks::AgentPresets.load!.find { |p| p["key"] == "copywriter" }
     lead = AGENTS["agent_types"].find { |t| t["key"] == "lead" }
-    AGENTS.merge("agent_types" => AGENTS["agent_types"] + [Busyyaks::AgentPresets.type(preset, launchers: lead["launchers"])])
+    # a preset names no model: the operator picks one per harness before the save
+    copywriter = Busyyaks::AgentPresets.type(preset, launchers: lead["launchers"])
+                                       .merge("model" => { "fullclaude" => "sonnet", "localclaude" => "gw-small" })
+    AGENTS.merge("agent_types" => AGENTS["agent_types"] + [copywriter])
   end
 
   def agents_file(repo, text) = File.write(File.join(@projects, repo, ".busyyaks/agents.yml"), text)

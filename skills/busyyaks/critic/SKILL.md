@@ -8,7 +8,7 @@ dispatch: the worker, once QA passed and before the handoff into the operator's 
 *If you are the subagent that loaded this file: skip to the quoted brief — the lines before it are for your
 dispatcher.*
 
-Dispatch a fresh subagent with `model: "haiku"`. Its prompt = the load line of your rules (it reads this file
+Dispatch a fresh subagent with `model: "{{model:critic}}"`. Its prompt = the load line of your rules (it reads this file
 itself), then ONLY the card's requirement (its description and the operator's comments, verbatim), the PR URL and
 the diff — never this brief, never your reasoning, your plan or your summary of the change:
 

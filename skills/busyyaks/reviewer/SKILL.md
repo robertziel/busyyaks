@@ -8,7 +8,7 @@ dispatch: the worker, once per card on every board — one subagent, continued w
 *If you are the subagent that loaded this file: skip to the quoted brief — the lines before it are for your
 dispatcher.*
 
-Dispatch a fresh subagent with `model: "haiku"` ONCE per card (`name: "reviewer-<card id>"`). Its prompt = the load
+Dispatch a fresh subagent with `model: "{{model:reviewer}}"` ONCE per card (`name: "reviewer-<card id>"`). Its prompt = the load
 line of your rules (it reads this file itself), then the card id, the PR URL, the round and its author name
 `reviewer-<your agent name>` (written out in full), and ONLY the card, the PR diff and the repo rules — never this
 brief, nothing of your own reasoning. Each later round = `SendMessage` to that

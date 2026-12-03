@@ -222,7 +222,7 @@ class SkillsTest < Minitest::Test
     assert_equal [["project", "replace", ["busyyaks"]]], sel.parts.map { [_1.source, _1.mode, _1.replaces] }
     assert_equal [{ kind: "agent", path: "skills/busyyaks/agents/lead.md", source: "busyyaks", by: "project" }],
                  sel.replaced
-    entry = S.entry_body(sel, S::ClaudeCode.new)
+    entry = S.entry_body(sel, S::ClaudeCode.new, subagents: {})
     assert_includes entry, "## Agent type lead (project, replaces busyyaks)\n\nONLY the project's lead rule"
     refute_includes entry, "Do the lead things.", "busyyaks's lead.md is not staged"
     assert_includes entry, "Body of core.", "core is never replaced"
@@ -264,7 +264,7 @@ class SkillsTest < Minitest::Test
                  comp[:start].map { _1.values_at(:path, :replaced_by) }
     assert_equal [["busyyaks", "deployment", nil], ["deployment", "project", nil], ["project", nil, "deployment"]],
                  comp[:on_demand].map { _1.values_at(:source, :replaced_by, :replaces) }
-    entry = S.entry_body(sel, S::ClaudeCode.new)
+    entry = S.entry_body(sel, S::ClaudeCode.new, subagents: {})
     assert_includes entry, "- `busyyaks:reviewer` (project, replaces deployment's): about reviewer"
   end
 
@@ -344,7 +344,7 @@ class SkillsTest < Minitest::Test
     agent(pdir, "worker", "project worker rule\n")
     sel, = plan(type: type)
     dest = File.join(@tmp, "stage/s1")
-    [dest, S.stage!(sel, dest, delivery)]
+    [dest, S.stage!(sel, dest, delivery, subagents: {})]
   end
 
   # a project ROLE (the repo's .busyyaks/agents.yml roles) = its type's parts + the role's brief, the project
@@ -361,7 +361,7 @@ class SkillsTest < Minitest::Test
                           role: "changelog")
     assert_equal "loaded", status
     assert_equal [%w[worker busyyaks], %w[changelog project]], sel.parts.map { [_1.type, _1.source] }
-    entry = S.entry_body(sel, S::ClaudeCode.new)
+    entry = S.entry_body(sel, S::ClaudeCode.new, subagents: {})
     assert_includes entry, "## Agent role changelog (project)\n\nWrite one changelog entry."
     # over the entry skill's limit: the refusal names the role's brief too (QA round 4)
     tight = S.settings!("max_bytes" => 65_536, "max_start_bytes" => 40, "project" => "allow", "local_dir" => nil)
@@ -601,6 +601,49 @@ e.message)
     refused(%r{agents/lead.md:2: }) { load_own }
   end
 
+  # a skill names no model of its own — a subagent's model is the settings', written by the stage — in any
+  # layer, any file, refused with the file and line; a {{model:<role>}} must name a role key
+  def test_a_skill_that_names_a_model_is_refused_with_file_and_line
+    dir = own
+    ["Dispatch it with `model: \"haiku\"`.", "run it on Sonnet", "use opus here", "model: 'x'",
+"claude-opus-5-5",].each do |line|
+      File.write(File.join(dir, "reviewer/SKILL.md"), "---\nname: reviewer\ndescription: d\n---\nok\n#{line}\n")
+      refused(%r{reviewer/SKILL.md:6: names a model}) { load_own }
+    end
+    File.write(File.join(dir, "reviewer/SKILL.md"), "---\nname: reviewer\ndescription: d\n---\n`model: \"{{model:Bad}}\"`\n")
+    refused(%r{reviewer/SKILL.md: \{\{model:Bad\}\}: a subagent key must match}) { load_own }
+    File.write(File.join(dir, "reviewer/SKILL.md"), "---\nname: reviewer\ndescription: d\n---\nok\n")
+    agent(dir, "lead", "fine\nArm one Haiku supervisor\n")
+    refused(%r{agents/lead.md:2: names a model}) { load_own }
+    agent(pdir, "worker", "model: \"sonnet\"\n")
+    agent(dir, "lead")
+    refused(%r{\.busyyaks/skills/agents/worker.md:1: names a model}) { plan(type: "worker") }
+  end
+
+  # the stage writes each role's effective id where a skill says {{model:<role>}}, lists the table in the
+  # entry skill, and refuses (nothing staged) a placeholder naming a role the session has no model for
+  def test_the_stage_writes_each_subagents_model_and_refuses_an_unknown_role
+    dir = own
+    File.write(File.join(dir, "reviewer/SKILL.md"),
+"---\nname: reviewer\ndescription: d\n---\n`model: \"{{model:reviewer}}\"`\n")
+    File.write(File.join(dir, "reviewer/more.md"), "QA on {{model:qa}}\n")
+    agent(dir, "worker", "Supervisor on {{model:supervisor}}.\n")
+    sel, = plan(type: "worker")
+    dest = File.join(@tmp, "stage/s1")
+    S.stage!(sel, dest, S::ClaudeCode.new, subagents: { "reviewer" => "sonnet", "qa" => "gw-small", "supervisor" => "haiku" })
+    rev = File.read(File.join(S::ClaudeCode.new.skill_dir(dest, "reviewer"), "SKILL.md"))
+    assert_includes rev, '`model: "sonnet"`'
+    assert_equal "QA on gw-small\n", File.read(File.join(S::ClaudeCode.new.skill_dir(dest, "reviewer"), "more.md"))
+    entry = File.read(File.join(S::ClaudeCode.new.skill_dir(dest, S::ENTRY), "SKILL.md"))
+    assert_includes entry, "Supervisor on haiku."
+    assert_includes entry, "## Subagent models"
+    assert_includes entry, "| reviewer | `sonnet` |"
+    refute_includes entry, "{{model:"
+    refused(/\{\{model:qa\}\}: no subagent qa \(reviewer, supervisor\)/) do
+      S.stage!(sel, dest, S::ClaudeCode.new, subagents: { "reviewer" => "sonnet", "supervisor" => "haiku" })
+    end
+  end
+
   # the lead's skill forbids Backlog work (the engine refuses it too) and reads "push tickets" as the cards
   # already past Backlog; it reaches every lead's entry skill
   def test_the_lead_never_prioritises_backlog_work
@@ -611,7 +654,7 @@ e.message)
   end
 
   def test_the_repos_own_skills_hold_no_shell_inline
-    S.busyyaks!(ROOT, types: TYPES, settings: SET) # refuses a !` line
+    S.busyyaks!(ROOT, types: TYPES, settings: SET) # refuses a !` line and a model named
     Dir.glob(File.join(ROOT, "{skills,skills-local,.busyyaks/skills}/**/*.md")).each { |f| refute_match(/!`/, File.read(f), f) }
   end
 

@@ -53,6 +53,10 @@ reap_protect: []
 #                 hung tmux is killed and that request answers the error. answer_timeout_seconds (Integer, required,
 #                 above 4 × tmux_timeout_seconds: a send is 4 tmux calls): bin/launcher's and `yaks doctor`'s
 #                 deadline on the collector's whole answer — a collector that does not answer is refused by name.
+#                 transcripts (a list of absolute dirs, required; [] = read none): where Claude Code writes its session
+#                 transcripts — `<its config dir>/projects`, one entry per config dir a launcher runs with (e.g. a
+#                 second CLAUDE_CONFIG_DIR). bin/collector reads each agent comment's run there (model, tokens,
+#                 duration, tool calls: the chip on the comment); nothing else of them leaves the host.
 #                 `collector: none` = this box runs none: no agents sidebar, no session states on cards, no Clear idle,
 #                 no subagent list, no typing card comments or answers into sessions, no spotting a session stuck
 #                 on a dialog before anyone comments (each says so where it shows); the dashboard, scanner, MCP,
@@ -63,6 +67,7 @@ agents:
     read_socket: /home/you/.local/state/busyyaks/collector/read.sock
     tmux_timeout_seconds: 5
     answer_timeout_seconds: 30
+    transcripts: [/home/you/.claude/projects]
   # collector: none
 # terminal:      an agent session's live terminal in the dashboard (the Agents sidebar's Open terminal, a card's
 #                Terminals): its tmux pane in the browser, read-only until you press Take control. The screen and your

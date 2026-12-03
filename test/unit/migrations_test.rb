@@ -37,6 +37,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_COMMENT_ACTIONS = 20_261_225_612_000 # the last migration before v18 (comment actions)
   BEFORE_PARKED = 20_261_225_613_000 # the last migration before v19 (parked exits are the operator's)
   BEFORE_GATEWAY_CONTEXT = 20_261_231_752_100 # the last migration before the daily report's context from the gateway
+  BEFORE_AGENT_MODELS = 20_261_229_675_000 # the last migration before the models per harness
 
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
   # <POSTGRES_DB>_mig created on the same server (the CI role has CREATEDB) and dropped after each test.
@@ -367,6 +368,49 @@ class MigrationsTest < Minitest::Test
     migrate
     assert_equal n, @db[:daily_report_settings].count
     assert_equal "op", @db[:daily_report_settings].reverse(:id).first[:author]
+  end
+
+  # engine v20 — a comment's run metrics; the rollback drops the column (re-read from the transcripts)
+  def test_v20_adds_the_comment_metrics_and_the_rollback_drops_them
+    migrate(20_261_230_744_000)
+    refute_includes @db.schema(:card_activity).map(&:first), :metrics
+    migrate
+    assert_includes @db.schema(:card_activity).map(&:first), :metrics
+    migrate(20_261_230_744_000)
+    refute_includes @db.schema(:card_activity).map(&:first), :metrics
+  end
+
+  # an existing install's newest revision gets each launcher's `models` and the subagents as a NEW revision —
+  # the lists empty and every subagent's model null (a deployment's ids are not knowable here: its launches are refused
+  # per pair until the operator sets them); the overrides table is made; the rollback brings the old revision back
+  def test_existing_agent_settings_get_the_model_keys_as_a_new_revision_and_overrides_a_table
+    migrate(BEFORE_AGENT_MODELS)
+    refute @db.table_exists?(:project_models)
+    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
+    old = fixture.except("subagents").merge("launchers" => fixture["launchers"].map { |l| l.except("models") })
+    @db[:agent_settings].insert(doc: JSON.generate(old), author: "op", created_at: 1)
+    migrate
+    assert @db.table_exists?(:project_models)
+    newest = @db[:agent_settings].reverse(:id).first
+    assert_equal "migration 20261230744000 (models per harness: launcher models + subagents)", newest[:author]
+    doc = JSON.parse(newest[:doc])
+    assert_equal [[]] * 2, doc["launchers"].map { |l| l["models"] }
+    assert_equal %w[qa reviewer critic security design audit supervisor], doc["subagents"].map { |s| s["key"] }
+    assert(doc["subagents"].all? { |s| s["model"] == { "fullclaude" => nil, "localclaude" => nil } })
+    assert_equal old["agent_types"], doc["agent_types"], "the types' models stay as they were"
+    later = @db[:agent_settings].insert(doc: newest[:doc], author: "op", created_at: 3)
+    e = assert_raises(StandardError) { migrate(BEFORE_AGENT_MODELS) }
+    assert_match(/rollback refused: 1 agent settings revision\(s\) saved after migration 20261230744000/, e.message)
+    @db[:agent_settings].where(id: later).delete
+    migrate(BEFORE_AGENT_MODELS)
+    back = @db[:agent_settings].reverse(:id).first
+    assert_equal old, JSON.parse(back[:doc])
+    refute @db.table_exists?(:project_models)
+    # a newest revision that has the keys already (a fresh install's template): up writes nothing
+    @db[:agent_settings].insert(doc: JSON.generate(fixture), author: "op", created_at: 4)
+    n = @db[:agent_settings].count
+    migrate
+    assert_equal n, @db[:agent_settings].count, "a revision with the model keys is left alone: no new row"
   end
 
   # 2026-11-25, the operator: "what's sub team? where is lead?" — the lead's rules were titled "Launch" (its label was

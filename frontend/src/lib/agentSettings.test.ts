@@ -14,6 +14,10 @@ import {
   fromPreset,
   invocationIndex,
   invocationLine,
+  modelChoices,
+  modelsOf,
+  modelsText,
+  newSubagent,
   newLauncher,
   newType,
   presetsLeft,
@@ -37,15 +41,25 @@ const doc: AgentDoc = {
       command: "claude",
       args: ["--permission-mode", "bypassPermissions"],
       via_shell: false,
+      models: ["opus", "sonnet"],
     },
-    { key: "local", label: "local", kind: "claude_code", command: "localclaude", args: [], via_shell: true },
+    {
+      key: "local",
+      label: "local",
+      kind: "claude_code",
+      command: "localclaude",
+      args: [],
+      via_shell: true,
+      models: ["gw-1"],
+    },
   ],
+  subagents: [{ key: "qa", model: { fullclaude: "sonnet", local: "gw-1" } }],
   agent_types: [
     {
       key: "lead",
       label: "Launch",
       launchers: ["fullclaude", "local"],
-      model: null,
+      model: { fullclaude: "opus", local: "gw-1" },
       prompt: "for {slug}",
       agent_name: "claude-{session}",
       session_name: "{slug}_teamlead",
@@ -97,12 +111,14 @@ describe("agent settings form", () => {
     expect("launchable" in out[1]!).toBe(false);
   });
 
-  it("a model is null when no launcher sets one, else a map naming exactly the type's launchers", () => {
+  // always a map naming exactly the type's launchers; one not picked is null (the save refuses it, naming it)
+  it("a model is a map naming exactly the type's launchers; a launcher with none picked is null", () => {
     const d = toDraft(doc);
     d.types[0]!.models.local = " sonnet ";
+    d.types[0]!.models.fullclaude = "";
     expect(fromDraft(d).agent_types[0]!.model).toEqual({ fullclaude: null, local: "sonnet" });
     d.types[1]!.models = { fullclaude: "", local: "" };
-    expect(fromDraft(d).agent_types[1]!.model).toBeNull();
+    expect(fromDraft(d).agent_types[1]!.model).toEqual({ fullclaude: null, local: null });
   });
 
   it("a one-value model becomes the same value per launcher", () => {
@@ -136,6 +152,27 @@ describe("agent settings form", () => {
     expect(x.types.map((t) => t.launchers)).toEqual([["fullclaude"], ["fullclaude"]]);
   });
 
+  // a launcher lists the ids its harness runs; a type / subagent picks its model from them
+  it("a launcher's models are trimmed ids; each type and subagent picks from its launcher's list", () => {
+    // the field keeps what is typed (a trailing space mid-word); the save trims and drops the empty ones
+    expect(modelsText(modelsOf("opus, sonnet "))).toBe("opus, sonnet ");
+    const d = toDraft(doc);
+    d.launchers[0]!.models = modelsOf(" opus, sonnet ,,haiku ");
+    expect(fromDraft(d).launchers[0]!.models).toEqual(["opus", "sonnet", "haiku"]);
+    d.launchers[0]!.models = ["opus", "sonnet"];
+    expect(modelChoices(d.launchers, "fullclaude", "")).toEqual(["opus", "sonnet"]);
+    // an id the list dropped since is still shown (the save refuses it, naming it), never swapped for another
+    expect(modelChoices(d.launchers, "local", "gone")).toEqual(["gw-1", "gone"]);
+    expect(modelChoices(d.launchers, "nope", "")).toEqual([]);
+    expect(fromDraft(d).subagents).toEqual([{ key: "qa", model: { fullclaude: "sonnet", local: "gw-1" } }]);
+    expect(newSubagent(d.launchers)).toEqual({ key: "", models: { fullclaude: "", local: "" } });
+  });
+
+  it("renaming or removing a launcher follows through every subagent", () => {
+    expect(renameLauncher(toDraft(doc), 0, "claude").subagents[0]!.models).toEqual({ local: "gw-1", claude: "sonnet" });
+    expect(removeLauncher(toDraft(doc), 1).subagents[0]!.models).toEqual({ fullclaude: "sonnet" });
+  });
+
   it("a launcher is one of the host's invocations: matched exactly, picked whole, new = the first", () => {
     const allow: Invocation[] = [
       { kind: "claude_code", command: "claude", args: ["--permission-mode", "bypassPermissions"], via_shell: false },
@@ -156,7 +193,7 @@ describe("agent settings form", () => {
       ["chat"],
       false,
     ]);
-    expect(newLauncher(allow)).toEqual({ key: "", label: "", ...allow[0]! });
+    expect(newLauncher(allow)).toEqual({ key: "", label: "", ...allow[0]!, models: [] });
     expect(invocationLine(allow[1]!)).toBe("Claude Code · localclaude (via shell)");
     expect(invocationLine(allow[2]!)).toBe("hermes · hermes chat");
   });

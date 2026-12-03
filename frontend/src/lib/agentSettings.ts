@@ -12,7 +12,11 @@ export type Launcher = {
   command: string;
   args: string[];
   via_shell: boolean;
+  // the model ids its harness runs (busyyaks's key): every model a type or subagent names for it is one
+  models: string[];
 };
+// a subagent role a session dispatches (qa, reviewer, …) and its model on every launcher (harness)
+export type Subagent = { key: string; model: Record<string, string | null> };
 export type Model = string | null | Record<string, string | null>;
 export type AgentType = {
   key: string;
@@ -44,7 +48,7 @@ export type AgentType = {
 export type Preset = Omit<AgentType, "launchers" | "description"> & { description: string };
 // one host-allowlisted invocation: a launcher must equal one of them (its key and label are the dashboard's)
 export type Invocation = { kind: string; command: string; args: string[]; via_shell: boolean };
-export type AgentDoc = { launchers: Launcher[]; agent_types: AgentType[] };
+export type AgentDoc = { launchers: Launcher[]; agent_types: AgentType[]; subagents: Subagent[] };
 export type Revision = { id: number; author: string; at: number };
 export type PreviewRow = { type: string; launcher: string; model: string | null; argv: string[] };
 export type AgentSettingsData = {
@@ -62,7 +66,7 @@ export type AgentSettingsData = {
 // the engine's FIXED column types (agents_kanban ColumnTypes): what `takes` names
 export const COLUMN_TYPES = ["parked", "queued", "working", "review", "gate", "done", "cancelled"] as const;
 
-// In the form a type's model is always one field per launcher it runs ("" = Claude Code's own choice).
+// In the form a type's model is always one field per launcher it runs ("" = none chosen: the save is refused naming it).
 export type TypeDraft = Omit<
   AgentType,
   "model" | "prompt" | "under" | "standalone" | "launchable" | "launch_label" | "opt_in" | "color" | "description"
@@ -78,7 +82,9 @@ export type TypeDraft = Omit<
   prompt: string;
   under: string; // "" = runs on its own
 };
-export type Draft = { launchers: Launcher[]; types: TypeDraft[] };
+// a subagent in the form — its model per launcher key ("" = none chosen)
+export type SubagentDraft = { key: string; models: Record<string, string> };
+export type Draft = { launchers: Launcher[]; types: TypeDraft[]; subagents: SubagentDraft[] };
 
 const modelOf = (m: Model, launcher: string): string => {
   if (m === null) return "";
@@ -88,7 +94,11 @@ const modelOf = (m: Model, launcher: string): string => {
 
 export function toDraft(doc: AgentDoc): Draft {
   return {
-    launchers: doc.launchers.map((l) => ({ ...l, args: [...l.args] })),
+    launchers: doc.launchers.map((l) => ({ ...l, args: [...l.args], models: [...(l.models ?? [])] })),
+    subagents: (doc.subagents ?? []).map((s) => ({
+      key: s.key,
+      models: Object.fromEntries(doc.launchers.map((l) => [l.key, s.model[l.key] ?? ""])),
+    })),
     types: doc.agent_types.map((t) => ({
       key: t.key,
       label: t.label,
@@ -112,12 +122,14 @@ export function toDraft(doc: AgentDoc): Draft {
   };
 }
 
-// null when no launcher sets one; else a map naming exactly the type's launchers (the engine's rule)
+// a map naming exactly the type's launchers (the engine's rule); "" → null, which the save refuses naming the pair
 function modelFrom(t: TypeDraft): Model {
-  const vals = t.launchers.map((l) => (t.models[l] ?? "").trim());
-  if (vals.every((v) => v === "")) return null;
-  return Object.fromEntries(t.launchers.map((l, i) => [l, vals[i] === "" ? null : vals[i]!]));
+  return Object.fromEntries(t.launchers.map((l) => [l, (t.models[l] ?? "").trim() || null]));
 }
+
+// a launcher's models field: the ids as typed, split at commas (kept as typed until the save trims them)
+export const modelsOf = (text: string): string[] => text.split(",").map((s) => s.trimStart());
+export const modelsText = (ids: string[]): string => ids.join(", ");
 
 export function fromDraft(d: Draft): AgentDoc {
   return {
@@ -128,6 +140,11 @@ export function fromDraft(d: Draft): AgentDoc {
       command: l.command.trim(),
       args: [...l.args],
       via_shell: l.via_shell,
+      models: l.models.map((m) => m.trim()).filter((m) => m !== ""),
+    })),
+    subagents: d.subagents.map((s) => ({
+      key: s.key.trim(),
+      model: Object.fromEntries(d.launchers.map((l) => [l.key.trim(), (s.models[l.key] ?? "").trim() || null])),
     })),
     agent_types: d.types.map((t) => {
       const out: AgentType = {
@@ -171,7 +188,11 @@ export function renameLauncher(d: Draft, i: number, key: string): Draft {
     const models = Object.fromEntries(ls.map((l) => [l, l === key ? (t.models[old] ?? "") : (t.models[l] ?? "")]));
     return { ...t, launchers: ls, models };
   });
-  return { launchers, types };
+  const subagents = d.subagents.map((s) => {
+    const { [old]: was = "", ...rest } = s.models;
+    return { ...s, models: { ...rest, [key]: was } };
+  });
+  return { launchers, types, subagents };
 }
 
 // Removing a launcher drops it from every type.
@@ -180,7 +201,24 @@ export function removeLauncher(d: Draft, i: number): Draft {
   return {
     launchers: d.launchers.filter((_, j) => j !== i),
     types: d.types.map((t) => (t.launchers.includes(key) ? toggleLauncher(t, key, false) : t)),
+    subagents: d.subagents.map((s) => ({
+      ...s,
+      models: Object.fromEntries(Object.entries(s.models).filter(([k]) => k !== key)),
+    })),
   };
+}
+
+// a new subagent role (its key typed in, a model per launcher picked) and one taken out
+export const newSubagent = (launchers: Launcher[]): SubagentDraft => ({
+  key: "",
+  models: Object.fromEntries(launchers.map((l) => [l.key, ""])),
+});
+
+// the model choices of one launcher: the ids its harness runs, plus the current value when the list lacks it (shown
+// so the form never hides what the revision says — the save refuses it, naming the pair)
+export function modelChoices(launchers: Launcher[], key: string, current: string): string[] {
+  const ids = (launchers.find((l) => l.key === key)?.models ?? []).map((m) => m.trim()).filter((m) => m !== "");
+  return current && !ids.includes(current) ? [...ids, current] : ids;
 }
 
 const sameInvocation = (a: Invocation, b: Invocation) =>
@@ -207,7 +245,7 @@ export const withInvocation = (l: Launcher, c: Invocation): Launcher => ({
 
 // a new launcher is the host's first invocation; its key and label are typed in
 export const newLauncher = (commands: Invocation[]): Launcher =>
-  withInvocation({ key: "", label: "", ...commands[0]!, args: [] }, commands[0]!);
+  withInvocation({ key: "", label: "", ...commands[0]!, args: [], models: [] }, commands[0]!);
 
 export const newType = (launchers: Launcher[]): TypeDraft => ({
   key: "",
@@ -251,7 +289,7 @@ export function fromPreset(d: Draft, p: Preset): TypeDraft {
     opt_in: p.opt_in,
     description: p.description,
   };
-  return toDraft({ launchers: d.launchers, agent_types: [type] }).types[0]!;
+  return toDraft({ launchers: d.launchers, agent_types: [type], subagents: [] }).types[0]!;
 }
 
 // the presets not in the draft yet (by key)

@@ -24,6 +24,7 @@ require_relative "../lib/busyyaks/agent_collector"
 require_relative "../lib/busyyaks/engines"
 require_relative "../lib/busyyaks/private_socket"
 require_relative "../lib/busyyaks/collector"
+require_relative "../lib/busyyaks/collector/transcripts"
 require_relative "../vendor/agents_kanban/ruby/lib/agents_kanban/session_dialog"
 require_relative "../lib/busyyaks/trust_dialog"
 
@@ -120,18 +121,29 @@ end
 TMUX = Busyyaks::Collector::Tmux.new(dir: Busyyaks::Collector::Tmux.dir_for(ENV, Process.uid), uid: Process.uid,
                                      runner: RUN_TMUX, timeout: PATHS.tmux_timeout_seconds)
 
+# each agent comment's run, read off the transcripts agents.collector.transcripts names → the snapshot's
+# comment_metrics {comment id → metrics}; a read that fails is null + comment_metrics_error (never the last good kept)
+TRANSCRIPTS = Busyyaks::Collector::Transcripts.new(PATHS.transcripts)
+def comment_metrics
+  { "comment_metrics" => TRANSCRIPTS.scan(Busyyaks::Clock.epoch).transform_keys(&:to_s), "comment_metrics_error" => nil }
+rescue StandardError => e
+  { "comment_metrics" => nil, "comment_metrics_error" => "transcripts: #{e.class}: #{e.message.scrub}"[0, 300] }
+end
+
 # one snapshot; a bug here SHOWS as the snapshot's error with no sessions, never an old list kept — that includes a
 # snapshot JSON cannot encode (a name tmux handed over that is not UTF-8): checked here, inside the rescue
 def collect
   rows, error = TMUX.rows
   snap, targets = Busyyaks::Collector::Snapshot.build(rows, procfs: PROCFS, families: FAMILIES,
                                                             interval_s: Busyyaks::Collector::INTERVAL_S, error: error)
+  snap = snap.merge(comment_metrics)
   JSON.generate(snap)
   [snap, targets]
 rescue StandardError => e
   [{ "version" => Busyyaks::Collector::Snapshot::VERSION, "generated_at" => Busyyaks::Clock.now.to_f,
      "host" => Socket.gethostname, "interval_s" => Busyyaks::Collector::INTERVAL_S,
-     "error" => "collector: #{e.class}: #{e.message.scrub}"[0, 300], "sessions" => [], }, {},]
+     "error" => "collector: #{e.class}: #{e.message.scrub}"[0, 300], "sessions" => [],
+     "comment_metrics" => nil, "comment_metrics_error" => "the snapshot failed: #{e.class}", }, {},]
 end
 
 if ONCE

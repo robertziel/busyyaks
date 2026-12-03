@@ -87,7 +87,7 @@ class ProjectAgentRulesTest < Minitest::Test
     sel, status = S.plan!(checkout: ROOT, repo: repo(slug), type: type, types: types, settings: settings,
                           trust_refusal: trust_refusal)
     stage = File.join(@root, "stages", "#{slug}_#{type}_#{delivery.class.name.split('::').last}")
-    receipt = S.stage!(sel, stage, delivery)
+    receipt = S.stage!(sel, stage, delivery, subagents: SUBAGENT_MODELS)
     [File.read(File.join(delivery.skill_dir(stage, S::ENTRY), "SKILL.md")), receipt.map { [_1[:name], _1[:source]] }, status]
   end
 

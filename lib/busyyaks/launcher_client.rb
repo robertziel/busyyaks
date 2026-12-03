@@ -130,9 +130,11 @@ module Busyyaks
     # refuses a command that is not on the host allowlist (config/busyyaks.yml launch.commands).
     class LaunchPort
       # role: the project role a kanban_spawn starts (BoardAgents checked it; bin/launcher checks it again
-      # against the repo's .busyyaks/agents.yml), nil = none
-      def initialize(revision, role: nil)
+      # against the repo's .busyyaks/agents.yml), nil = none · models: slug → the project's model overrides
+      # revision {id, doc} (ProjectModels.revision), read at each start — bin/launcher resolves the effective models
+      def initialize(revision, models:, role: nil)
         @revision = revision
+        @models = models
         @role = role
       end
 
@@ -143,8 +145,8 @@ module Busyyaks
       # runs under (bin/launcher refuses the start unless it started that lead for this project and it runs), or nil.
       def start(session:, project:, type:, launcher:, argv:, prompt_template:, vars:, lead_key:, lead:)
         LauncherClient.call(op: "launch", path: project[:path], session: session, type: type, launcher: launcher, argv: argv,
-                            prompt_template: prompt_template, vars: vars, settings: @revision, lead_key: lead_key,
-                            lead: lead, role: @role)
+                            prompt_template: prompt_template, vars: vars, settings: @revision,
+                            models: @models.call(project[:slug]), lead_key: lead_key, lead: lead, role: @role)
       end
 
       # The key bin/launcher keeps for a lead it started, while that tmux session runs (kanban_spawn / kanban_register:

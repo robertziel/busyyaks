@@ -19,6 +19,7 @@ require_relative "git_port"
 require_relative "session_git"
 require_relative "clock"
 require_relative "runtime_settings"
+require_relative "project_models"
 
 module Busyyaks
   module Kanban
@@ -179,8 +180,12 @@ module Busyyaks
                               sessions: sessions || -> { LauncherClient.session_names }, grace: grace(st.db),
                               card_url: ->(slug, id) { card_url(slug, id) }, # each card's `url` (Links rule)
                               # kanban_spawn (the lead starts a worker): the same LAUNCH port as the Launch bar
-                              launcher: LauncherClient::LaunchPort.new(revision_of(st.config), role: role))
+                              launcher: LauncherClient::LaunchPort.new(revision_of(st.config), models: models_port(st.db),
+                                                                                                role: role))
     end
+
+    # slug → the project's model overrides revision a launch carries, read at each start
+    def models_port(conn) = ->(slug) { ProjectModels.revision(conn, slug) }
 
     # config/kanban.yml session_boards' slug prefix (nil = session boards off).
     # The key is required (KeyError when missing); null = off.
@@ -202,7 +207,8 @@ module Busyyaks
       AgentsKanban::Api.new(store: st, attachments: attachments(st), markdown: markdown, projects: method(:project),
                             backlog: method(:backlog),
                             sessions: -> { LauncherClient.session_names },
-                            launcher: LauncherClient::LaunchPort.new(revision_of(st.config)), grace: grace(st.db),
+                            launcher: LauncherClient::LaunchPort.new(revision_of(st.config), models: models_port(st.db)),
+                            grace: grace(st.db),
                             press: ->(**kw) { LauncherClient.answer(**kw) }, **extras)
     end
 

@@ -18,8 +18,11 @@ module Busyyaks
     # snapshot + read_socket: host paths. tmux_timeout_seconds: bin/collector's deadline on each tmux call (a hung tmux
     # = that request's error, never a hang). answer_timeout_seconds: bin/launcher's (and `yaks doctor`'s) deadline on
     # the collector's whole answer line — above a send's worst case: SEND_CALLS tmux calls, each at its deadline
-    Paths = Struct.new(:snapshot, :read_socket, :tmux_timeout_seconds, :answer_timeout_seconds, keyword_init: true)
-    KEYS = %w[answer_timeout_seconds read_socket snapshot tmux_timeout_seconds].freeze
+    # transcripts: the dirs Claude Code writes its session transcripts in (`<its config dir>/projects`, one
+    # per config dir a launcher runs with); bin/collector reads each agent comment's run off them. [] = read none.
+    Paths = Struct.new(:snapshot, :read_socket, :tmux_timeout_seconds, :answer_timeout_seconds, :transcripts,
+                       keyword_init: true)
+    KEYS = %w[answer_timeout_seconds read_socket snapshot tmux_timeout_seconds transcripts].freeze
     SEND_CALLS = 4 # a send: capture-pane (the dialog check), load-buffer, paste-buffer, send-keys Enter
     TMUX_MAX_S = 60
     # an answer: a screen (bin/collector caps it at 512 KiB) as JSON, escapes included
@@ -31,10 +34,11 @@ module Busyyaks
           "spotting a session stuck on a dialog before anyone comments"
 
     # bin/launcher's ops that read the collector (the rest — sessions, launch, dialog, answer, git, stop, … — use tmux)
-    OPS = %w[agents agent_tasks reap_preview reap notify].freeze
+    OPS = %w[agents agent_tasks reap_preview reap notify comment_metrics].freeze
 
     SHAPE = "agents must be a mapping {collector: none} or {collector: {snapshot: <file>, read_socket: <socket>, " \
-            "tmux_timeout_seconds: <1..#{TMUX_MAX_S}>, answer_timeout_seconds: <n>}} (host paths; README \"Agent sessions\")"
+            "tmux_timeout_seconds: <1..#{TMUX_MAX_S}>, answer_timeout_seconds: <n>, transcripts: [<dir>]}} " \
+            "(host paths; README \"Agent sessions\")"
 
     module_function
 
@@ -60,7 +64,14 @@ module Busyyaks
                        "tmux_timeout_seconds (#{SEND_CALLS * tmux}): a send is #{SEND_CALLS} tmux calls"
       end
       Paths.new(snapshot: c["snapshot"], read_socket: c["read_socket"], tmux_timeout_seconds: tmux,
-                answer_timeout_seconds: answer)
+                answer_timeout_seconds: answer, transcripts: transcripts!(c["transcripts"]))
+    end
+
+    def transcripts!(dirs)
+      ok = dirs.is_a?(Array) && dirs.all? { |d| d.is_a?(String) && d.start_with?("/") } && dirs.uniq == dirs
+      raise Invalid, "agents.collector.transcripts must be a list of absolute host dirs ([] = read none)" unless ok
+
+      dirs.dup.freeze
     end
 
     # One whole line from io within `seconds` (the deadline covers the whole line, not the first byte: a peer that

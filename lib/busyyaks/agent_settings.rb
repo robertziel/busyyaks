@@ -3,9 +3,11 @@
 require "json"
 require "yaml"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/host_config"
+require_relative "agent_models"
 require_relative "agent_presets"
 require_relative "clock"
 require_relative "launcher_rules"
+require_relative "project_models"
 
 module Busyyaks
   # The agent settings: the engine host config's `launchers` (the commands that start an agent session) and
@@ -25,7 +27,8 @@ module Busyyaks
   # Pure Ruby (json, yaml, the engine's HostConfig; the db is any Sequel database passed in): bin/launcher on the host
   # requires this file alone.
   module AgentSettings
-    KEYS = %w[launchers agent_types].freeze
+    # subagents: the roles a session dispatches and their model per harness (AgentModels)
+    KEYS = %w[launchers agent_types subagents].freeze
     TABLE = :agent_settings
     # the repo default: what the migration seeds as the first revision
     TEMPLATE = File.expand_path("../../config/agents.template.yml", __dir__)
@@ -54,9 +57,10 @@ module Busyyaks
       raise Error, "#{path}: #{e.message}"
     end
 
-    # A revision's document: exactly {launchers, agent_types} (their contents are the engine's to validate).
+    # A revision's document: exactly {launchers, agent_types, subagents} (launchers and types are the engine's to
+    # validate, the models AgentModels').
     def doc!(doc)
-      raise Refused, "agent settings must be an object {launchers, agent_types}" unless doc.is_a?(Hash)
+      raise Refused, "agent settings must be an object {launchers, agent_types, subagents}" unless doc.is_a?(Hash)
 
       unknown = doc.keys - KEYS
       missing = KEYS - doc.keys
@@ -71,15 +75,28 @@ module Busyyaks
     # busyyaks's own per-type keys `opt_in`, `color` and `description` are checked and taken out first: the engine
     # never sees them. A type's colour goes into the theme as its face token (over the file's), so every face of the
     # type — the board (its inline theme), the shell's :root, the lanes, the sidebar — wears it.
+    # The models: each launcher's `models` (the ids its harness runs) and `subagents` are busyyaks's, checked
+    # by AgentModels.shape! and taken out before the engine sees the doc.
     def host(file, doc)
       d = doc!(doc)
       types = d["agent_types"]
-      return AgentsKanban::HostConfig.new(file.merge(d)) unless types.is_a?(Array) # the engine's refusal
+      launchers = d["launchers"]
+      engine = d.except(AgentModels::SUBAGENTS)
+      shaped = [types, launchers].all? { |v| v.is_a?(Array) && v.all?(Hash) }
+      return AgentsKanban::HostConfig.new(file.merge(engine)) unless shaped # the engine's refusal
 
-      types.each { |t| busyyaks_keys!(t) if t.is_a?(Hash) }
+      models!(d)
+      types.each { |t| busyyaks_keys!(t) }
       AgentsKanban::HostConfig.new(themed(file, types).merge(
-                                     d.merge("agent_types" => types.map { |t| t.is_a?(Hash) ? t.except(*OWN) : t })
+                                     engine.merge("agent_types" => types.map { |t| t.except(*OWN) },
+                                                  "launchers" => launchers.map { |l| l.except(AgentModels::MODELS) })
                                    ))
+    end
+
+    def models!(doc)
+      AgentModels.shape!(doc)
+    rescue AgentModels::Invalid => e
+      raise AgentsKanban::ConfigError, e.message
     end
 
     # the file with the types' face colours over its theme (a theme that is no mapping: the engine's refusal, as is)
@@ -327,8 +344,27 @@ module Busyyaks
       doc.merge("agent_types" => out)
     end
 
+    # A save's model rules: every type and subagent has a model its harness runs, on every harness
+    def complete!(doc)
+      AgentModels.complete!(doc)
+    rescue AgentModels::Invalid => e
+      raise Refused, e.message
+    end
+
+    # every project's newest overrides still name a type / role, harness and model of the new doc — a save that
+    # would leave one dangling (an id dropped from a launcher's list, a type removed) is refused naming the project, so
+    # no launch of it is refused later for a change made elsewhere. Clear the override on that project first.
+    def overrides_hold!(db, doc)
+      db[ProjectModels::TABLE].distinct.select_map(:project_slug).sort.each do |slug|
+        AgentModels.overrides!(doc, ProjectModels.current(db, slug)[:doc])
+      rescue AgentModels::Invalid => e
+        raise Refused, "project #{slug}'s model overrides would not hold: #{e.message} — clear them on its Settings tab first"
+      end
+    end
+
     # Write a new revision from `doc`, based on revision `base` (the one the editor loaded): validated by the engine
-    # against the file's settings, every command on `commands`, `base` still the newest → the new revision's id.
+    # against the file's settings, every command on `commands`, every model set (complete!), `base` still the newest
+    # → the new revision's id.
     def save!(db, file:, doc:, base:, author:, commands:, clock: -> { Busyyaks::Clock.epoch })
       begin
         allowed!(host(file, doc), commands)
@@ -337,7 +373,9 @@ module Busyyaks
       end
       raise Refused, "author is required" if author.to_s.empty?
 
+      complete!(doc)
       db.transaction do
+        overrides_hold!(db, doc)
         now = current_id(db)
         raise Conflict, "revision #{base} is not the newest (#{now} is): reload, then save again" unless now == base
 

@@ -57,7 +57,7 @@
   `mcp__busyyaks__kanban_spawn(id, "worker", <your session>, <your agent name>)`.
   The worker runs the whole pipeline: build, QA, review, hand-off, merge, deploy, publish. Never dispatch card
   builders inside your own session. kanban_spawn refused → tell the operator at once on the card (kanban_ask) and
-  don't work around it. Run cards concurrently, never in a serial chain. Arm ONE Haiku supervisor per batch of
+  don't work around it. Run cards concurrently, never in a serial chain. Arm ONE supervisor (`model: "{{model:supervisor}}"`) per batch of
   spawned workers (stuck = no commit, push or CI run of that card for 30 min; failed = a red check) and act on its
   report at once: nudge the worker, or respawn it.
 - Your workers' events reach you as pings, one each: a question to the operator, a handoff, a block, a session that

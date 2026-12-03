@@ -63,7 +63,7 @@ export const en = {
   "agents.launchers": "launchers",
   "agents.launchersGroup": "{key} launchers",
   "agents.modelOn": "model on {launcher}",
-  "agents.modelPlaceholder": "Claude Code's own",
+  "agents.modelPick": "pick a model",
   "agents.launchableTitle":
     "off = the Launch bar never offers it: only its lead's kanban_spawn starts one (a worker for a card)",
   "agents.launchable": "on the Launch bar",
@@ -81,6 +81,17 @@ export const en = {
   "agents.removeType": "Remove {name}",
   "agents.launchersHeading": "Launchers · {n}",
   "agents.addLauncher": "Add launcher",
+  "agents.launcherModels": "models",
+  "agents.launcherModelsTitle":
+    "the model ids this launcher's harness runs, comma-separated — every type and subagent picks its model from them",
+  "agents.launcherModelsPlaceholder": "ids, comma-separated",
+  "agents.subagentsHeading": "Subagent models ({n})",
+  "agents.subagentsHint":
+    "The subagents a session dispatches and the model each runs on every launcher. A skill names a role as {{model:<role>}}; a launch writes the model chosen here. A project can override any of them on its Settings tab.",
+  "agents.colSubagent": "subagent",
+  "agents.subagentKey": "subagent key",
+  "agents.subagentModelOn": "{key} on {launcher}",
+  "agents.addSubagent": "Add subagent",
   "agents.typesHeading": "Agent types · {n}",
   "agents.typesHint": "each type's faces wear its colour on every board · click a tile to edit it",
   "agents.commandsHeading": "Commands · revision {id}",

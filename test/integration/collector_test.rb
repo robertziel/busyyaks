@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "time"
 require_relative "../support/collector_sandbox"
 
 # The contract (card #479): bin/collector writes the snapshot and serves the read socket; bin/launcher — the real one,
@@ -32,6 +33,32 @@ class CollectorContractTest < Minitest::Test
     desk = r["sessions"].find { |x| x["name"] == "by_desk" }["panes"].first
     assert_equal ["hermes", "Hermes", nil], desk.values_at("engine", "engine_label", "status")
     refute desk["screen"].key?("error"), desk["screen"].inspect
+  end
+
+  # a comment's run, read by the real bin/collector off a transcript in agents.collector.transcripts, is what
+  # the launcher's comment_metrics op answers (the notifier sets it on the comment)
+  def test_the_launcher_answers_each_comments_run_the_collector_read
+    dir = File.join(@coll, "transcripts", "-projects-app")
+    FileUtils.mkdir_p(dir)
+    t = ->(s) { Time.at(1_700_000_000 + s).utc.iso8601 }
+    lines = [{ type: "user", timestamp: t[0], message: { content: "go" } },
+             { type: "assistant", timestamp: t[1], message: {
+               id: "m1", model: "m-big", content: [{ type: "tool_use", id: "t1", name: "mcp__busyyaks__kanban_comment",
+                                                    input: { id: 7, author: "w" }, }],
+               usage: { input_tokens: 3, output_tokens: 40, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 },
+             }, },
+             { type: "user", timestamp: t[4], message: { content: [{ type: "tool_result", tool_use_id: "t1",
+                                                                       content: '{"id": 4242, "delivered": "none"}', }] }, },]
+    File.write(File.join(dir, "s.jsonl"), lines.map { JSON.generate(_1) }.join("\n") << "\n")
+    r = nil
+    Wait.for(-> { "the collector's next snapshot with comment 4242: #{r.inspect}" }, seconds: BOOT_SECONDS) do
+      r = launcher("op" => "comment_metrics")
+      r["ok"] && r["metrics"].key?("4242")
+    end
+    assert_equal({ "model" => "m-big", "input_tokens" => 3, "output_tokens" => 40, "cache_read_tokens" => 900,
+                   "cache_write_tokens" => 0, "duration_ms" => 4000, "tool_calls" => 1, "cost_usd" => nil,
+                   "card_id" => 7, "author" => "w", },
+                 r["metrics"]["4242"])
   end
 
   # the operator, 2026-11-24: "It must not appear in working agents if it's not run by busyyaks" and "busyyaks should

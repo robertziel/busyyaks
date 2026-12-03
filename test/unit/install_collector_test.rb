@@ -9,8 +9,8 @@ require "yaml"
 
 # deploy/install-collector.sh (card #479) run for real against stub tools (systemctl, tmux, sleep; ruby is the real one:
 # the script runs bin/collector --check) in a throwaway checkout: the unit names the checkout, the collector's dir is
-# created private, a bad agents.collector stops the install before any unit is written, and a unit that comes up without
-# a snapshot fails with its status.
+# created private, a bad agents.collector stops the install before any unit is written, a unit that comes up without
+# a snapshot fails with its status, and a slow first snapshot is waited for while the same process runs.
 class InstallCollectorTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   COPY = %w[bin/collector lib/busyyaks vendor/agents_kanban/ruby/lib/agents_kanban/session_dialog.rb config/engines.yml
@@ -42,7 +42,8 @@ class InstallCollectorTest < Minitest::Test
   end
 
   def config(dir, collector = { "snapshot" => "#{dir}/sessions.json", "read_socket" => "#{dir}/read.sock",
-                                       "tmux_timeout_seconds" => 5, "answer_timeout_seconds" => 30, })
+                                       "tmux_timeout_seconds" => 5, "answer_timeout_seconds" => 30,
+                                       "transcripts" => [], })
     File.write(File.join(@dir, "config/busyyaks.yml"), YAML.dump("agents" => { "collector" => collector }))
   end
 
@@ -52,18 +53,30 @@ class InstallCollectorTest < Minitest::Test
     File.chmod(0o755, path)
   end
 
-  # writes: the unit "started" writes its snapshot on restart (as bin/collector does before it listens)
-  def systemctl(active:, writes: true)
+  # writes: the unit "started" writes its snapshot on restart (as bin/collector does before it listens), or only at the
+  # Nth is-active poll (writes: N: a first pass reading transcripts); dies_at: is-active fails from the Nth poll on;
+  # pids: the MainPID systemd reports at each `show`, the last one repeated (a change = systemd restarted it)
+  def systemctl(active: true, writes: true, dies_at: nil, pids: ["42"])
+    snap = "echo '{}' > #{@coll}/sessions.json"
     stub("systemctl", <<~SH)
       echo "$*" >> #{@log}
       case "$*" in
-        *is-active*) exit #{active ? 0 : 3} ;;
+        *is-active*)
+          n=$(( $(cat #{@root}/polls 2>/dev/null || echo 0) + 1 )); echo $n > #{@root}/polls
+          #{writes.is_a?(Integer) ? "[ $n -eq #{writes} ] && #{snap}" : ':'}
+          #{dies_at ? "[ $n -ge #{dies_at} ] && exit 3" : ':'}
+          exit #{active ? 0 : 3} ;;
+        *MainPID*)
+          k=$(( $(cat #{@root}/shows 2>/dev/null || echo 0) + 1 )); echo $k > #{@root}/shows
+          set -- #{pids.join(' ')}; [ $k -gt $# ] && k=$#; shift $((k - 1)); echo "$1"; exit 0 ;;
         *" status "*) echo "status of the unit"; exit 3 ;;
-        *restart*) #{writes ? "echo '{}' > #{@coll}/sessions.json" : ':'} ;;
+        *restart*) #{writes == true ? snap : ':'} ;;
       esac
       exit 0
     SH
   end
+
+  def polls = File.read(File.join(@root, "polls")).to_i
 
   def install
     Open3.capture3({ "PATH" => "#{@bin}:/usr/bin:/bin", "HOME" => @home }, "bash",
@@ -88,7 +101,7 @@ class InstallCollectorTest < Minitest::Test
   end
 
   def test_no_snapshot_after_the_start_fails_with_the_status
-    systemctl(active: true, writes: false)
+    systemctl(writes: false, dies_at: 4)
     out, err, status = install
     assert_equal 1, status.exitstatus
     refute_includes out, ": active"
@@ -96,11 +109,45 @@ class InstallCollectorTest < Minitest::Test
     assert_includes err, "is not active with a snapshot written since this start at #{@coll}/sessions.json"
   end
 
+  # the first snapshot waits on the transcripts' first read (14 s on one host) — the install waits for it
+  # while the same collector process runs, past the old 10 s (20 polls)
+  def test_a_slow_first_snapshot_is_waited_for
+    systemctl(writes: 45)
+    out, err, status = install
+    assert_equal 0, status.exitstatus, err
+    assert_includes out, "busyyaks-collector.service: active"
+    assert_operator polls, :>=, 45
+  end
+
+  # a collector that dies, or that systemd restarts (another MainPID), ends the wait at once
+  def test_a_collector_that_stops_or_restarts_ends_the_wait_at_once
+    systemctl(writes: false, dies_at: 3)
+    _out, err, status = install
+    assert_equal 1, status.exitstatus
+    assert_includes err, "is not active with a snapshot written since this start"
+    assert_operator polls, :<=, 5
+    FileUtils.rm_f([File.join(@root, "polls"), File.join(@root, "shows")])
+    systemctl(writes: false, pids: %w[42 42 42 77])
+    _out, err, status = install
+    assert_equal 1, status.exitstatus
+    assert_includes err, "is not active with a snapshot written since this start"
+    assert_operator polls, :<=, 8
+  end
+
+  # a collector that runs and never writes is given up on at 300 s (600 polls 0.5 s apart)
+  def test_a_collector_that_never_writes_is_given_up_on
+    systemctl(writes: false)
+    _out, err, status = install
+    assert_equal 1, status.exitstatus
+    assert_includes err, "is not active with a snapshot written since this start"
+    assert_equal 600, File.read(@log).scan("show -p MainPID").size - 1
+  end
+
   # a snapshot an earlier run left proves nothing: a reinstall whose collector writes none fails
   def test_an_old_snapshot_is_no_proof
     FileUtils.mkdir_p(@coll, mode: 0o700)
     File.write(File.join(@coll, "sessions.json"), "{}")
-    systemctl(active: true, writes: false)
+    systemctl(writes: false, dies_at: 4)
     _out, err, status = install
     assert_equal 1, status.exitstatus
     assert_includes err, "is not active with a snapshot written since this start"
@@ -109,7 +156,7 @@ class InstallCollectorTest < Minitest::Test
   def test_a_bad_collector_config_writes_no_unit
     systemctl(active: true)
     apart = { "snapshot" => "#{@coll}/s.json", "read_socket" => "#{@root}/r.sock", "tmux_timeout_seconds" => 5,
-              "answer_timeout_seconds" => 30, }
+              "answer_timeout_seconds" => 30, "transcripts" => [], }
     { "none" => "agents.collector is none", apart =>
       "same dir", }.each do |c, why|
       config(@coll, c)

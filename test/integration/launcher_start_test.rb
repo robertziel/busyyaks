@@ -38,6 +38,49 @@ r["error"])
     refute_includes tmux_calls, "kill-session"
   end
 
+  # no overrides carried, an override the settings refuse, or a type / subagent with no model on that harness
+  # → refused before tmux starts or anything is staged
+  def test_a_launch_without_a_model_for_its_pair_is_refused_before_tmux
+    ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
+    r = lead_launch("models" => nil)
+    assert_match(/models \{id, doc\} are required/, r["error"])
+    r = lead_launch("models" => { "id" => 4, "doc" => { "types" => { "lead" => { "fullclaude" => "gpt-x" } } } })
+    assert_match(/revision 1: override for agent type lead on fullclaude: gpt-x is not a model the fullclaude/, r["error"])
+    nulls = AGENTS.merge("agent_types" => AGENTS["agent_types"].map do |t|
+      t["key"] == "lead" ? t.merge("model" => t["model"].merge("fullclaude" => nil)) : t
+    end)
+    r = lead_launch("settings" => { "id" => 2, "doc" => nulls })
+    assert_equal "models: agent type lead has no model on fullclaude: set it on Settings → Agents & launchers", r["error"]
+    subs = AGENTS["subagents"].map { |x| x["key"] == "qa" ? x.merge("model" => x["model"].merge("fullclaude" => nil)) : x }
+    r = lead_launch("settings" => { "id" => 3, "doc" => AGENTS.merge("subagents" => subs) })
+    assert_equal "models: subagent qa has no model on fullclaude: set it on Settings → Agents & launchers", r["error"]
+    refute_includes tmux_calls, "new-session", "nothing was started"
+    refute File.exist?(File.join(@base, "state/skills/by_fresh_s")), "nothing was staged"
+  end
+
+  # a launch runs the effective model of its type on its harness for that project — the project's override
+  # over the global one — and its skills say each subagent's, every placeholder written as the role's id
+  def test_a_launch_runs_its_projects_effective_models
+    ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
+    r = lead_launch("models" => { "id" => 5, "doc" => { "types" => { "lead" => { "fullclaude" => "sonnet" } },
+                                                         "subagents" => { "reviewer" => { "fullclaude" => "opus" } }, }, })
+    assert r["ok"], r.inspect
+    started = tmux_calls.lines.find { |l| l.start_with?("new-session") }
+    assert_includes started, "claude --permission-mode bypassPermissions --model sonnet ", "the override wins"
+    entry = File.read(File.join(@base, "state/skills/by_fresh_s/skills/session/SKILL.md"))
+    assert_includes entry, "| reviewer | `opus` |"
+    assert_includes entry, "| qa | `sonnet` |", "the rest stay global"
+    assert_includes entry, "Arm ONE supervisor (`model: \"haiku\"`)", "the lead's skill, its placeholder written"
+    refute_includes entry, "{{model:"
+  end
+
+  def lead_launch(over)
+    ask({ "op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "lead",
+          "launcher" => "fullclaude", "lead_key" => LEAD_KEY, "settings" => { "id" => 1, "doc" => AGENTS },
+          "vars" => { "slug" => "fresh", "session" => "by_fresh_s", "agent" => "a", "type" => "lead", "cards" => "-" },
+        }.merge(over))
+  end
+
   # a launch runs the agent settings revision it carries, and only commands on launch.commands — a revision
   # naming any other command (written from the dashboard) is refused before tmux starts anything; none carried → refused
   def test_a_revision_with_a_command_off_the_host_allowlist_is_refused_before_tmux

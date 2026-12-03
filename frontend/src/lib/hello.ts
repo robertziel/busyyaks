@@ -282,10 +282,10 @@ export function rowsError(rows: Row[], def: string): string | null {
   return null;
 }
 
-function modelFor(m: Model, keys: string[]): Model {
-  if (m === null || typeof m === "string") return m; // one model (or Claude Code's own) for every launcher: kept
-  const out = Object.fromEntries(keys.map((k) => [k, m[k] ?? null]));
-  return Object.values(out).every((v) => v === null) ? null : out;
+// a type's / subagent's model over the launchers it runs now: the ids it had kept, a new launcher's null — the save
+// refuses that naming the pair (the operator picks a model per harness on Settings, nothing picks one here)
+function modelFor(m: Model, keys: string[]): Record<string, string | null> {
+  return Object.fromEntries(keys.map((k) => [k, m === null || typeof m === "string" ? m : (m[k] ?? null)]));
 }
 
 // The rows + the default → the new agent settings. Every type keeps the launchers it ran that are still in use, gets
@@ -303,6 +303,8 @@ export function applyRows(doc: AgentDoc, commands: Invocation[], rows: Row[], de
       command: c.command,
       args: [...c.args],
       via_shell: c.via_shell,
+      // the ids its harness runs — an existing launcher's kept, a new one's none yet (set on Settings)
+      models: [...(doc.launchers.find((l) => l.key === r.key.trim())?.models ?? [])],
     };
   });
   const keys = launchers.map((l) => l.key);
@@ -312,7 +314,8 @@ export function applyRows(doc: AgentDoc, commands: Invocation[], rows: Row[], de
     const ls = [def, ...kept, ...added.filter((k) => k !== def && !kept.includes(k))];
     return { ...t, launchers: ls, model: modelFor(t.model, ls) };
   });
-  return { launchers, agent_types };
+  const subagents = (doc.subagents ?? []).map((s) => ({ key: s.key, model: modelFor(s.model, keys) }));
+  return { launchers, agent_types, subagents };
 }
 
 // after an edit of config/busyyaks.yml launch.commands: the launcher and the web both read it at their start

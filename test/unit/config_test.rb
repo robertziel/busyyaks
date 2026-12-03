@@ -94,16 +94,19 @@ class ConfigTest < Minitest::Test
     assert_match(/missing keys: agents/, e.message)
     assert_nil Busyyaks::Config.new(OK).agent_collector
     paths = { "snapshot" => "/c/sessions.json", "read_socket" => "/c/read.sock", "tmux_timeout_seconds" => 5,
-              "answer_timeout_seconds" => 30, }
+              "answer_timeout_seconds" => 30, "transcripts" => ["/c/projects"], }
     c = Busyyaks::Config.new(OK.merge("agents" => { "collector" => paths })).agent_collector
-    assert_equal ["/c/sessions.json", "/c/read.sock", 5, 30],
-                 [c.snapshot, c.read_socket, c.tmux_timeout_seconds, c.answer_timeout_seconds]
+    assert_equal ["/c/sessions.json", "/c/read.sock", 5, 30, ["/c/projects"]],
+                 [c.snapshot, c.read_socket, c.tmux_timeout_seconds, c.answer_timeout_seconds, c.transcripts]
     bad_paths = [paths.except("read_socket"), paths.merge("snapshot" => "rel/s.json"), paths.merge("extra" => "/x"),
                  paths.except("tmux_timeout_seconds"), paths.except("answer_timeout_seconds"),
                  paths.merge("tmux_timeout_seconds" => 0), paths.merge("tmux_timeout_seconds" => 61),
                  paths.merge("tmux_timeout_seconds" => "5"),
                  # a send is 4 tmux calls: the launcher's answer deadline must be above 4 × the tmux one
-                 paths.merge("answer_timeout_seconds" => 20), paths.merge("answer_timeout_seconds" => 2.5),]
+                 paths.merge("answer_timeout_seconds" => 20), paths.merge("answer_timeout_seconds" => 2.5),
+                 # the transcript dirs are stated, absolute, each once
+                 paths.except("transcripts"), paths.merge("transcripts" => "/c"), paths.merge("transcripts" => ["rel"]),
+                 paths.merge("transcripts" => ["/c", "/c"]),]
     [nil, "none", {}, { "collector" => nil }, { "collector" => "off" }, { "collector" => "none", "x" => 1 },
      *bad_paths.map { { "collector" => _1 } },].each do |bad|
       assert_raises(Busyyaks::Config::Invalid, bad.inspect) { Busyyaks::Config.new(OK.merge("agents" => bad)) }
@@ -145,7 +148,8 @@ class ConfigTest < Minitest::Test
     # busyyaks ships its collector (card #479): the example runs bin/collector at its own private dir
     assert_equal({ "collector" => { "snapshot" => "/home/you/.local/state/busyyaks/collector/sessions.json",
                                     "read_socket" => "/home/you/.local/state/busyyaks/collector/read.sock",
-                                    "tmux_timeout_seconds" => 5, "answer_timeout_seconds" => 30, } },
+                                    "tmux_timeout_seconds" => 5, "answer_timeout_seconds" => 30,
+                                    "transcripts" => ["/home/you/.claude/projects"], } },
                  ex["agents"])
   end
 

@@ -67,7 +67,7 @@ export const es: Translation<typeof en, "es"> = {
   "agents.launchers": "lanzadores",
   "agents.launchersGroup": "lanzadores de {key}",
   "agents.modelOn": "modelo en {launcher}",
-  "agents.modelPlaceholder": "el propio de Claude Code",
+  "agents.modelPick": "elige un modelo",
   "agents.launchableTitle":
     "desactivado = la barra de lanzamiento nunca lo ofrece: solo el kanban_spawn de su líder inicia uno (un trabajador para una tarjeta)",
   "agents.launchable": "en la barra de lanzamiento",
@@ -85,6 +85,17 @@ export const es: Translation<typeof en, "es"> = {
   "agents.removeType": "Quitar {name}",
   "agents.launchersHeading": "Lanzadores · {n}",
   "agents.addLauncher": "Añadir lanzador",
+  "agents.launcherModels": "modelos",
+  "agents.launcherModelsTitle":
+    "los ids de modelo que ejecuta el harness de este lanzador, separados por comas: cada tipo y subagente elige su modelo entre ellos",
+  "agents.launcherModelsPlaceholder": "ids, separados por comas",
+  "agents.subagentsHeading": "Modelos de subagentes ({n})",
+  "agents.subagentsHint":
+    "Los subagentes que despacha una sesión y el modelo en que corre cada uno en cada lanzador. Un skill nombra un rol como {{model:<role>}}; un lanzamiento escribe el modelo elegido aquí. Un proyecto puede reemplazar cualquiera en su pestaña Ajustes.",
+  "agents.colSubagent": "subagente",
+  "agents.subagentKey": "clave del subagente",
+  "agents.subagentModelOn": "{key} en {launcher}",
+  "agents.addSubagent": "Añadir subagente",
   "agents.typesHeading": "Tipos de agente · {n}",
   "agents.typesHint":
     "las caras de cada tipo llevan su color en todos los tableros · haga clic en una tarjeta para editarlo",
