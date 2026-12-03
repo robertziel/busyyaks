@@ -253,12 +253,11 @@
 }
 /* a container: a comment between the lines is as wide as the pane, whatever the lines' own width. A line longer than the
    pane: its right edge fades while there is more of it (a scroll timeline of the lines, read by the file's overlay; none
-   once scrolled to the end, none where the browser has no scroll timelines) */
+   once scrolled to the end, none where the browser has no scroll timelines); the bar under the file (app.css's thin
+   scrollbar) says there is more, besides the fade */
 .prv-lines {
   overflow-x: auto;
   container-type: inline-size;
-  scrollbar-width: thin; /* a line that goes on: the bar under the file says there is more, besides the fade */
-  scrollbar-color: var(--line-strong) transparent;
 }
 @supports (animation-timeline: scroll()) {
   .prv-file {
