@@ -221,6 +221,52 @@ built-in colours. `config/kanban.example.yml` maps them all; a re-vendor that ad
   --ak-step-overhang: 12px
 ```
 
+## Models per harness
+
+Every agent type and every subagent role runs a model chosen per launcher (= harness: a Claude Code launcher, one
+backed by a self-hosted model server, and `hermes` are different harnesses with different model ids). Nothing picks a model for you.
+
+| level | where | edited on | tool |
+|---|---|---|---|
+| a launcher's model ids | `launchers[].models` (the ids that harness runs) | Settings → Agents & launchers → Launchers | `bin/model-settings show \| import` |
+| global, per agent type | `agent_types[].model` = `{launcher: id}` | the type's drawer | same |
+| global, per subagent | `subagents[]` = `{key, model: {launcher: id}}` (qa, reviewer, critic, security, design, audit, supervisor) | Settings → Agents & launchers → Subagent models | same |
+| per project | table `project_models` (revisions; newest = current) — only the pairs it overrides | a project's Settings tab → Models (Clear = back to global) | `bin/model-settings show \| import --project <slug>` |
+
+- Effective model = the project's override, else the global one. `bin/launcher` passes it (`--model` / `-m`) and writes
+  each subagent's id into the skills a session gets (a skill names a role only as `{{model:<role>}}`; one that names a
+  model is refused by `lib/busyyaks/skills.rb` — any layer, a project's `.busyyaks/skills` included, and prose too:
+  a skill that writes `opus`, `sonnet`, `haiku` or a `claude-<name>-<n>` id anywhere is refused at launch, naming it).
+- A model id is a letter or digit, then letters, digits and `. _ : / -` (≤ 81 chars): `opus`, `qwen3.8:latest`,
+  `Qwen/Qwen3.8-27B` pass; a leading `-` or `/` never does (no option or absolute path hides in one; no path is built from an id).
+- A launcher's `models` is the list you type: busyyaks never asks the harness, so an id it cannot run (a typo) is
+  accepted on save and fails in the harness at launch.
+- Refused: a save leaving a type × launcher or subagent × launcher with no model, an id not on that launcher's
+  `models`, an override for an unknown type / role; a launch whose pair has no model (before tmux starts).
+- **Upgrading**: the migration adds `models: []` to every launcher and the seven subagent roles with no model — so
+  every launch is refused, naming the pair, until the models are set. In the same window, before starting the
+  launcher: `docker compose exec -T web bin/model-settings show > data/backups/models-<date>.yml`, fill the ids
+  (`config/agents.template.yml` shows the shape: Opus for lead and worker, Sonnet for the rest, Haiku for the
+  supervisor), `docker compose exec -T web bin/model-settings import < that file` (the file carries all three keys, `harnesses`,
+  `types` and `subagents`: one that lacks any is refused); or set them on the Settings page.
+  Rollback: the migration's `down` restores the previous agent-settings revision (refused once a later one exists) and
+  drops `project_models`.
+
+### Comment metrics
+
+Each agent comment shows a chip with its run's model and tokens (a click grows the chip into one box over the comment with the details; the chip, ×, Escape, a click elsewhere or a resize folds it), and a chip above the activity sums the runs of the card's agent comments per model (work that wrote no comment is not in it). `bin/collector` reads them
+off Claude Code's transcripts in `agents.collector.transcripts`, `bin/launcher` answers them (`comment_metrics` op) and
+the notifier sets them on the comments every watch pass (engine v20 `card_activity.metrics`, migration
+`20261230744001`). **Upgrading**: add `transcripts: [<home>/.claude/projects]` (plus one entry per other
+`CLAUDE_CONFIG_DIR` a launcher runs with; `[]` = no chips) under `agents.collector` in `config/busyyaks.yml` BEFORE
+restarting — the services and the host programs refuse the config without it — then `deploy/install-collector.sh`
+(its first snapshot waits on that read: the install waits while the same collector process runs, ≤ 300 s)
+and `deploy/install-launcher.sh`. Hermes writes no such transcript: its comments get no chip. A run is set only on a
+comment of the card, by the author, its `kanban_comment` call named (comment ids are one database's: another
+deployment reading the same config dir never sets this one's); a transcript line over 8 MiB is skipped and its run's
+counts are `—`. Rollback: the
+migration's `down` drops the column.
+
 ## Lead-first boards: upgrading a deployment
 
 A board starts with its lead (the Launch bar, never automatic) and only the lead starts its team (`kanban_spawn`).

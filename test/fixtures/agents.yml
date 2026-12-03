@@ -1,9 +1,10 @@
 # The agent settings the TEST SUITE runs on (test_helper writes them as the current revision before every test).
 # two launchers, so the suite exercises the launcher menu, the lead's launcher rule and the via_shell (`bash -ic`) path:
-# `fullclaude` = claude + flags, `localclaude` = a profile function standing for a gateway launcher
+# `fullclaude` = claude + flags, `localclaude` = a profile function standing for a gateway launcher. Each is a harness
+# with the model ids it runs: every type and subagent has one on each (the gateway's own ids on localclaude)
 launchers:
-  - { key: fullclaude, label: fullclaude, kind: claude_code, command: claude, args: ["--permission-mode", "bypassPermissions"], via_shell: false }
-  - { key: localclaude, label: localclaude, kind: claude_code, command: localclaude, args: [], via_shell: true }
+  - { key: fullclaude, label: fullclaude, kind: claude_code, command: claude, args: ["--permission-mode", "bypassPermissions"], via_shell: false, models: [opus, sonnet, haiku] }
+  - { key: localclaude, label: localclaude, kind: claude_code, command: localclaude, args: [], via_shell: true, models: [gw-large, gw-small] }
 # the agent types the Launch bar offers (one split pill each; the menu = the type's launchers). A launch registers
 # the session with the engine BEFORE tmux starts it: a `lead` adopts the project's ownerless cards in the columns of
 # the TYPES in `takes` (gate = the columns that wait for the operator: Human Check / Ready to merge, the local
@@ -18,7 +19,7 @@ agent_types:
     label: Team lead
     launch_label: Launch team lead   # the Launch bar button; the label stays its name
     launchers: [fullclaude, localclaude]
-    model: null   # stays null: a --model would override localclaude's gateway model (Claude takes the LAST --model) — test/unit/no_kanban_code_test.rb
+    model: { fullclaude: opus, localclaude: gw-large }
     prompt: |
       Test {type} session for {slug} ({dir}): tmux {session}, board name {agent}, cards {cards}.
     agent_name: "claude-{session}"
@@ -32,9 +33,8 @@ agent_types:
     label: Worker
     launchable: false   # never on the Launch bar: only the lead's kanban_spawn starts a worker, for a card
     launchers: [fullclaude, localclaude]
-    # --model on its launch → the collector reads it → the card face shows it; none under localclaude: a
-    # --model would override the gateway's model (Claude takes the LAST --model)
-    model: { fullclaude: opus, localclaude: null }
+    # --model on its launch → the collector reads it → the card face shows it; under localclaude the gateway's id
+    model: { fullclaude: opus, localclaude: gw-large }
     # runs under the board's lead, on its launcher: a lead started on localclaude → its workers run localclaude
     under: lead
     prompt: |
@@ -47,7 +47,7 @@ agent_types:
   - key: team
     label: Sub team
     launchers: [fullclaude, localclaude]
-    model: { fullclaude: opus, localclaude: null }   # none under localclaude (see worker)
+    model: { fullclaude: sonnet, localclaude: gw-small }
     under: lead   # a sub team runs only while the board's lead runs, on its launcher; another one asked for → 422
     prompt: |
       Test {type} session for {slug} ({dir}): tmux {session}, board name {agent}, cards {cards}.
@@ -59,7 +59,7 @@ agent_types:
   - key: plain
     label: Plain
     launchers: [fullclaude, localclaude]
-    model: null   # same: localclaude
+    model: { fullclaude: sonnet, localclaude: gw-small }
     prompt: null
     agent_name: "claude-{session}"
     session_name: "by_{slug}"
@@ -67,3 +67,12 @@ agent_types:
     max: 0
     max_per_project: 0
     standalone: true   # the one type that runs without a lead
+# the subagents a session dispatches and their model on each harness
+subagents:
+  - { key: qa, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: reviewer, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: critic, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: security, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: design, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: audit, model: { fullclaude: sonnet, localclaude: gw-small } }
+  - { key: supervisor, model: { fullclaude: haiku, localclaude: gw-small } }

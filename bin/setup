@@ -96,8 +96,8 @@ collector_home() {
     /*) ;;
     *) die "HOME is not an absolute path (got '${HOME:-}'): bin/setup writes agents.collector's paths under it" ;;
   esac
-  (umask 077 && SETUP_HOME=${HOME%/} awk '/^[[:space:]]+(snapshot|read_socket):[[:space:]]*\/home\/you\// {
-      sub(/\/home\/you\//, ENVIRON["SETUP_HOME"] "/") } { print }' config/busyyaks.yml > config/busyyaks.yml.tmp)
+  (umask 077 && SETUP_HOME=${HOME%/} awk '/^[[:space:]]+(snapshot|read_socket|transcripts):[[:space:]]*\[?\/home\/you\// {
+      gsub(/\/home\/you\//, ENVIRON["SETUP_HOME"] "/") } { print }' config/busyyaks.yml > config/busyyaks.yml.tmp)
   cat config/busyyaks.yml.tmp > config/busyyaks.yml
   rm -f config/busyyaks.yml.tmp
   say "wrote    agents.collector paths under $HOME (config/busyyaks.yml; collector: none for no agents sidebar)"

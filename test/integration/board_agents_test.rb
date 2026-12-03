@@ -61,7 +61,8 @@ class BoardAgentsTest < Minitest::Test
     doc = cur[:doc]
     preset = Busyyaks::AgentPresets.load!.find { |p| p["key"] == "copywriter" }
     lead = doc["agent_types"].find { |t| t["key"] == "lead" }
-    doc["agent_types"] << Busyyaks::AgentPresets.type(preset, launchers: lead["launchers"])
+    # a type runs a model on each of its launchers — the lead's, as the operator would pick on the page
+    doc["agent_types"] << Busyyaks::AgentPresets.type(preset, launchers: lead["launchers"]).merge("model" => lead["model"])
     Busyyaks::AgentSettings.save!(db, file: Busyyaks::Kanban.file_config, doc: doc, base: cur[:id], author: "op",
                                       commands: ALLOW)
   end

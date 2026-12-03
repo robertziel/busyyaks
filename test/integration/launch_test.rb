@@ -688,7 +688,7 @@ req.values_at("path", "sessions")
     req = @requests.find { |r| r["op"] == "launch" }
     assert_equal ["/projects/group/repo", "by_group_repo_teamlead", "lead", "localclaude"],
                  req.values_at("path", "session", "type", "launcher")
-    assert_equal ["bash", "-ic", "localclaude --remote-control by_group_repo_teamlead"], req["argv"]
+    assert_equal ["bash", "-ic", "localclaude --model gw-large --remote-control by_group_repo_teamlead"], req["argv"]
     assert_equal({ "slug" => "group/repo", "session" => "by_group_repo_teamlead", "agent" => "claude-by_group_repo_teamlead",
                    "type" => "lead", "cards" => "##{orphan}", },
                  req["vars"])
@@ -720,7 +720,7 @@ req.values_at("path", "sessions")
     j = api(:post, "/api/launch", { slug: "group/repo", type: "team", launcher: "localclaude" })
     assert_equal [201, "localclaude"], [last_response.status, j["launcher"]]
     team_req = @requests.reverse.find { |r| r["op"] == "launch" }
-    assert_equal ["bash", "-ic", "localclaude --remote-control #{j['session']}"], team_req["argv"]
+    assert_equal ["bash", "-ic", "localclaude --model gw-small --remote-control #{j['session']}"], team_req["argv"]
     assert_equal [nil, "by_group_repo_teamlead"], team_req.values_at("lead_key", "lead"), "under the lead, no key"
   end
 
@@ -746,7 +746,9 @@ req.values_at("path", "sessions")
     out = JSON.parse(Busyyaks::Kanban.tools.call("kanban_spawn", spawn))
     req = @requests.reverse.find { |r| r["op"] == "launch" }
     assert_equal %w[worker localclaude by_group_repo_teamlead], req.values_at("type", "launcher", "lead")
-    assert_equal ["bash", "-ic", "localclaude --remote-control #{req['session']}"], req["argv"]
+    assert_equal ["bash", "-ic", "localclaude --model gw-large --remote-control #{req['session']}"], req["argv"]
+    assert_equal({ "id" => nil, "doc" => { "types" => {}, "subagents" => {} } }, req["models"],
+                 "the spawn carries the project's model overrides (none here)")
     assert_equal [out["session"], nil], [k.card(todo)[:owner_session], req["lead_key"]]
     refute_includes JSON.generate(out), key, "the spawn answer carries no key"
     @lead_keys = { "by_group_repo_teamlead" => "0" * 64 } # a key that is not the registration's

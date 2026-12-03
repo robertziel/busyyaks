@@ -67,7 +67,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "agents.launchers": "lanceurs",
   "agents.launchersGroup": "lanceurs de {key}",
   "agents.modelOn": "modèle sur {launcher}",
-  "agents.modelPlaceholder": "celui de Claude Code",
+  "agents.modelPick": "choisir un modèle",
   "agents.launchableTitle":
     "désactivé = la barre de lancement ne le propose jamais : seul le kanban_spawn de son lead en démarre un (un worker pour une carte)",
   "agents.launchable": "dans la barre de lancement",
@@ -85,6 +85,17 @@ export const fr: Translation<typeof en, "fr"> = {
   "agents.removeType": "Retirer {name}",
   "agents.launchersHeading": "Lanceurs · {n}",
   "agents.addLauncher": "Ajouter un lanceur",
+  "agents.launcherModels": "modèles",
+  "agents.launcherModelsTitle":
+    "les ids de modèle que le harness de ce lanceur exécute, séparés par des virgules : chaque type et sous-agent choisit son modèle parmi eux",
+  "agents.launcherModelsPlaceholder": "ids, séparés par des virgules",
+  "agents.subagentsHeading": "Modèles des sous-agents ({n})",
+  "agents.subagentsHint":
+    "Les sous-agents qu’une session lance et le modèle sur lequel chacun tourne pour chaque lanceur. Un skill nomme un rôle {{model:<role>}} ; un démarrage écrit le modèle choisi ici. Un projet peut remplacer chacun dans son onglet Réglages.",
+  "agents.colSubagent": "sous-agent",
+  "agents.subagentKey": "clé du sous-agent",
+  "agents.subagentModelOn": "{key} sur {launcher}",
+  "agents.addSubagent": "Ajouter un sous-agent",
   "agents.typesHeading": "Types d’agent · {n}",
   "agents.typesHint":
     "les visages de chaque type portent sa couleur sur chaque tableau · cliquez sur une tuile pour le modifier",

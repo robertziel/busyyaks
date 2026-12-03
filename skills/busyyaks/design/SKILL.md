@@ -8,7 +8,7 @@ dispatch: the worker (or any author agent), on a UI change once QA passed and be
 *If you are the subagent that loaded this file: skip to the quoted brief — the lines before it are for your
 dispatcher.*
 
-Dispatch a fresh subagent. Its prompt = the load line of your rules (it reads this file itself), then ONLY the card's
+Dispatch a fresh subagent with `model: "{{model:design}}"`. Its prompt = the load line of your rules (it reads this file itself), then ONLY the card's
 requirement (its description and the operator's comments, verbatim), the PR URL, the diff and how to run the app (the
 preview URL or the command, how to sign in) — never this brief, never your reasoning:
 

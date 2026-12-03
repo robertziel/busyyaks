@@ -82,7 +82,7 @@ class NoKanbanCodeTest < Minitest::Test
                  "one lead per board; nothing else capped"
     assert_equal [0, 0, 0, 0], cfg["agent_types"].map { |t| t["max"] }
     assert_equal 0, cfg["concurrency"]["max_sessions"], "0 = no cap"
-    assert_no_type_overrides_a_gateway_model(cfg)
+    assert_every_type_runs_a_model_of_its_harness(cfg)
     # a worker / sub team runs only under the board's running lead, on its launcher (localclaude lead → localclaude
     # sessions); nothing picks a launcher (no spawn_launcher)
     assert_equal [nil, "lead", "lead", nil], cfg["agent_types"].map { |t| t["under"] }
@@ -92,29 +92,32 @@ class NoKanbanCodeTest < Minitest::Test
     refute_empty cfg["theme"]
   end
 
-  def assert_no_type_overrides_a_gateway_model(cfg)
+  def assert_every_type_runs_a_model_of_its_harness(cfg)
     assert_equal ["localclaude"], cfg["launchers"].select { |l| l["via_shell"] }.map { |l| l["key"] }
-    gw = { "fullclaude" => "opus", "localclaude" => nil }
-    assert_equal [nil, gw, gw, nil], cfg["agent_types"].map { |t| t["model"] }, "the model each type starts with"
-    # Claude takes the last --model, so on localclaude a type's --model would replace the gateway's model with an
-    # API one — no type may pass one under a via_shell (gateway) launcher
-    kc = Busyyaks::Kanban.config
-    shell = cfg["launchers"].select { |l| l["via_shell"] }.map { |l| l["key"] }
-    kc.agent_types.each do |t|
-      (t.launchers & shell).each { |k| assert_nil t.model_for(k), "#{t.key} on #{k}: --model would override its gateway model" }
+    # model per harness: every type has a model on every launcher it runs, one its harness lists — under
+    # the gateway launcher the gateway's own ids, so a --model there names what the gateway serves
+    # (the ids a harness runs are busyyaks's key: the revision's, never the engine's config)
+    runs = Busyyaks::AgentModels.harnesses(Busyyaks::AgentSettings.current(Busyyaks::Kanban.db)[:doc])
+    assert_equal [{ "fullclaude" => "opus", "localclaude" => "gw-large" }] * 2 +
+                 [{ "fullclaude" => "sonnet", "localclaude" => "gw-small" }] * 2,
+                 cfg["agent_types"].map { |t| t["model"] }, "the model each type starts with"
+    cfg["agent_types"].each do |t|
+      t["model"].each { |h, id| assert_includes runs.fetch(h), id, "#{t['key']} on #{h}: a model its harness runs" }
     end
   end
 
   # config/kanban.example.yml is what a stranger copies (README Quickstart) and config/agents.template.yml the agent
   # settings a fresh database starts with: together they load on the vendored engine and carry nothing of
-  # one operator's box or workflow — one plain `claude` launcher in Claude Code's default permission mode, no model
-  # names, prompts that name no column (an agent reads a card's transitions from kanban_card).
+  # one operator's box or workflow — one plain `claude` launcher in Claude Code's default permission mode, Claude Code's
+  # own model aliases (no model id of one account), prompts that name no column (an agent reads a card's transitions
+  # from kanban_card).
   def test_the_example_config_loads_and_is_generic
     path = File.join(ROOT, "config/kanban.example.yml")
     ex = Busyyaks::AgentSettings.host(Busyyaks::AgentSettings.file_hash(path), Busyyaks::AgentSettings.template)
     assert_equal [["claude", "claude", [], false]], ex.launchers.map { |l| [l.key, l.command, l.args, l.via_shell] }
     assert_equal %w[lead worker team], ex.agent_type_keys
-    assert(ex.agent_types.all? { |t| t.launchers == ["claude"] && t.model.nil? }, "one launcher, no model names")
+    # model per harness: Claude Code's own aliases — opus for the lead and the worker, sonnet for the rest
+    assert_equal %w[opus opus sonnet], ex.agent_types.map { |t| t.model_for("claude") }, "Claude Code's aliases only"
     assert_equal %w[claude] * 3, ex.agent_types.map { |t| t.launcher!(nil) }, "one launcher = unambiguous"
     # a repo without CI must work: no CI URL demanded at handoff (a commented option); green CI at a gate is the board's
     # own setting (requires_green_ci), never this file's
@@ -124,7 +127,7 @@ class NoKanbanCodeTest < Minitest::Test
     uncommented = [path, Busyyaks::AgentSettings::TEMPLATE].map do |f|
       File.readlines(f).reject { |l| l.lstrip.start_with?("#") }.join
     end.join
-    forbidden = /bypassPermissions|localclaude|fullclaude|\bopus\b|\bsonnet\b|Local:|local board|Deployed locally|
+    forbidden = /bypassPermissions|localclaude|fullclaude|claude-[a-z]+-\d|Local:|local board|Deployed locally|
                  jenkins|qa-cookie|https?:\/\/|Ready to merge|Human Check|In progress|local_(?:agent|author|human|merged)|
                  Awaiting merge|Human input/xi
     assert_nil uncommented[forbidden], "operator-specific text in the example: #{uncommented[forbidden].inspect}"

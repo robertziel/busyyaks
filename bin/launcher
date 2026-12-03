@@ -11,7 +11,9 @@ Encoding.default_external = Encoding::UTF_8
 #   {"op":"name","base":"x_teamlead"}               → {"ok":true,"session":"x_teamlead_2"}   the engine's name, made free
 #   {"op":"launch","path":"/projects/x","session":"x_2","type":"lead","launcher":"fullclaude","vars":{...},"role":null}
 #                                                  → {"ok":true,"session":"x_2",...}  the engine registered x_2 first (Api#launch);
-#                                                    role = a role of the repo's .busyyaks/agents.yml or null
+#                                                    role = a role of the repo's .busyyaks/agents.yml or null;
+#                                                    settings = the agent settings revision {id, doc}, models = the
+#                                                    project's model overrides {id, doc}
 #   {"op":"project_agents","path":"/projects/x","settings":{...}} → {"ok":true,"state":"loaded"|"none"|"left: <why>",
 #                                                    "agents":{use,roles,columns}|null,"opt_in":[type]}  the repo's
 #                                                    .busyyaks/agents.yml as a launch reads it
@@ -30,6 +32,7 @@ Encoding.default_external = Encoding::UTF_8
 #   {"op":"create","root":"/projects","name":"x","url":""}               → {"ok":true,"path":"/projects/x"}
 #   {"op":"jobs"}                                                          → clone jobs with status + log tail
 #   {"op":"agents"}                                → coding-agent sessions (agent_engines collector snapshot)
+#   {"op":"comment_metrics"}                       → {ok, generated_at, metrics: {comment id → metrics}}
 #   {"op":"agent_tasks","session":"x","socket":"default"} → that session's subagents/workflows/tasks
 #   {"op":"reap_preview"}                          → agent sessions that are not working (stop candidates)
 #   {"op":"reap","sessions":[{"name","socket"}]}   → stop those still eligible in a fresh snapshot
@@ -225,14 +228,36 @@ rescue Busyyaks::AgentSettings::Error => e
   abort "config/busyyaks.yml: #{e.message}"
 end
 
-# The engine config a launch runs on: FILE + the revision the request carries, every command allowlisted.
-def board_config(settings)
+# The engine config a launch runs on: FILE + the revision the request carries, every command allowlisted. overrides =
+# a project's model overrides doc: the types' models are then the effective ones for that project.
+def board_config(settings, overrides: nil)
   doc = settings.is_a?(Hash) ? settings["doc"] : nil
   raise ArgumentError, "settings {id, doc} are required: the agent settings revision the launch was planned from" if doc.nil?
 
-  Busyyaks::AgentSettings.allowed!(Busyyaks::AgentSettings.host(BOARD_FILE, doc), COMMANDS)
-rescue AgentsKanban::ConfigError, AgentsKanban::Invalid, Busyyaks::AgentSettings::Error => e
+  cfg = Busyyaks::AgentSettings.allowed!(Busyyaks::AgentSettings.host(BOARD_FILE, doc), COMMANDS)
+  return cfg if overrides.nil?
+
+  Busyyaks::AgentSettings.allowed!(Busyyaks::AgentSettings.host(BOARD_FILE, Busyyaks::AgentModels.apply(doc, overrides)),
+                                   COMMANDS)
+rescue AgentsKanban::ConfigError, AgentsKanban::Invalid, Busyyaks::AgentSettings::Error, Busyyaks::AgentModels::Invalid => e
   raise ArgumentError, "agent settings revision #{settings.is_a?(Hash) ? settings['id'] : '?'}: #{e.message}"
+end
+
+# The project's model overrides a launch carries: {id, doc}, required (no overrides = {id: null, doc:
+# {types: {}, subagents: {}}}) — never assumed empty when the request lacks them
+def launch_overrides(req)
+  m = req["models"]
+  raise ArgumentError, "models {id, doc} are required: the project's model overrides the launch was planned with" \
+    unless m.is_a?(Hash) && m["doc"].is_a?(Hash)
+
+  m["doc"]
+end
+
+# {model, subagents} the launch runs: refused naming the type / role with no model on this harness
+def launch_models(settings, overrides, type, launcher)
+  Busyyaks::AgentModels.for_launch!(settings.fetch("doc"), overrides, type: type.key, harness: launcher.key)
+rescue Busyyaks::AgentModels::Invalid => e
+  raise ArgumentError, "models: #{e.message}"
 end
 
 # The pane's process tree, read from /proc: does a `claude` in it run with --remote-control <name>?
@@ -846,7 +871,8 @@ end
 # the way the launcher's kind takes it: claude_code positional with `--remote-control <session>` still LAST, hermes
 # `-q`), in a detached tmux session named as the engine said.
 def launch(req)
-  cfg = board_config(req["settings"])
+  overrides = launch_overrides(req)
+  cfg = board_config(req["settings"], overrides: overrides)
   dir = host_dir(req["path"])
   name = req["session"].to_s
   raise ArgumentError, "session must match the tmux name alphabet" unless name.match?(AgentsKanban::Launch::SESSION)
@@ -897,6 +923,8 @@ def launch(req)
   rescue Busyyaks::ProjectAgents::Invalid, Busyyaks::Skills::Invalid => e
     raise ArgumentError, "agent types: #{e.message}"
   end
+  # the models: the type and every subagent have one on this harness, or nothing starts
+  models = launch_models(req["settings"], overrides, t, launcher)
   # the session's skills: selected, validated, staged as a copy — any failure refuses the launch, nothing started
   stage = File.join(STAGES, name)
   delivery, receipt, project_skills = begin
@@ -910,7 +938,7 @@ def launch(req)
       sweep_stages("launch #{name}")
       IN_FLIGHT << name
     end
-    [d, Busyyaks::Skills.stage!(selected, stage, d), ps]
+    [d, Busyyaks::Skills.stage!(selected, stage, d, subagents: models[:subagents]), ps]
   rescue Busyyaks::Skills::Invalid, SystemCallError => e
     STAGE_LOCK.synchronize { IN_FLIGHT.delete(name) }
     FileUtils.rm_rf(stage)
@@ -1171,6 +1199,19 @@ def agents
     collector_error: snap["error"], sessions: sessions }
 rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError => e
   { ok: false, error: "agents snapshot unreadable (#{COLLECTOR.snapshot}): #{e.class}: #{e.message}", status: 503 }
+end
+
+# {"op":"comment_metrics"} → {ok, generated_at, metrics: {comment id → {model, *_tokens, duration_ms,
+# tool_calls, cost_usd}}} — bin/collector's read of the agents' transcripts (agents.collector.transcripts), for the
+# notifier to set on each comment. The collector's failed read → 503 with its reason (never an older list).
+def comment_metrics_op
+  snap = JSON.parse(File.read(COLLECTOR.snapshot))
+  m = snap.fetch("comment_metrics")
+  return { ok: false, error: snap["comment_metrics_error"].to_s, status: 503 } unless m.is_a?(Hash)
+
+  { ok: true, generated_at: snap.fetch("generated_at"), metrics: m }
+rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError => e
+  { ok: false, error: "comment metrics unreadable (#{COLLECTOR.snapshot}): #{e.class}: #{e.message}", status: 503 }
 end
 
 # What the pane draws now, read by herdr's rules (Busyyaks::AgentScreen): {state, rule} — plus, when working, what it
@@ -2082,6 +2123,7 @@ def handle(line)
   when "create" then create(req)
   when "jobs" then { ok: true, jobs: jobs }
   when "agents" then launched_agents
+  when "comment_metrics" then comment_metrics_op
   when "agent_tasks" then agent_tasks(req)
   when "reap_preview" then reap_preview
   when "reap" then reap(req)

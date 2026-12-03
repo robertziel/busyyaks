@@ -63,7 +63,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.launchers": "ランチャー",
   "agents.launchersGroup": "{key} のランチャー",
   "agents.modelOn": "{launcher} のモデル",
-  "agents.modelPlaceholder": "Claude Code の既定",
+  "agents.modelPick": "モデルを選択",
   "agents.launchableTitle":
     "オフ = 起動バーには表示されません: リードの kanban_spawn だけが起動します (カード用のワーカー)",
   "agents.launchable": "起動バーに表示",
@@ -81,6 +81,17 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.removeType": "{name} を削除",
   "agents.launchersHeading": "ランチャー · {n}",
   "agents.addLauncher": "ランチャーを追加",
+  "agents.launcherModels": "モデル",
+  "agents.launcherModelsTitle":
+    "このランチャーのハーネスが実行するモデル ID(カンマ区切り)。各タイプとサブエージェントはこの中からモデルを選びます",
+  "agents.launcherModelsPlaceholder": "ID(カンマ区切り)",
+  "agents.subagentsHeading": "サブエージェントのモデル ({n})",
+  "agents.subagentsHint":
+    "セッションが起動するサブエージェントと、各ランチャーで実行されるモデル。スキルはロールを {{model:<role>}} と記述し、起動時にここで選んだモデルが書き込まれます。プロジェクトは設定タブで任意のものを上書きできます。",
+  "agents.colSubagent": "サブエージェント",
+  "agents.subagentKey": "サブエージェントキー",
+  "agents.subagentModelOn": "{launcher} の {key}",
+  "agents.addSubagent": "サブエージェントを追加",
   "agents.typesHeading": "エージェントタイプ · {n}",
   "agents.typesHint": "各タイプの顔はすべてのボードでその色になります · タイルをクリックして編集します",
   "agents.commandsHeading": "コマンド · リビジョン {id}",

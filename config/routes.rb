@@ -41,6 +41,8 @@ module Busyyaks
     post "/api/projects/*slug/agent-rules", to: "api.project_agent_rules.save"
     get "/api/projects/*slug/agents", to: "api.project_agents.show" # the Settings tab: the repo's .busyyaks/agents.yml
     post "/api/projects/*slug/agents", to: "api.project_agents.save"
+    get "/api/projects/*slug/models", to: "api.project_models.show" # the Settings tab: models per type / harness
+    post "/api/projects/*slug/models", to: "api.project_models.save"
     get "/api/projects/*slug/sessions", to: "api.projects.sessions" # the page polls it (card 614)
     post "/api/projects/*slug/stop", to: "api.projects.stop"   # operator: Stop / Stop all of a project's tmux sessions
     get "/api/projects/*slug", to: "api.projects.show"          # slugs of nested roots carry a "/" (acme/x)

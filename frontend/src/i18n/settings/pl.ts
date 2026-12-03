@@ -68,7 +68,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "agents.launchers": "launchery",
   "agents.launchersGroup": "launchery: {key}",
   "agents.modelOn": "model na {launcher}",
-  "agents.modelPlaceholder": "domyślny Claude Code",
+  "agents.modelPick": "wybierz model",
   "agents.launchableTitle":
     "wyłączone = pasek Launch nigdy go nie oferuje: uruchamia go tylko kanban_spawn jego lidera (wykonawca dla karty)",
   "agents.launchable": "na pasku Launch",
@@ -86,6 +86,17 @@ export const pl: Translation<typeof en, "pl"> = {
   "agents.removeType": "Usuń {name}",
   "agents.launchersHeading": "Launchery · {n}",
   "agents.addLauncher": "Dodaj launcher",
+  "agents.launcherModels": "modele",
+  "agents.launcherModelsTitle":
+    "identyfikatory modeli, które uruchamia harness tego launchera, po przecinku – każdy typ i subagent wybiera z nich swój model",
+  "agents.launcherModelsPlaceholder": "identyfikatory, po przecinku",
+  "agents.subagentsHeading": "Modele subagentów ({n})",
+  "agents.subagentsHint":
+    "Subagenci, których uruchamia sesja, i model, na którym działa każdy z nich w każdym launcherze. Skill nazywa rolę jako {{model:<role>}}; uruchomienie zapisuje model wybrany tutaj. Projekt może nadpisać każdy z nich w zakładce Ustawienia.",
+  "agents.colSubagent": "subagent",
+  "agents.subagentKey": "klucz subagenta",
+  "agents.subagentModelOn": "{key} na {launcher}",
+  "agents.addSubagent": "Dodaj subagenta",
   "agents.typesHeading": "Typy agentów · {n}",
   "agents.typesHint":
     "awatary każdego typu mają jego kolor na każdej tablicy · proszę kliknąć kafelek, aby go edytować",

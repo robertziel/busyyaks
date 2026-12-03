@@ -18,6 +18,8 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - PR rows in a card's Links show the PR's state, title and repo, and the git host's logo as a compact button that opens the PR there.
 - `AGENTS.md`: the repo's conventions for any coding agent (contracts, layout, commands, definition of done, testing quirks, invariants).
 - Settings → Agents & launchers shows the agent types as tiles: face, name, a one-line description, and how many launchers, on-demand skills and column types each has. A tile opens the type's editor in a side drawer; **+ Create agent** asks for a key, a name and a description, or starts from a preset. An agent type may now carry that description (one line, up to 200 characters; no session reads it).
+- Models per harness: each launcher lists the model ids it runs; every agent type and subagent role (qa, reviewer, critic, security, design, audit, supervisor) has a model per launcher on Settings → Agents & launchers, and a project's Settings tab → Models can override any of them. Launches and the skills a session gets use the effective model; a pair with no model is refused, naming it. `bin/model-settings show | import [--project <slug>]`.
+- Each agent comment on a card shows a chip with the model and tokens its run spent (input, output, cache, duration and tool calls in the same chip, grown by a click or tap into one box over the comment and folded by the chip, its ×, Escape, a click elsewhere or a resize; `—` for what was not read, never 0), and one more chip above the activity sums the runs of the card's agent comments per model (comments, input, output, cache read, total; work that wrote no comment is not in it). `bin/collector` reads them off Claude Code's own transcripts (new required key `agents.collector.transcripts`); an operator's comment never has one.
 - Board column modes: a three-icon switch in the board header — all open · open on click (Backlog, Done and Cancelled start as narrow strips) · one at a time. A folded column shows its cards as small tiles (number, agent face, status); clicking a tile opens the column and brings that card into view. Opening and folding animate (none with reduced motion). Your choice is kept in this browser.
 
 ### Changed
@@ -46,6 +48,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A card that went round again after its approve (merged, deployed, moved back for more work) can be handed off once more: the first gate no longer calls its earlier PRs "merged before its approval" when your approve came before their merge. A PR merged ahead of its approval is still refused.
+- `deploy/install-collector.sh` waits for the collector's first snapshot as long as the same collector process runs (up to 300 s), instead of failing after 10 s: the first pass reads the last 48 h of agent transcripts for the comment chips, and the install reported a running collector as failed.
 - The waiting widget's live poll no longer cancels itself on a slow connection (a poll still out is never restarted by the next one).
 - A slow connection no longer shows the page as reconnecting / "busyyaks is not answering": a health check may take up to 10 s (was 2.5 s, which a Slow 3G link already needed most of); a server that is gone is still reported at once.
 

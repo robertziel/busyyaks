@@ -705,7 +705,8 @@ class CliTest < Minitest::Test
     snap = File.join(@home, "c/sessions.json")
     sock = File.join(@home, "c/read.sock")
     FileUtils.mkdir_p(File.dirname(snap))
-    collector = { "snapshot" => snap, "read_socket" => sock, "tmux_timeout_seconds" => 1, "answer_timeout_seconds" => 5 }
+    collector = { "snapshot" => snap, "read_socket" => sock, "tmux_timeout_seconds" => 1, "answer_timeout_seconds" => 5,
+                  "transcripts" => [], }
     File.write(File.join(@home, "config/busyyaks.yml"), YAML.dump("agents" => { "collector" => collector }))
     [snap, sock]
   end

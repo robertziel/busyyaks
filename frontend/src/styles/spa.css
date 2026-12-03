@@ -632,6 +632,61 @@ table.as-preview th:nth-child(1),
 table.as-preview th:nth-child(2) {
   width: 18%;
 }
+/* the model tables: Settings → Subagent models, a project's Models — a column per launcher, sized to the
+   selects, scrolled inside the card at a phone width */
+.as-scroll,
+.pm-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+table.as-preview.as-models,
+table.as-preview.pm-table {
+  table-layout: auto;
+  width: auto; /* sized to its selects: a column per launcher, never stretched across the card */
+}
+table.as-preview.as-models th,
+table.as-preview.pm-table th {
+  width: auto;
+}
+table.as-models input,
+table.as-models select {
+  font: inherit;
+  min-width: 7rem;
+}
+table.as-preview.as-models th {
+  text-align: left;
+}
+/* a phone: each subagent is a block — its key, one labelled select per launcher, Remove — never a table that scrolls
+   sideways (design review) */
+@media (max-width: 480px) {
+  table.as-preview.as-models,
+  table.as-models tbody,
+  table.as-models tr,
+  table.as-models td {
+    display: block;
+    width: 100%;
+  }
+  table.as-models thead {
+    display: none;
+  }
+  table.as-models tr {
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--line-strong);
+  }
+  table.as-models td {
+    padding: 2px 0;
+  }
+  table.as-models td[data-label]::before {
+    content: attr(data-label) " ";
+    display: block;
+    color: var(--ink-faint);
+    font-size: 11.5px;
+  }
+  table.as-models input,
+  table.as-models select {
+    width: 100%;
+  }
+}
 
 /* Settings → Shortcuts */
 /* the title and its one-line explanation read as one block: 4px between them, the section's 12px to the controls */

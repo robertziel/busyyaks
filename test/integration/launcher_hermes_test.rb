@@ -15,15 +15,7 @@ class LauncherHermesTest < Minitest::Test
     File.write(File.join(@hermes_home, "config.yaml"), YAML.dump("skills" => { "external_dirs" => [] }))
     FileUtils.touch(@hermes)
     ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
-    hermes = { "key" => "hermes", "label" => "hermes", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
-               "via_shell" => false, }
-    types = AGENTS["agent_types"].map do |t|
-      next t unless t["key"] == "plain"
-
-      t.merge("launchers" => t["launchers"] + ["hermes"],
-              "model" => t["model"].is_a?(Hash) ? t["model"].merge("hermes" => nil) : t["model"])
-    end
-    doc = AGENTS.merge("launchers" => AGENTS["launchers"] + [hermes], "agent_types" => types)
+    doc = hermes_doc(%w[plain])
     r = ask("op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "plain", "launcher" => "hermes",
             "settings" => { "id" => 3, "doc" => doc },
             "vars" => { "slug" => "fresh", "session" => "by_fresh_s", "agent" => "a", "type" => "plain", "cards" => "-" })
@@ -62,7 +54,8 @@ class LauncherHermesTest < Minitest::Test
     started = tmux_calls.lines.find { |l| l.start_with?("new-session") }
     token = started[/-s busyyaks-session-(\h{12}) /, 1]
     refute_nil token, started
-    assert_match(/hermes chat -s busyyaks-session-#{token} -q work\\ on\\ fresh/, started)
+    # its model on the hermes harness by hermes's own flag
+    assert_match(/hermes chat -m hm-1 -s busyyaks-session-#{token} -q work\\ on\\ fresh/, started)
     stage = File.join(@base, "state/skills/by_fresh_s")
     assert_includes started, "-e BUSYYAKS_SKILLS_DIR=#{stage} ", "the stage reaches hermes through this session's env only"
     entry = File.join(stage, "busyyaks-skills/busyyaks-session-#{token}/SKILL.md")
@@ -98,15 +91,7 @@ class LauncherHermesTest < Minitest::Test
     File.chmod(0o755, @pane_hermes)
     FileUtils.touch(@hermes)
     ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
-    hermes = { "key" => "hermes", "label" => "hermes", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
-               "via_shell" => false, }
-    types = AGENTS["agent_types"].map do |t|
-      next t unless t["key"] == "plain"
-
-      t.merge("launchers" => t["launchers"] + ["hermes"],
-              "model" => t["model"].is_a?(Hash) ? t["model"].merge("hermes" => nil) : t["model"])
-    end
-    doc = AGENTS.merge("launchers" => AGENTS["launchers"] + [hermes], "agent_types" => types)
+    doc = hermes_doc(%w[plain])
     r = ask("op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "plain", "launcher" => "hermes",
             "settings" => { "id" => 3, "doc" => doc },
             "vars" => { "slug" => "fresh", "session" => "by_fresh_s", "agent" => "a", "type" => "plain", "cards" => "-" })
@@ -121,15 +106,7 @@ class LauncherHermesTest < Minitest::Test
     before = File.read(config)
     FileUtils.touch(@hermes)
     ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
-    hermes = { "key" => "hermes", "label" => "hermes", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
-               "via_shell" => false, }
-    types = AGENTS["agent_types"].map do |t|
-      next t unless t["key"] == "plain"
-
-      t.merge("launchers" => t["launchers"] + ["hermes"],
-              "model" => t["model"].is_a?(Hash) ? t["model"].merge("hermes" => nil) : t["model"])
-    end
-    doc = AGENTS.merge("launchers" => AGENTS["launchers"] + [hermes], "agent_types" => types)
+    doc = hermes_doc(%w[plain])
     r = ask("op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "plain", "launcher" => "hermes",
             "settings" => { "id" => 3, "doc" => doc },
             "vars" => { "slug" => "fresh", "session" => "by_fresh_s", "agent" => "a", "type" => "plain", "cards" => "-" })

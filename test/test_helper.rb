@@ -36,6 +36,9 @@ module AgentSettingsFixture
 end
 AgentSettingsFixture.install!
 
+# {subagent role → model} a session on the fixture's fullclaude harness is told: what bin/launcher stages
+SUBAGENT_MODELS = Busyyaks::AgentModels.global(AgentSettingsFixture::DOC)["subagents"].transform_values { _1["fullclaude"] }
+
 # The git host the suite runs on: GitHub connected as LOGIN, before
 # every DBReset test. A test of the "not connected" state calls none! first.
 module GitHostFixture
@@ -59,7 +62,7 @@ module DBReset
     %i[daily_report_settings agent_sessions session_dialogs card_attachments card_pings checklist_items checklists
        board_labels card_activity cards projects commits reports notes scans daily gh_users gh_follows gh_repos gh_stars
        gh_pages gh_runs gh_events gh_pr_checks gh_pr_states ci_watches gh_merged_prs gh_pr_runs
-       setup_completions gh_pollers workflow_files dictation_settings session_roles].each { |t| db[t].delete }
+       setup_completions gh_pollers workflow_files dictation_settings session_roles project_models].each { |t| db[t].delete }
     # the projects' boards go; the TEMPLATE board (project_slug "", seeded by the migration) stays — every project is
     # instantiated from it
     %i[board_transitions board_columns boards].each { |t| db[t].exclude(project_slug: "").delete }

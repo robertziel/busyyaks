@@ -11,6 +11,7 @@ import { Html } from "../components/Html";
 import { Launch } from "../components/Launch";
 import { ProjectRules } from "../components/ProjectRules";
 import { ProjectAgents } from "../components/ProjectAgents";
+import { ProjectModels } from "../components/ProjectModels";
 import { leaveRefusal } from "../lib/projectRules";
 import { Sessions } from "../components/Sessions";
 import { useStopSessions } from "../components/StopSessions";
@@ -59,6 +60,10 @@ export function Project() {
   const onUnsavedAgents = useCallback((n: number) => {
     unsavedAgents.current = n;
   }, []);
+  const unsavedModels = useRef(0);
+  const onUnsavedModels = useCallback((n: number) => {
+    unsavedModels.current = n;
+  }, []);
   const { setFlash } = useFlash();
   if (loading) return <Loading what={t("project.loading", { slug })} />;
   if (error && !data) return <ErrorState error={error} what={slug} retry={reload} />;
@@ -66,7 +71,7 @@ export function Project() {
   const p = data.project;
   const ls = live.data;
   const setTab = (to: "overview" | "board" | "settings") => {
-    const refusal = leaveRefusal(tab, to, unsavedRules.current + unsavedAgents.current);
+    const refusal = leaveRefusal(tab, to, unsavedRules.current + unsavedAgents.current + unsavedModels.current);
     if (refusal) {
       setFlash({ ok: false, text: refusal });
       return;
@@ -130,6 +135,7 @@ export function Project() {
       ) : tab === "settings" ? (
         <>
           <ProjectAgents slug={p.slug} onUnsaved={onUnsavedAgents} />
+          <ProjectModels slug={p.slug} onUnsaved={onUnsavedModels} />
           <ProjectRules slug={p.slug} onUnsaved={onUnsaved} />
         </>
       ) : (

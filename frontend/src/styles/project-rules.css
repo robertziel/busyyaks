@@ -245,3 +245,31 @@ table.pa-picks td .mono {
 .pa-pick .sel-btn {
   flex: 1 1 auto;
 }
+
+/* The Models section (components/ProjectModels.tsx): a row per agent type / subagent, a column per launcher;
+   an overridden cell is tinted and tagged. The table scrolls inside its card at a phone width. */
+table.pm-table th[scope="row"] {
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+}
+table.pm-table .sel-btn {
+  max-width: 14rem;
+}
+.pm-level {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+.pm-over {
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.pm-tag {
+  font-size: 11.5px;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-chip);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+.pm-off {
+  background: var(--mat-fill);
+}

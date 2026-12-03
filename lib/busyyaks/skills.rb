@@ -10,6 +10,7 @@ require_relative "pi_board"
 require_relative "open_code_board"
 require_relative "codex_board"
 require_relative "agent_presets"
+require_relative "agent_models"
 
 module Busyyaks
   # The skills a session busyyaks launches gets — per launch only, never installed user-wide (an
@@ -237,7 +238,7 @@ end
         text = File.binread(path).force_encoding(Encoding::UTF_8)
         raise Invalid, "#{path} is not UTF-8" unless text.valid_encoding?
 
-        no_shell_inline!(path, text)
+        text_rules!(path, text)
         mode, body = agent_mode!(text, path)
         if mode == "replace" && source == BUSYYAKS
           raise Invalid, "#{path}: mode: replace in busyyaks's own layer — there is no earlier layer to replace"
@@ -269,6 +270,19 @@ end
     # Claude Code runs a skill's !`command` lines when the skill is invoked (its shell preprocessing): no skill busyyaks
     # hands a session may hold one — refused, never stripped
     SHELL_INLINE = /!`/
+
+    # What every skill text is checked for: no !`…` line, no model of its own (a subagent's model is the
+    # settings', given as {{model:<role>}} and written at launch — AgentModels), well-formed placeholders
+    def text_rules!(path, text)
+      no_shell_inline!(path, text)
+      text.each_line.with_index(1) do |line, n|
+        why = AgentModels.literal(line)
+        raise Invalid, "#{path}:#{n}: #{why}" if why
+      end
+      AgentModels.placeholders(text)
+    rescue AgentModels::Invalid => e
+      raise Invalid, "#{path}: #{e.message}"
+    end
 
     def no_shell_inline!(path, text)
       text.each_line.with_index(1) do |line, n|
@@ -312,7 +326,7 @@ end
         raise Invalid, "#{where} is #{text.bytesize} bytes, over skills.max_bytes #{settings.max_bytes}"
       end
 
-      no_shell_inline!(where, text)
+      text_rules!(where, text)
       text
     end
 
@@ -338,7 +352,7 @@ end
 
       files = names.to_h { |f| [f, File.binread(File.join(dir, f))] }
 
-      files.each { |f, b| no_shell_inline!(File.join(dir, f), b.dup.force_encoding(Encoding::UTF_8).scrub) }
+      files.each { |f, b| text_rules!(File.join(dir, f), b.dup.force_encoding(Encoding::UTF_8).scrub) }
       front, body = frontmatter!(files["SKILL.md"], File.join(dir, "SKILL.md"))
       raise Invalid, "#{dir}/SKILL.md: name #{front['name'].inspect} must be its dir's #{name}" unless front["name"] == name
 
@@ -615,7 +629,9 @@ end
 
     # The entry skill's markdown body: core, then each layer's agents/<type>.md, then the on-demand skills by their
     # delivered names (the Skill tool / the CLI loads those when the work needs them)
-    def entry_body(selection, delivery)
+    # subagents: {role → model id} this session's harness runs for that project — the table below core, and
+    # every {{model:<role>}} of the staged texts written as its id (AgentModels.render)
+    def entry_body(selection, delivery, subagents:)
       t = selection.type
       out = +"# busyyaks session (agent type #{t})\n\n"
       out << "The skills busyyaks gave this session. Follow them for every card you work.\n"
@@ -626,6 +642,12 @@ end
         instead = p.replaces.to_a.any? ? ", replaces #{p.replaces.join(' + ')}" : ""
         head = p.type == t ? "Agent type #{t}" : "Agent role #{p.type}" # a project role's brief (with_role)
         out << "\n## #{head} (#{p.source}#{instead})\n\n#{p.body.strip}\n"
+      end
+      if subagents.any?
+        out << "\n## Subagent models\n\n"
+        out << "Every subagent you dispatch runs the model its role has here (pass it as the Agent tool's `model`); a " \
+               "helper whose role is not listed is the operator's to add on Settings — ask, never pick one.\n\n"
+        out << AgentModels.table(subagents)
       end
       if selection.skills.any?
         out << "\n## Load when needed\n\n"
@@ -639,20 +661,32 @@ end
     end
 
     # Writes the stage (a fresh dir, 0700) → the receipt [{name, source, sha, load}] (the entry skill last)
-    def stage!(selection, dest, delivery)
+    # subagents: {role → model id} (entry_body); a {{model:<role>}} naming a role it lacks → Invalid (nothing staged)
+    def stage!(selection, dest, delivery, subagents:)
       FileUtils.rm_rf(dest)
       FileUtils.mkdir_p(dest, mode: 0o700)
       File.chmod(0o700, dest)
       delivery.layout(dest)
-      selection.skills.each { |s| write_skill(dest, delivery, s.name, s.description, s.body, s.files) }
-      entry = entry_body(selection, delivery)
+      put = ->(text) { rendered(text, subagents) }
+      selection.skills.each do |s|
+        write_skill(dest, delivery, s.name, s.description, put.(s.body), s.files.transform_values { put.(utf8(_1)) })
+      end
+      entry = put.(entry_body(selection, delivery, subagents: subagents))
       desc = "The busyyaks board workflow for this session (start here)"
-      write_skill(dest, delivery, ENTRY, desc, entry, selection.core.files)
+      write_skill(dest, delivery, ENTRY, desc, entry, selection.core.files.transform_values { put.(utf8(_1)) })
       core = selection.core
       [{ name: CORE, source: core.source, sha: core.sha, load: "start" }] +
         selection.parts.map { |p| { name: "#{AGENTS}/#{p.type}", source: p.source, sha: p.sha, load: "start" } } +
         selection.skills.map { |s| { name: s.name, source: s.source, sha: s.sha, load: "on_demand" } } +
         [{ name: ENTRY, source: BUSYYAKS, sha: Digest::SHA256.hexdigest(entry), load: "start" }]
+    end
+
+    def utf8(bytes) = bytes.dup.force_encoding(Encoding::UTF_8)
+
+    def rendered(text, subagents)
+      AgentModels.render(text, subagents)
+    rescue AgentModels::Invalid => e
+      raise Invalid, e.message
     end
 
     # a skill as the CLI reads it: SKILL.md with frontmatter rewritten to the delivered name (hermes resolves a skill
