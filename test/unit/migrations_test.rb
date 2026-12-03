@@ -25,6 +25,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_LEAD_FIRST = 20_261_206_000_000 # the last migration before v12 (lead-first boards)
   BEFORE_PR_LISTS = 20_261_209_492_000 # the last migration before v14 (a card's PRs are a list)
   BEFORE_PR_FLAGS = 20_261_208_467_999 # just before the PR base / merge flags: whatever lands before it stays
+  BEFORE_AURORA = 20_261_231_762_999 # just before Aurora became the default Appearance
   BEFORE_DETACHED = 20_261_224_280_999 # just before projects.detached_sha
   BEFORE_PROGRESS = 20_261_209_491_999 # just before the progress watch (Schema v13 + projects.branch_tips)
   RUNTIME = 20_261_217_523_000 # the runtime settings (before writer_sync_seconds joined them)
@@ -368,6 +369,30 @@ class MigrationsTest < Minitest::Test
     migrate
     assert_equal n, @db[:daily_report_settings].count
     assert_equal "op", @db[:daily_report_settings].reverse(:id).first[:author]
+  end
+
+  # Aurora is the default — an untouched Appearance (only the dark seed) gets an Aurora revision; one anybody
+  # saved is left alone; the rollback removes it again, refused once someone saved after it
+  def test_an_untouched_appearance_becomes_aurora_and_a_chosen_one_is_kept
+    migrate(BEFORE_AURORA)
+    # 20261231752000 still writes what it shipped: the dark seed, as a literal
+    assert_equal({ "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} },
+                 JSON.parse(@db[:appearance_settings].order(:id).first[:doc]))
+    migrate
+    rows = @db[:appearance_settings].order(:id).all
+    assert_equal ["migration 20261231752000", "migration 20261231763000"], rows.map { _1[:author] }
+    assert_equal({ "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }, JSON.parse(rows.last[:doc]))
+    later = @db[:appearance_settings].insert(doc: rows.last[:doc], author: "op", created_at: 2)
+    e = assert_raises(StandardError) { migrate(BEFORE_AURORA) }
+    assert_match(/rollback refused: 1 appearance revision\(s\) saved after migration 20261231763000/, e.message)
+    @db[:appearance_settings].where(id: later).delete
+    migrate(BEFORE_AURORA)
+    assert_equal ["migration 20261231752000"], @db[:appearance_settings].select_map(:author)
+    # someone chose (light): up writes nothing
+    @db[:appearance_settings].insert(doc: JSON.generate("skin" => "light", "font" => nil, "text" => nil,
+                                                        "backgrounds" => {}), author: "op", created_at: 3)
+    migrate
+    assert_equal ["migration 20261231752000", "op"], @db[:appearance_settings].order(:id).select_map(:author)
   end
 
   # engine v20 — a comment's run metrics; the rollback drops the column (re-read from the transcripts)

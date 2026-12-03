@@ -13,7 +13,8 @@ in full: [`skins/README.md`](../skins/README.md).
 
 ## 1. Pick a look
 
-Settings → Appearance shows every skin as a preview card: click one and every page changes at once. Under it:
+A new deployment shows **Aurora** (dark, frosted glass, a wallpaper). Settings → Appearance shows every skin as a
+preview card: click one and every page changes at once. Under it:
 
 - **Font** and **Text size**: the skin's own, or one of System · Inter · Mono · Serif and Small · Medium · Large.
 - **Wallpaper**: a folder skin's images (Aurora ships two); **Next** steps through them, **None** turns it off.

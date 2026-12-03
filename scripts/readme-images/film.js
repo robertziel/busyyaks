@@ -69,7 +69,6 @@ async function point(page, locator) {
 async function main() {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
-  await ctx.addInitScript(() => localStorage.setItem("busyyaks.skin", "dark"));
   await ctx.addInitScript(CURSOR);
   // the stand-in agent takes no ping (collector: send is refused), so its pending line is left out of the film
   await ctx.addInitScript(() =>
@@ -98,6 +97,8 @@ async function main() {
       }
     };
     await page.goto(start, { waitUntil: "networkidle" });
+    const skin = await page.evaluate(() => document.documentElement.dataset.skinKey);
+    if (skin !== "aurora") throw new Error(`film: the stage shows skin ${skin}, not aurora (the default Appearance)`);
     await page.locator(ready).first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     let failed = null;

@@ -13,13 +13,15 @@ class AppearanceSettingsTest < Minitest::Test
   API = Busyyaks::AppearanceSettingsAPI
 
   def db = Hanami.app["db.gateway"].connection
-  def doc(**over) = A::SEED.merge(over.transform_keys(&:to_s))
+  def doc(**over) = { "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} }.merge(over.transform_keys(&:to_s))
   def skins = [{ "key" => "light", "backgrounds" => [] }, { "key" => "dark", "backgrounds" => [] },
                { "key" => "night", "backgrounds" => %w[a.png b.jpg] },]
 
-  def test_the_migration_seeds_dark_with_nothing_over_it
+  # card 763: the migrations leave Aurora (the default) over the dark seed
+  def test_the_migrations_leave_aurora_with_nothing_over_it
     got = A.get(db)
-    assert_equal({ "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} }, got[:doc])
+    assert_equal A::DEFAULT, got[:doc]
+    assert_equal({ "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }, got[:doc])
     status, body = API.show(db: db)
     assert_equal 200, status
     assert_equal %w[light dark], body[:skins].first(2).map { _1["key"] }
@@ -98,12 +100,13 @@ class AppearanceSettingsTest < Minitest::Test
     base = A.current_id(db)
     A.save!(db, doc: doc(skin: "auto", backgrounds: { "night" => "none" }), base: base, author: "op", skins: skins)
     assert_equal "auto", A.get(db)[:doc]["skin"]
-    seed = db[A::TABLE].order(:id).first
+    seeded = db[A::TABLE].order(:id).all
     db[A::TABLE].delete
     assert_raises(A::Missing) { A.get(db) }
   ensure
-    # the migration's revision back, as it was (DBReset keeps the first row: an empty table is no later test's start)
-    db[A::TABLE].insert(seed) if seed && db[A::TABLE].empty?
+    # the migrations' revisions back, as they were (the dark seed + the Aurora default: DBReset keeps those two rows,
+    # an empty table is no later test's start)
+    seeded&.each { db[A::TABLE].insert(_1) } if db[A::TABLE].empty?
   end
 
   # the shell's import: not YAML → one line and exit 1 (no backtrace), no SQL log on stdout, the current revision

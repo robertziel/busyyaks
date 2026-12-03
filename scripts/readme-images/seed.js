@@ -56,6 +56,7 @@ const LAUNCHER = {
   command: "readme-agent",
   args: [],
   via_shell: false,
+  models: ["demo-model"], // the ids its harness runs (card 747: every launcher names them); the stand-in reads none
 };
 
 // Settings → Agents & launchers: the current revision with LAUNCHER as every type's only launcher
@@ -63,7 +64,11 @@ async function demoLauncher() {
   const cur = await web("GET", "/api/settings/agents");
   const doc = cur.doc;
   doc.launchers = [LAUNCHER];
-  for (const t of doc.agent_types) t.launchers = [LAUNCHER.key];
+  for (const t of doc.agent_types) {
+    t.launchers = [LAUNCHER.key];
+    if (t.model) t.model = { [LAUNCHER.key]: LAUNCHER.models[0] }; // a type's model on each harness (card 747)
+  }
+  for (const sub of doc.subagents ?? []) sub.model = { [LAUNCHER.key]: LAUNCHER.models[0] };
   await web("POST", "/api/settings/agents", { base: cur.revision.id, doc });
 }
 

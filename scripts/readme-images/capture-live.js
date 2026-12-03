@@ -1,5 +1,5 @@
 // The README screenshots, captured from the operator's own LIVE local dashboard (scripts/readme-images/live): busyyaks'
-// real board, a real busyyaks card and its real workflow, in the dark skin — with everything that is not busyyaks
+// real board, a real busyyaks card and its real workflow, in the Aurora skin (the deployment's Appearance, checked) — with everything that is not busyyaks
 // renamed before each screenshot by the rule in rename.js (applied to every /api answer and to the rendered page), and
 // every image refused when the gate (`leaks`) finds a private term, an email, a host, a person's name or a real
 // project name in what the page shows (its text and its attributes). Nothing but the images leaves this run: the
@@ -27,7 +27,7 @@ if (!WEB || !COOKIE || !OWN || KEEP === undefined || !OUT || !RAW || !TERMS || !
 const ORIGIN = new URL(WEB);
 const SCALE = 2;
 const QUALITY = 0.8;
-const SKIN = "dark";
+const SKIN = "aurora"; // what the page must show (data-skin-key), never set here
 const DESKTOP = { width: 1440, height: 900 };
 const BOARD = `${WEB}/projects/${OWN}?tab=board`;
 // the rule's input, read now from the live dashboard (live-spec.js: specFrom refuses an empty term list, mergedRepos a
@@ -162,7 +162,10 @@ const SHOTS = [
 const settled = (page) =>
   page.evaluate(async () => {
     await document.fonts.ready;
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    const finite = document
+      .getAnimations()
+      // time-based and finite only: a scroll-driven one (animation-timeline, e.g. the card's Links rail) never finishes
+      .filter((a) => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity);
     await Promise.all(finite.map((a) => a.finished));
     window.__renameAll();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -180,7 +183,6 @@ async function main() {
     for (const shot of SHOTS) {
       const ctx = await browser.newContext({ viewport: shot.viewport, deviceScaleFactor: SCALE });
       await ctx.addCookies([{ name: cookieName, value: rest.join("="), domain: ORIGIN.hostname, path: "/" }]);
-      await ctx.addInitScript((skin) => localStorage.setItem("busyyaks.skin", skin), SKIN);
       await ctx.addInitScript(pageRule, { source, spec });
       let closing = false; // after the screenshot: the page's polls still in flight are dropped with the context
       await ctx.route("**/*", (route) =>
@@ -240,7 +242,7 @@ async function main() {
       }
       const text = await page.evaluate(pageText);
       const bg = await page.evaluate(() => ({
-        skin: document.documentElement.dataset.skin,
+        skin: document.documentElement.dataset.skinKey,
         body: getComputedStyle(document.body).backgroundColor,
         token: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
       }));
@@ -253,7 +255,7 @@ async function main() {
       await ctx.close();
     }
     fs.writeFileSync(`${RAW}/gate.json`, JSON.stringify(verdicts, null, 2));
-    const bad = Object.entries(verdicts).filter(([, v]) => v.leaks.length || v.background.skin !== "dark");
+    const bad = Object.entries(verdicts).filter(([, v]) => v.leaks.length || v.background.skin !== SKIN);
     if (bad.length) {
       for (const [name, v] of bad)
         console.error(

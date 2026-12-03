@@ -137,6 +137,7 @@ up() {
     "$IMAGE" "$w" | docker build -q -t "$LAUNCHER_IMAGE" - >/dev/null
 
   mkdir -p "$w/projects" "$w/data" "$w/config" "$w/session-records" "$w/collector"
+  mkdir -p "$w/custom"   # ./custom (card #752: web mounts it): empty — the stage shows busyyaks's own skins only
   : > "$w/git-ignore"   # GIT_EXCLUDES_FILE: an empty global excludes file
   # the launcher's socket dir and state dir: outside ./data, PROJECTS_ROOT and the checkout, this uid, 0700, under one
   # parent of this uid that the launcher container mounts as a whole (bin/launcher checks the parent's owner too)

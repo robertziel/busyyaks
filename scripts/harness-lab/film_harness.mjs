@@ -52,6 +52,9 @@ if (status !== 201) await fail(`card ${status}`);
 writeFileSync(join(base, "mock/card"), String(card.card.id));
 
 await page.goto(`${web}/projects/demo?tab=board`);
+// the stack's own Appearance (a fresh one: Aurora, the default — card 763): filmed only in it, never set here
+const skin = await page.evaluate(() => document.documentElement.dataset.skinKey);
+if (skin !== "aurora") await fail(`the page shows skin ${skin}, not aurora (the default Appearance)`);
 const pill = page.locator('[data-type="lead"] .ak-launch-main');
 await pill.waitFor({ timeout: 30_000 }).catch(() => fail("no launch pill for the lead"));
 await page.waitForTimeout(1500); // the board's own reads (its banners) land after the pill

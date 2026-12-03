@@ -1,5 +1,5 @@
-// Captures the README screenshots from the demo stack (scripts/readme-images/demo-stack + build), all in the dark
-// skin: busyyaks's own (Today, the board, a card, Today on a phone, a workflow graph) as they are, and the kanban module's with the
+// Captures the README screenshots from the demo stack (scripts/readme-images/demo-stack + build), all in the
+// Aurora skin (the default Appearance, card #763 — the stage's own; checked on every page, never set here): busyyaks's own (Today, the board, a card, Today on a phone, a workflow graph) as they are, and the kanban module's with the
 // module's part marked — the regions the engine renders (its root elements, measured in the page) keep their colours
 // inside an accent outline labelled "kanban module"; the busyyaks host around them is dimmed and labelled "busyyaks host
 // (dimmed)". The marking is drawn on the captured pixels in a canvas (a modal <dialog> sits in the browser's top
@@ -32,7 +32,7 @@ const OWN_WORKFLOW = BUSYYAKS_CARD ? OWN_BOARD : WORKFLOW_BOARD;
 const SCALE = 2;
 const ACCENT = "#0F9F8F";
 const QUALITY = 0.8;
-const SKIN = "dark";
+const SKIN = "aurora"; // what the stage's Appearance must show (data-skin-key): a page that shows another is refused
 const DESKTOP = { width: 1440, height: 900 };
 // the board: tall enough for the session lanes above it and the columns' cards under them
 const BOARD_VIEW = { width: 1440, height: 1400 };
@@ -94,7 +94,10 @@ const lanes = async (page) => {
 const settled = (page) =>
   page.evaluate(async () => {
     await document.fonts.ready;
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    const finite = document
+      .getAnimations()
+      // time-based and finite only: a scroll-driven one (animation-timeline, e.g. the card's Links rail) never finishes
+      .filter((a) => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity);
     await Promise.all(finite.map((a) => a.finished));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
@@ -278,10 +281,12 @@ async function main() {
       const labels = shot.labels ?? [];
       if (labels.length !== regions.length) throw new Error(`capture: ${shot.name}: one label per element`);
       const ctx = await browser.newContext({ viewport: shot.viewport, deviceScaleFactor: SCALE });
-      await ctx.addInitScript((skin) => localStorage.setItem("busyyaks.skin", skin), SKIN);
       const page = await ctx.newPage();
       await page.goto(shot.url, { waitUntil: "networkidle" });
       await page.waitForSelector(shot.ready);
+      const look = await page.evaluate(() => ({ ...document.documentElement.dataset }));
+      if (look.skinKey !== SKIN)
+        throw new Error(`capture: ${shot.name} shows skin ${look.skinKey}, not ${SKIN}: set the stage's Appearance`);
       if (shot.before) await shot.before(page);
       await settled(page);
       const clip =
@@ -313,7 +318,7 @@ async function main() {
         accent: ACCENT,
         labels,
         quality: QUALITY,
-        dark: SKIN === "dark",
+        dark: look.skin === "dark", // Aurora's base
       });
       const file = `${OUT[shot.readme]}/${shot.name}.webp`;
       fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));

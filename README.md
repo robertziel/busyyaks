@@ -64,10 +64,10 @@ timer). All state is one database: a SQLite file by default, or PostgreSQL ([Dat
 **one operator on one Linux box**: see [When not to use it](#when-not-to-use-it).
 
 <p align="center">
-  <img src="docs/images/today.webp" width="960" alt="The Today page in the dark skin: commit, own-commit, repo and merged-PR tiles with 7-day sparklines, the uncommitted and unpushed repos, today's commits across busyyaks and the demo's other repos, the list of merged PRs, the latest report and a 7-day table; the agents sidebar on the right lists the running agent sessions per project (needs input, PR review, thinking, tool, each with its card); the waiting widget in the corner counts to answer, to review, external and approved">
+  <img src="docs/images/today.webp" width="960" alt="The Today page in the Aurora skin (the default): commit, own-commit, repo and merged-PR tiles with 7-day sparklines, the uncommitted and unpushed repos, today's commits across busyyaks and the demo's other repos, the list of merged PRs, the latest report and a 7-day table; the agents sidebar on the right lists the running agent sessions per project (needs input, PR review, thinking, tool, each with its card); the waiting widget in the corner counts to answer, to review, external and approved">
 </p>
 
-<p align="center"><sub><b>Today</b> (dark skin): the numbers come from the scanner's git reads and from GitHub, never
+<p align="center"><sub><b>Today</b> (Aurora, the default skin): the numbers come from the scanner's git reads and from GitHub, never
 from a model. The right rail lists the live agent sessions per project. The GIFs are
 filmed on synthetic data; the screenshots are busyyaks' own board, dumped
 from the author's dashboard (every other project renamed <code>acme-N</code>, emails and hosts removed, each picture
@@ -402,7 +402,7 @@ cards, commits and reports. Skins, layout and keys: [Make it yours](#make-it-you
 
 | feature | where / how | more |
 |---|---|---|
-| Skins as themes | `light`, `dark`, `matrix` and the demo skin `aurora`; a skin sets colours, font, corner radius, text size and frosted glass, and may bring wallpapers (a folder with `backgrounds/`) | [file format](skins/README.md) |
+| Skins as themes | `aurora` (the default), `light`, `dark` and `matrix`; a skin sets colours, font, corner radius, text size and frosted glass, and may bring wallpapers (a folder with `backgrounds/`) | [file format](skins/README.md) |
 | Your own skins and CSS | `./custom/skins/` (a file or a folder) and `./custom/styles/*.css`; git-ignored, no restart; a file that does not load is reported beside the last good ones | [make a skin](docs/CUSTOMIZE.md#2-make-your-own-skin) · [your CSS](docs/CUSTOMIZE.md#4-your-own-css) |
 | Settings → Appearance | a skin grid with previews, font, text size, wallpaper (Next / None), history; saved in the database, so every browser and device shows it; a saved skin whose file is gone shows the dark base and a red banner | [pick a look](docs/CUSTOMIZE.md#1-pick-a-look) |
 | Customize mode | the header's **Customize** switch (`Alt+Shift+C`): on Today drag a section, move it with `↑` / `↓`, hide it (`−`), set half or full width, Reset, Cancel, Done; saved for every device | [rearrange a page](docs/CUSTOMIZE.md#3-rearrange-a-page-customize-mode) |
@@ -411,8 +411,8 @@ cards, commits and reports. Skins, layout and keys: [Make it yours](#make-it-you
 | Command palette | `⌘K` / `Ctrl+K`; `>` for commands only: every action with its key, a switch to each skin, every settings page | [keys](docs/CUSTOMIZE.md#6-keys) |
 | From a shell | `docker compose exec -T web bin/appearance-settings show \| import` and `bin/layout-settings show \| import` (YAML, checked like a save) | [from a shell](docs/CUSTOMIZE.md#5-from-a-shell) |
 
-Upgrading an existing deployment (the first Appearance is Dark, the per-browser skin choice is dropped, `./data/skins/`
-moves to `./custom/skins/`): [`docs/DEPLOY.md`](docs/DEPLOY.md#skins-and-appearance-card-752). The whole how-to:
+Upgrading an existing deployment (an Appearance nobody ever saved switches to Aurora, a saved choice is kept; the
+per-browser skin choice is dropped; `./data/skins/` moves to `./custom/skins/`): [`docs/DEPLOY.md`](docs/DEPLOY.md#skins-and-appearance-card-752). The whole how-to:
 [`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md).
 
 **Desktop app**: the dashboard runs as an app in a window of its own — see [Desktop app](#desktop-app).
@@ -428,7 +428,7 @@ card shows the session that owns it and whether anyone is listening.</sub></p>
 <table>
   <tr>
     <td width="72%"><img src="docs/images/card.webp" alt="A busyyaks card (its subject: the waiting widget's kind counters) opened in Done: its hand-off box with the public PR, the CI build, how to check it and its screenshots, then its activity — the comment box and the review thread (the operator's comment, the QA agent's PASS table, the author's FIXED and the reviewer's OPEN with their status headers); the Links rail with the local and public PRs grouped by role and their state, the CI build, branches and repo links, and the owner session panel with its session, links and last ping"></td>
-    <td width="28%"><img src="docs/images/today-mobile.webp" alt="The Today page on a phone in the dark skin: the stat tiles two per row, the uncommitted and unpushed repos, today's commits and the waiting widget"></td>
+    <td width="28%"><img src="docs/images/today-mobile.webp" alt="The Today page on a phone in the Aurora skin: the stat tiles two per row, the uncommitted and unpushed repos, today's commits and the waiting widget"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Card</b>: the hand-off (PR, CI, how to check it), its PRs and their state, and the session comments are typed into.</sub></td>

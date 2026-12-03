@@ -27,7 +27,10 @@ module Busyyaks
     KEYS = %w[skin font text backgrounds].freeze
     AUTO = "auto"
     NONE = "none"
-    SEED = { "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} }.freeze
+    # what a new deployment shows (card #763: the Aurora skin, its first wallpaper, nothing over it) — written by the
+    # migrations as literals (20261231752000 seeds dark, 20261231763000 moves an untouched seed to this), never read
+    # from here by them
+    DEFAULT = { "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }.freeze
 
     class Error < StandardError; end
     # a save based on a revision that is no longer the newest (someone saved in between): the page shows the newest
