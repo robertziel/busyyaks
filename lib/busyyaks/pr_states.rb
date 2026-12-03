@@ -16,7 +16,8 @@ module Busyyaks
   #                       assigned to a live card (CiChecks::Port#closed_prs: the engine's PR watch); reads the answers.
   #                       No token, no HTTP.
   #   Poller  (github)  — every github_ci_interval_seconds answers the recently requested rows. A merged PR is final:
-  #                       answered once, never polled again. A PR closed without merging keeps its closed_at and why
+  #                       answered once (again only while its title is missing), never polled after. A PR closed
+  #                       without merging keeps its closed_at and why
   #                       (its issue events, read once per close: base deleted · head deleted · by <login>).
   # A failed poll, or an answer older than `stale_after`, is said on the link — never shown as the PR's state.
   module PrStates
@@ -270,7 +271,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         end
 
         out = { state: row[:state], number: row[:number], url: row[:url], checked_at: row[:checked_at], base: row[:base],
-                merge_state: row[:merge_state], auto_merge: row[:auto_merge], head: row[:head], }
+                merge_state: row[:merge_state], auto_merge: row[:auto_merge], head: row[:head], title: row[:title], }
         row[:state] == "closed" ? out.merge(closed_at: row[:closed_at], reason: row[:reason]) : out
       end
 
@@ -297,7 +298,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
     # wanted_for is deleted at the end of each run. While `gate` (GithubPollers) is paused nothing is sent and every
     # wanted row says why.
     class Poller
-      KEEP = %w[number html_url state draft merged_at closed_at base head mergeable mergeable_state auto_merge].freeze
+      KEEP = %w[number title html_url state draft merged_at closed_at base head mergeable mergeable_state auto_merge].freeze
       PAGE = "pr:"
 
       def self.cache_key(url) = GithubNetwork.cache_key(PAGE, KEEP, url)
@@ -318,7 +319,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         # in id order: one batch, the same order on every database (PostgreSQL returns an updated row last)
         scope = @db[:gh_pr_states].where(Sequel.lit("requested_at >= ?", now - @wanted_for))
         scope = scope.exclude(dirty: nil) if dirty
-        rows, final = scope.order(:id).all.partition { |r| !(FINAL.include?(r[:state]) && r[:checked_at] && r[:error].nil?) }
+        rows, final = scope.order(:id).all.partition { |r| !settled?(r) }
         # a final row is never read again: a mark it still carries (a hook landed while the pass that made it final
         # read it) is cleared here, or the waker would wake for it every wake_seconds
         clean(final)
@@ -345,6 +346,9 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
 
       private
 
+      # a merged PR is final: read once — and once more when that read was before titles were kept
+      def settled?(row) = FINAL.include?(row[:state]) && row[:checked_at] && row[:error].nil? && row[:title]
+
       def fail_row(row, error) = @db[:gh_pr_states].where(id: row[:id]).update(error: error[0, 500], checked_at: nil)
 
       def clean(rows) = rows.each { |row| GithubHook.clean(@db[:gh_pr_states], row) }
@@ -358,8 +362,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         raise GithubNetwork::Error, "#{row[:repo]}##{name}: 404 — no such PR, or the token cannot see the repo" unless pr
 
         state = state(pr)
-        out = { number: pr["number"], url: pr["html_url"], state: state, base: pr.dig("base", "ref"), closed_at: nil,
-                reason: nil, merge_state: nil, auto_merge: nil, head: nil, }
+        out = { number: pr["number"], title: pr["title"], url: pr["html_url"], state: state, base: pr.dig("base", "ref"),
+                closed_at: nil, reason: nil, merge_state: nil, auto_merge: nil, head: nil, }
         if %w[open draft].include?(state)
           # head: the rail checks the CI answer is this head's
           return out.merge(merge_state: PrStates.merge_state(pr), auto_merge: !pr["auto_merge"].nil?,
@@ -458,6 +462,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
     # None assigned → no row; a list that is not one of PRs, or an
     # enrolment the scanner could not read → a row that says why, linked to the project page.
     class Flags
+      # the states the row has a glyph for (the engine's CardLink.state); "unknown" = the read failed. Any other raises
+      SHOWN = %w[open draft merged closed checking unknown].to_h { |s| [s, s] }.freeze
       TONE = { "open" => "ok", "draft" => "muted", "merged" => "done", "closed" => "bad", "checking" => "muted" }.freeze
       ROLE_NAMES = { "local" => "private local repo", "public" => "public repo" }.freeze
       # an open PR's mergeability (PrStates.merge_state): clean = no tag, draft = the draft tag already shown;
@@ -555,7 +561,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
                  state
                end
         tags = [role && tag(role, "info"), tag(text, TONE.fetch(state, "warn"))].compact
-        detail = [row("Repo", pr[:repo]), role && row("Role", ROLE_NAMES.fetch(role, role)),
+        detail = [st[:title] && row("Title", st[:title]), row("Repo", pr[:repo]),
+                  role && row("Role", ROLE_NAMES.fetch(role, role)),
                   row("State", state == "closed" ? "closed without merging" : state),]
         assigned = [pr[:by], pr[:at].is_a?(Integer) ? at(pr[:at]) : nil].compact
         detail << row("Assigned", assigned.empty? ? "not recorded" : assigned.join(" · "))
@@ -568,8 +575,11 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         detail << row("Read", "#{at(st[:checked_at])} (GitHub)") if st[:checked_at]
         detail << row("Read", "waiting for the github service") if state == "checking"
         # unassign: the rail offers the operator's unassign on it (an assigned PR; the config / error rows are not)
+        # preview: the rail opens the PR in the page, the same rows; provider: a PR URL is github.com's (PR_URL); by: who
+        # assigned it, the row's face — card 735
         { kind: "pr", label: "##{pr[:number]} #{pr[:repo].split('/').last}", url: pr[:url], group: role, tags: tags,
-          detail: detail.compact, unassign: true, }.compact
+          detail: detail.compact, unassign: true, preview: true, state: SHOWN.fetch(state),
+          title: st[:title], provider: "github", by: pr[:by], }.compact
       end
 
       # base · mergeability · auto-merge of a read PR → tags + hover rows. The base is shown on every read PR;

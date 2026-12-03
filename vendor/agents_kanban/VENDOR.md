@@ -25,11 +25,11 @@ while these ids do not. `scripts/vendor-kanban-engine.sh` compares each copy her
 
 | path in the source repo | pinned id (git tree / blob, same in the public repo and its private local repo) |
 |---|---|
-| `ruby` | `5f9cca63a0ac263ef872fa75406c39a5a6f32102` |
+| `ruby` | `d19fd25fc219e702b872b50d84310e1cd7e9fb7e` |
 | `fixtures` | `7e3835af776127c17207879070b80b13d8d99795` |
-| `react/src` | `2b3837716992aaf794baae9727599e1e29673242` |
-| `SPEC.md` | `bd4736937dab756c26d39d09fcafaf5dc4fa1a4a` |
+| `react/src` | `1457d7447567108e162dc446e947b6a2cb2261dc` |
+| `SPEC.md` | `5a9eb79e33f0f052dce37ec6c9566c32ed7faad8` |
 | `config.example.yml` | `77f0d750eb1ccca02d4216e8ba4fcd6f8daab9a9` |
 | `LICENSE` | `9ef5b284fd11a7ce6383c5f2dbc91c0cf84bd40f` |
 
-Synced from source commit `fa59f28706199fa610efa17493dbcdd7d8598772` (information only: a commit sha of the private local repo is not in the public repo and vice versa; the ids above are in both).
+Synced from source commit `e7923f773ab1d4acf7bb89a06e931e20978293b1` (information only: a commit sha of the private local repo is not in the public repo and vice versa; the ids above are in both).

@@ -30,6 +30,7 @@ import "./styles/dictation.css";
 import "./styles/git-hosts.css";
 import "./styles/project-rules.css";
 import "./styles/agent-rules.css";
+import "./styles/pr-preview.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing from the shell (app/templates/app.html.erb)");
