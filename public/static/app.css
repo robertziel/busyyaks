@@ -60,6 +60,25 @@
 * {
   box-sizing: border-box;
 }
+/* scrollbars (card #770): thin, in the skin's own ink over a clear track — never the system's grey gutter, which
+   showed as a black or grey slab with arrow buttons and a wide gutter over a wallpaper. Every scroller of every page,
+   quiet at rest, stronger while the pointer or the keyboard focus is inside it. A scroller with a look of its own (the terminal, the phone
+   tab and contents rows) sets it on itself and wins over these. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--ink-faint) 70%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--ink-faint) 90%, transparent);
+  /* the page keeps its scrollbar's room: a page that grows past the window no longer shifts sideways */
+  scrollbar-gutter: stable;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+/* the scrollers the pointer or the focus is in (the page's own bar stays at rest); :where() = no weight, so a
+   scroller's own look (terminal.css) wins by its class, never by which file loads last */
+:where(:not(:root):hover, :not(:root):focus-within) {
+  scrollbar-color: var(--scroll-thumb-hover) transparent;
+}
 [hidden] {
   display: none !important;
 }

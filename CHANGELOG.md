@@ -3,6 +3,12 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Scrollbars are thin and drawn in the skin's own colours over a clear track on every page (no grey or black gutter on a light, dark or wallpaper skin), stronger while the pointer or the keyboard focus is inside a scroller; a page that grows past the window no longer shifts sideways.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
