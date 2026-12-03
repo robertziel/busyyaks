@@ -24,6 +24,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Aurora is the default look: a new deployment shows it, and one whose Appearance nobody ever saved switches to it on the update (a saved choice is kept). The installed app's window colour follows (Aurora's `--bg`). The README and docs screenshots, the board and Today GIFs and the five harness GIFs show it; the harness film refuses a page in another skin.
 - Settings → Daily report has no context window field: each run reads the lead model's `max_model_len` from the gateway (GET /models), so it follows the model actually served; the child model must report a window at least as large. A gateway that reports none is offline for the report, named in the log. Saved settings lose the key as a new revision.
 
 - Every dropdown in Settings, a project's Settings tab, Daily report and Dictation is the app's own menu (as on the board), never the browser's system list: one look in both skins, disabled and grouped options, keyboard. Text fields share one style and focus ring; Add buttons are sized to their words; a dropdown low on a page no longer closes the moment it opens.

@@ -17,8 +17,8 @@ ROM::SQL.migration do
       String :author, null: false
       Integer :created_at, null: false
     end
-    doc = Busyyaks::AppearanceSettings::SEED
-    Busyyaks::AppearanceSettings.shape!(doc)
+    # a literal: this step writes what it wrote when it shipped (card #763 made Aurora the default in its own step)
+    doc = { "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} }
     self[:appearance_settings].insert(doc: JSON.generate(doc), author: "migration 20261231752000",
                                       created_at: Busyyaks::Clock.epoch)
   end

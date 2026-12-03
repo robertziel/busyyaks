@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The README images of busyyaks AND of the kanban module (busyyaks_agents_kanban_module), from the demo stack: seeds it
 # once (the board through the MCP tools + the operator API: seed.js; the Today page's merged PRs: seed-github.rb),
-# captures every screenshot in the dark skin (capture.js; the module's with its part marked), checks every word they
+# captures every screenshot in the Aurora skin (the default Appearance) (capture.js; the module's with its part marked), checks every word they
 # show against the private-term lists, then writes them into both checkouts.
 #
 #   README_DEMO_WEB_PORT=… README_DEMO_MCP_PORT=… scripts/readme-images/demo-stack up <workdir>

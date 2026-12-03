@@ -50,7 +50,7 @@
     return list;
   }
 
-  // the switch's order: light, dark (the default), auto, then the other skins as the list has them
+  // the switch's order: light, dark (the base shown on an error), auto, then the other skins as the list has them
   function choicesOf(list) {
     return BASES.concat(
       [AUTO],

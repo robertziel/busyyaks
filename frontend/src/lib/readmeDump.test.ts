@@ -210,9 +210,15 @@ describe("dump.js: buildDump renames before it gates", () => {
           }),
         ],
         activity: [{ id: 5, card_id: 1, body: "pinged work_worker", author: "worker-work_worker" }],
+        // a PR's title (gh_pr_states.title, card 763): a project name in it is renamed too
+        pr_states: [
+          { id: 4, repo: "pubowner/tool", url: "u", title: "proj_one: tidy zone", error: null, reason: null },
+        ],
       }),
     );
     expect(out.found).toEqual([]);
+    expect(JSON.stringify(out.board.pr_states)).not.toMatch(/proj_one|zone/);
+    expect(JSON.stringify(out.board.pr_states)).toContain("tidy");
     const text = JSON.stringify(out.board);
     for (const word of ["proj_one", "zone", "secretword", "pubowner", "Alex", "work_worker"])
       expect(text).not.toContain(word);

@@ -8,7 +8,8 @@
 #   README_DEMO_WEB_PORT=… README_DEMO_MCP_PORT=… scripts/readme-images/demo-stack up <workdir>
 #   CI_ARTIFACTS=<casts> CI_REGISTRY_MIRROR=none scripts/ci/machine-run film <checkout> sqlite    # rootless Docker only
 #   PRIVATE_TERMS=<file>[:<file>…] scripts/readme-images/gifs <workdir> <casts>
-#     → docs/images/{board,today,install,start}.gif
+#     → docs/images/{board,today,install,start}.gif — or <casts> = none: board.gif · today.gif only (a UI change; the
+#       terminal GIFs stay as they are)
 #
 # The five harness GIFs (README § Harnesses: bring your own; card 747) come from the harness lab, not from here: per
 # harness, the web app launches its lead and opens its terminal in the page, the real CLI against a scripted model —
@@ -29,10 +30,17 @@ MAX_BYTES=2621440
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 w=$(cd "${1:?workdir (scripts/readme-images/demo-stack up)}" && pwd)
-casts=$(cd "${2:?the casts dir (scripts/ci/machine-run film)}" && pwd)
-for n in install start; do
-  [ -s "$casts/$n.cast" ] || { echo "gifs: $casts/$n.cast is missing: run scripts/ci/machine-run film first" >&2; exit 1; }
-done
+# `none`: only the two UI GIFs (board, today) are filmed — install.gif / start.gif (terminal only) are left as they are
+gifs="board today"
+if [ "${2:?the casts dir (scripts/ci/machine-run film), or none}" = none ]; then
+  casts=""
+else
+  casts=$(cd "$2" && pwd)
+  gifs="board today install start"
+  for n in install start; do
+    [ -s "$casts/$n.cast" ] || { echo "gifs: $casts/$n.cast is missing: run scripts/ci/machine-run film first" >&2; exit 1; }
+  done
+fi
 [ ! -e "$w/filmed" ] || { echo "gifs: $w was filmed already (its question is answered): demo-stack up a fresh workdir" >&2; exit 1; }
 [ ! -e "$w/dump" ] || { echo "gifs: $w is a stage made from a dump: the GIFs film the synthetic board only" >&2; exit 1; }
 # shellcheck source-path=SCRIPTDIR source=stage.sh
@@ -59,10 +67,12 @@ pw -w /out/npm "$PLAYWRIGHT" sh -euc \
   'npm init -y >/dev/null && npm install --silent --ignore-scripts playwright@1.63.0 @xterm/xterm@5.5.0 >/dev/null'
 pw --network host -e WEB="$web" -e PAY="$pay" -e PAGER="$pager" -e FRAMES=/out/frames -e RAW=/out/raw \
   -v "$here:/s:ro" "$PLAYWRIGHT" node /s/film.js
-pw --network none -e CASTS=/casts -e FRAMES=/out/frames -e RAW=/out/raw -v "$casts:/casts:ro" -v "$here:/s:ro" \
-  "$PLAYWRIGHT" node /s/play.js
+if [ -n "$casts" ]; then
+  pw --network none -e CASTS=/casts -e FRAMES=/out/frames -e RAW=/out/raw -v "$casts:/casts:ro" -v "$here:/s:ro" \
+    "$PLAYWRIGHT" node /s/play.js
+fi
 
-for n in board today install start; do
+for n in $gifs; do
   scale="" colors=64
   case $n in board | today) scale=",scale=1000:-2:flags=lanczos" colors=256 ;; esac
   docker run --rm --network none -u "$(id -u):$(id -g)" -v "$out:/out" -w "/out/frames/$n" "$FFMPEG" -hide_banner -loglevel error -y \
@@ -75,4 +85,4 @@ check_terms "$out"/raw/*.txt
 big=$(find "$out" -maxdepth 1 -name '*.gif' -size +"$MAX_BYTES"c)
 [ -z "$big" ] || { echo "gifs: over $MAX_BYTES bytes: $big; docs/images/ left as they were" >&2; exit 1; }
 cp "$out"/*.gif "$repo/docs/images/"
-echo "gifs: no private term in $(cat "$out"/raw/*.txt | wc -w) filmed words + the scripts → docs/images/{board,today,install,start}.gif"
+echo "gifs: no private term in $(cat "$out"/raw/*.txt | wc -w) filmed words + the scripts → docs/images/ ($gifs).gif"

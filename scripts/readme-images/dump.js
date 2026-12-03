@@ -280,6 +280,7 @@ function buildDump({ raw, todayMerged, commitsText, spec, ownRepos, pictures, oc
       ...p,
       repo: repos.map(p.repo),
       url: text(p.url),
+      title: text(p.title), // the PR's title (gh_pr_states.title): renamed like every other text
       error: text(p.error),
       reason: text(p.reason),
     })),

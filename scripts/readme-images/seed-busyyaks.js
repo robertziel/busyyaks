@@ -71,8 +71,9 @@ const first = (cols, keys, why, taken = []) => {
   }
   throw new Error(`seed-busyyaks: no card in ${keys.join(", ")} for ${why} (the dump's board has none there)`);
 };
-// a worker's card: work in flight first, then the queue, then the backlog — never a gate (its owner waits for you)
-const WORK = ["doing", "local_author", "local_agent_review", "public_author", "public_agent_review", "todo", "backlog"];
+// a worker's card: work in flight first, then the queue — never a gate (its owner waits for you), never the backlog (a
+// parked card: no agent claims it, the engine refuses)
+const WORK = ["doing", "local_author", "local_agent_review", "public_author", "public_agent_review", "todo"];
 
 // a card's labels from its title's words: the board's areas
 const AREAS = [
@@ -113,6 +114,17 @@ async function main() {
         await web("PATCH", `/api/cards/${c.id}`, { labels: [...new Set([...(c.labels ?? []), ...labels])] });
     }
 
+  // a quiet day's board has less work in flight than there are working sessions: the operator prioritises backlog cards
+  // into To do (as on the board: only the operator moves a card out of the backlog) until each session has one — and
+  // keeps 2 in the backlog (a due date and a cover below)
+  const free = (cols) =>
+    WORK.reduce((n, k) => n + (cols[k] ?? []).filter((c) => !c.needs_operator && !c.blocked).length, 0);
+  for (const c of (cols.backlog ?? []).slice(0, Math.max(0, WORKING.length - free(cols)))) {
+    if ((cols.backlog ?? []).length < 3) break;
+    await web("POST", `/api/cards/${c.id}/move`, { column: "todo" });
+    cols = await cards();
+  }
+
   // the five working sessions take the work in flight, one card each
   const taken = [];
   for (const w of WORKING) {
@@ -131,21 +143,27 @@ async function main() {
   });
   for (const it of list.checklists[0].items.slice(0, 2))
     await tool("kanban_checklist_toggle", { item_id: it.id, done: true, author: W1.agent });
-  await tool("kanban_create", {
+  // agents create cards only in Backlog; the operator moves one into To do (as on the board)
+  const sub = await tool("kanban_create", {
     project: SLUG,
     title: "Card shot: show the comment thread under the hand-off",
     author: W1.agent,
     tmux_session: W1.session,
-    column: "todo",
+    column: "backlog",
     parent: doing.id,
   });
+  await web("POST", `/api/cards/${sub.id}/move`, { column: "todo" });
 
   // the lead's question for the operator, with choices, on a card it adopted (the card keeps its column, flagged as
   // waiting): the lead is the second session that needs you
   cols = await cards();
   const asked = Object.values(cols)
     .flat()
-    .find((c) => c.assignee === LEAD.agent && !c.needs_operator && !taken.includes(c.id));
+    .find(
+      // the lead's: assigned to it, or owned by its session (a card it adopted without assigning it)
+      (c) =>
+        (c.assignee === LEAD.agent || c.owner_session === LEAD.session) && !c.needs_operator && !taken.includes(c.id),
+    );
   if (!asked) throw new Error(`seed-busyyaks: the lead ${LEAD.session} adopted no card to ask on`);
   await tool("kanban_ask", {
     id: asked.id,
@@ -176,9 +194,10 @@ async function main() {
     title: "Re-pin the vendored engine after the miniature change",
     author: TEAM.agent,
     tmux_session: TEAM.session,
-    column: "todo",
+    column: "backlog",
     priority: "medium",
   });
+  await web("POST", `/api/cards/${dialog.id}/move`, { column: "todo" });
   await tool("kanban_move", { id: dialog.id, author: TEAM.agent, transition: "Start work" });
   await tool("kanban_comment", {
     id: dialog.id,

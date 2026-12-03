@@ -621,4 +621,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261230744001_comment_metrics.rb'),
 ('20261231752000_appearance_settings.rb'),
 ('20261231752100_layout_settings.rb'),
-('20261231752200_daily_report_context_from_gateway.rb');
+('20261231752200_daily_report_context_from_gateway.rb'),
+('20261231763000_appearance_aurora_default.rb');

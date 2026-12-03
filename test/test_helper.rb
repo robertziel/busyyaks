@@ -68,8 +68,8 @@ module DBReset
     %i[board_transitions board_columns boards].each { |t| db[t].exclude(project_slug: "").delete }
     # the services' timing: back to the migration's revision (config/runtime.template.yml), the one every test reads
     db[:runtime_settings].exclude(id: db[:runtime_settings].min(:id)).delete
-    # the Appearance: back to the migration's revision (dark, nothing over it)
-    db[:appearance_settings].exclude(id: db[:appearance_settings].min(:id)).delete
+    # the Appearance: back to the migrations' revisions (the dark seed, then Aurora — the default, card #763)
+    db[:appearance_settings].exclude(author: ["migration 20261231752000", "migration 20261231763000"]).delete
     # the page layouts: back to the migration's revision (every page's default)
     db[:layout_settings].exclude(id: db[:layout_settings].min(:id)).delete
   end

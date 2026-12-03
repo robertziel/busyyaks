@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The README screenshots of busyyaks, from the operator's own LIVE local dashboard (not the demo stack): busyyaks' real
-# board, one of its real cards, its real workflow, Today on a desktop and a phone, in the dark skin. Everything that is
+# board, one of its real cards, its real workflow, Today on a desktop and a phone, in the Aurora skin. Everything that is
 # not busyyaks is renamed before each screenshot (scripts/readme-images/rename.js: a rule, no names), and the gate in
 # capture-live.js refuses the images on any private term, email, host, the operator's name or a real project name left
 # in the page's text or attributes. Only 127.0.0.1 is requested (local: no analytics); signed in with bin/qa-cookie.

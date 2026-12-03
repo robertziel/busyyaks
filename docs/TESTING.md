@@ -96,7 +96,7 @@ taken from a real deployment:
 # auth none on 127.0.0.1, stand-in tmux sessions and agent-session collector (scripts/readme-images/collector)
 README_DEMO_WEB_PORT=18241 README_DEMO_MCP_PORT=18242 scripts/readme-images/demo-stack up /tmp/rd
 # seed it (the board through the MCP tools + operator API, the merged PRs into the demo DB), capture every screenshot in
-# the dark skin — the module's with its part outlined and the host dimmed — and check every captured word against the
+# the Aurora skin (the default Appearance, checked on every page) — the module's with its part outlined and the host dimmed — and check every captured word against the
 # term lists; writes docs/images/*.webp here and <module checkout>/docs/images/*.webp
 PRIVATE_TERMS=.private-terms:<module checkout>/.private-terms scripts/readme-images/build /tmp/rd <module checkout>
 scripts/readme-images/demo-stack down /tmp/rd && rm -rf /tmp/rd
