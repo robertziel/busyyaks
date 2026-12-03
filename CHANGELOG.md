@@ -3,7 +3,7 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-03
 
 ### Added
 
@@ -35,6 +35,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - Modal backdrops (the agent drawer, Clear idle, search) follow the skin: a new `--scrim` token, set by both base skins.
 - Lint: RuboCop fails on a method over 30 lines, tests included (`Metrics/MethodLength`); the long methods and the two largest test files are split, with no change in behaviour.
 - `minimatch` 11.0.9 (was 11.0.5, a lint tool's dependency, not in the app's bundle): fixes GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75.
+- `rack` 3.2.9 (was 3.2.8): fixes GHSA-58mf-c3jj-277p, CPU exhaustion in the multipart parser.
 
 ## [0.3.1] - 2026-11-28
 
@@ -251,6 +252,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - Launcher socket private (umask); git `safe.directory` scoped to the mounted repos.
 - Credentials stripped from stored remote URLs; Markdown rendered with raw HTML dropped.
 
+[0.4.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.4.0
 [0.3.1]: https://github.com/robertziel/busyyaks/releases/tag/v0.3.1
 [0.3.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.3.0
 [0.2.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.2.0
