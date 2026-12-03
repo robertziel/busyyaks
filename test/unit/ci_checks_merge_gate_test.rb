@@ -308,6 +308,47 @@ class CiChecksMergeGateTest < Minitest::Test
                  "only an approve of the first step counts"
   end
 
+  # card #762: approved, merged (round 1), deployed, moved back; round 2 adds PRs and hands off again (twice). The round-1
+  # PR merged after its approve: its merge commit's CI answers, however many handoffs came since. A merge that came
+  # after a newer handoff (round 2 merged ahead of its approval) is still refused, as is one with no merge time read.
+  def test_the_first_gate_passes_a_pr_merged_after_an_earlier_rounds_approve
+    card, first, = local_steps
+    merged_at = Time.iso8601(MERGED["merged_at"]).to_i
+    @http.pulls = [MERGED]
+    @http.statuses_by_sha["m1" * 20] = [{ "state" => "success", "updated_at" => finish_at(@now) }]
+    @port.approval_checks(card, first)
+    @poller.run
+    assert_equal merged_at, @conn[:gh_pr_checks].where(ref: "pr:112").get(:finished_at), "a merged PR keeps when it merged"
+    log = ->(at, kind, body) { @conn[:card_activity].insert(card_id: @id, kind: kind, author: "x", created_at: at, body: body) }
+    into = "handed to Local: Human review: PR https://github.com/o/r_local/pull/112 · CI https://ci.example.com/1"
+    log.call(merged_at - 3600, "handoff", into)
+    log.call(merged_at - 600, "approve", "approved Local: Human review → Local: Merged")
+    log.call(merged_at + 3600, "handoff", "handed to Local: Deploy check: PR https://github.com/o/r_local/pull/112")
+    log.call(merged_at + 7200, "handoff", into) # round 2
+    log.call(merged_at + 9000, "handoff", into) # round 3
+    2.times do # the merge commit's CI is asked, then read
+      @port.approval_checks(card, first)
+      @poller.run
+    end
+    assert_equal [112, "success"], @port.approval_checks(card, first).values_at(:number, :state),
+                 "approved before it merged: the newer rounds' handoffs do not unapprove it"
+    log.call(merged_at - 60, "handoff", into) # a handoff after the approve, before the merge: merged ahead of it
+    assert_equal "the local PR o/r_local#112 was merged before its approval", @port.approval_checks(card, first)[:reason]
+  end
+
+  def test_a_merged_pr_with_no_merge_time_read_is_not_taken_as_approved
+    card, first, = local_steps
+    @http.pulls = [MERGED]
+    @port.approval_checks(card, first)
+    @poller.run
+    @conn[:gh_pr_checks].where(ref: "pr:112").update(finished_at: nil)
+    @conn[:card_activity].insert(card_id: @id, kind: "approve", author: "x", created_at: 0,
+                                 body: "approved Local: Human review → Local: Merged")
+    @conn[:card_activity].insert(card_id: @id, kind: "handoff", author: "x", created_at: 1,
+                                 body: "handed to Local: Human review: PR https://github.com/o/r_local/pull/112")
+    assert_equal "the local PR o/r_local#112 was merged before its approval", @port.approval_checks(card, first)[:reason]
+  end
+
   def test_the_first_gate_says_closed_without_merging
     card, first, = local_steps
     @http.pulls = [PR.merge("state" => "closed", "merged_at" => nil)]

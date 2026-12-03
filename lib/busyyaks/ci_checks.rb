@@ -445,6 +445,9 @@ module Busyyaks
           # approved once already (an approve after the newest handoff), merged, then the card was moved back into the
           # gate: nothing is left to approve, the merge commit's CI answers
           return merge_ci(repo, number) if approved_after_handoff?(card)
+          # card #762: approved, merged, then the card went round again (new PRs, new handoffs): the merge was approved
+          # when the first step's newest event before it was an approve, whatever came after
+          return merge_ci(repo, number) if approved_before_merge?(card, answer(repo, "pr:#{number}")[:finished_at])
 
           blocked(number, "the local PR #{repo}##{number} was merged before its approval")
         when "closed" then blocked(number, "the local #{closed(repo, number)}")
@@ -531,6 +534,21 @@ module Busyyaks
                                   .select_map(%i[kind body])
         handed = acts.index { |kind, body| kind == "handoff" && body.start_with?("handed to #{gate}:") }
         !handed.nil? && acts.first(handed).any? { |kind, body| kind == "approve" && body.start_with?("approved #{gate} →") }
+      end
+
+      # Card #762: was the first step's newest event before `merged_at` an approve of it (not a handoff into it)? Read
+      # off the engine's own entries, as approved_after_handoff? does. No merge time read → false: refused, never assumed.
+      def approved_before_merge?(card, merged_at)
+        gate = @approvals.call(card[:project_slug]).first&.fetch(:from_label)
+        return false unless gate && merged_at
+
+        acts = @db[:card_activity].where(card_id: card[:id], kind: %w[handoff approve])
+                                  .where { created_at <= merged_at }.order(Sequel.desc(:id)).select_map(%i[kind body])
+        last = acts.find do |kind, body|
+          (kind == "handoff" && body.start_with?("handed to #{gate}:")) ||
+            (kind == "approve" && body.start_with?("approved #{gate} →"))
+        end
+        last&.first == "approve"
       end
 
       # The board's first approval step (the engine's derivation order: board order).
@@ -740,7 +758,9 @@ module Busyyaks
         return merge_checks(repo, pr) if kind == "merge"
         # merged (the public step needs the local PR merged) vs closed unmerged
         unless pr["state"] == "open"
-          return { number: pr["number"], state: pr["merged_at"] ? "merged" : "closed", finished_at: nil }
+          # a merged PR's finished_at = when it merged (card #762: the first gate asks whether an approval came before)
+          merged = pr["merged_at"] && Time.iso8601(pr["merged_at"]).to_i
+          return { number: pr["number"], state: merged ? "merged" : "closed", finished_at: merged || nil }
         end
 
         sha = pr.dig("head", "sha")

@@ -40,6 +40,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A card that went round again after its approve (merged, deployed, moved back for more work) can be handed off once more: the first gate no longer calls its earlier PRs "merged before its approval" when your approve came before their merge. A PR merged ahead of its approval is still refused.
 - The waiting widget's live poll no longer cancels itself on a slow connection (a poll still out is never restarted by the next one).
 - A slow connection no longer shows the page as reconnecting / "busyyaks is not answering": a health check may take up to 10 s (was 2.5 s, which a Slow 3G link already needed most of); a server that is gone is still reported at once.
 
