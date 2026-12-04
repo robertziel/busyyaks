@@ -4,6 +4,7 @@ require "json"
 require "socket"
 require_relative "../clock"
 require_relative "../launcher_rules"
+require_relative "../proc_tree"
 
 module Busyyaks
   module Collector
@@ -12,7 +13,8 @@ module Busyyaks
     # panes: [{target, pane_id, pid, cwd, started, engine, <FACTS>, unknown}]}]}. A session is listed once, with every
     # pane of it that runs an agent; sessions with none are not listed. What leaves: tmux's session facts, the pane's
     # target and the family's facts — never the pane's contents or its environment; of its argv only what a family reads
-    # from it (Claude Code's model and effort, shape-checked).
+    # from it (Claude Code's model and effort, shape-checked). ProcTree reads the argv of an `incus` process only (the
+    # container an `incus exec` enters, launch.sandbox coi) to follow the pane into its box; it never leaves.
     module Snapshot
       VERSION = 1
       CWD_MAX = 4096
@@ -25,8 +27,7 @@ module Busyyaks
 
       # → [snapshot, {[socket, name] => Target of its first agent pane}]
       def build(rows_by_socket, procfs:, families:, interval_s:, error: nil, now: Clock.now.to_f, host: Socket.gethostname)
-        procs = procfs.processes
-        kids = procfs.children(procs)
+        tree = ProcTree.new(procfs)
         boot = procfs.btime
         by_comm = families.to_h { |f| [f.comm, f] }
         sessions = {}
@@ -37,7 +38,7 @@ module Busyyaks
             # hand is never read — not its processes, its screen or its facts (2026-11-24)
             next unless LauncherRules.busyyaks_session?(r["session_name"])
 
-            found = agent(r["pane_pid"], procs, kids, by_comm, procfs) or next
+            found = agent(r["pane_pid"], tree, by_comm, procfs) or next
             process, family = found
             key = [label, r["session_name"]]
             s = sessions[key] ||= { "name" => r["session_name"], "socket" => label, "attached" => r["session_attached"],
@@ -60,8 +61,10 @@ module Busyyaks
       end
 
       # the pane's outermost process whose comm is a family's, if that family claims it → [process, family] or nil.
-      # The walk stops at such a process either way: an agent's own children are never searched for a second one.
-      def agent(pane_pid, procs, kids, by_comm, procfs)
+      # The walk stops at such a process either way: an agent's own children are never searched for a second one. An
+      # `incus exec` in the pane leads into its container (ProcTree): an agent in a coi sandbox is found the same way.
+      def agent(pane_pid, tree, by_comm, procfs)
+        procs = tree.procs
         stack = [pane_pid]
         seen = {}
         found = []
@@ -75,7 +78,7 @@ module Busyyaks
             found << [procs[pid], family] if family.claims?(pid, procfs)
             next
           end
-          stack.concat(kids.fetch(pid, []))
+          stack.concat(tree.children(pid))
         end
         found.min_by { |p, _| p.pid }
       end

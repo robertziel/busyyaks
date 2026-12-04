@@ -6,7 +6,7 @@
 # The second path only when this script runs inside a container talking to the host's daemon (CI: scripts/ci/test.sh
 # binary passes host_path's answer); bind mounts are resolved by the daemon. The build's scratch dir is <out-dir>/.build.
 #
-#   <out-dir>/busyyaks-linux-<arch>   tebako: Ruby 3.3 + bin/busyyaks, bin/{launcher,collector,yaks}, cli/, lib/, the
+#   <out-dir>/busyyaks-linux-<arch>   tebako: Ruby 3.3 + bin/busyyaks, bin/{launcher,collector,yaks,sandbox-run}, cli/, lib/, the
 #                                     vendored engine's Ruby and config/*.yml in one static executable
 #                                     (`busyyaks launcher | collector | yaks`, BUSYYAKS_HOME = the install)
 #   <out-dir>/tmux-linux-<arch>       tmux, statically linked (musl, libevent, ncurses): config/busyyaks.yml launch.tmux
@@ -32,7 +32,7 @@ ALPINE_IMAGE=alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d4
 TMUX_VERSION=3.5a
 TMUX_SHA256=16216bd0877170dfcc64157085ba9013610b12b082548c7c9542cc0103198951
 # what the binary holds, from the committed tree
-PACKED=(bin/busyyaks bin/launcher bin/collector bin/yaks bin/env cli lib vendor/agents_kanban/ruby/lib config)
+PACKED=(bin/busyyaks bin/launcher bin/collector bin/yaks bin/env bin/sandbox-run cli lib vendor/agents_kanban/ruby/lib config)
 
 [ "$#" -eq 1 ] || [ "$#" -eq 2 ] || { echo "usage: $0 <out-dir> [<out-dir on the daemon's host>]" >&2; exit 2; }
 cd "$(dirname "$0")/.."

@@ -170,6 +170,8 @@ Fail closed when one cannot be enforced:
 - Launcher commands are an allowlist of whole invocations (`launch.commands`, host file, read-only in containers); a
   launcher the settings name that is not on it is refused on save and at launch.
 - Folder trust is answered only for configured repos or ones the launcher itself created — never a clone.
+- `launch.sandbox: coi` — a session runs in its own coi container; a launcher whose start checks cannot hold there is
+  refused at launch, never started on the host instead.
 - Secrets: never on a command line, in a log or in an answer. Tokens are write-only in every API (shown as a hint).
 - Remote URLs are stored without userinfo.
 

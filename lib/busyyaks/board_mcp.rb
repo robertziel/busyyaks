@@ -20,13 +20,18 @@ module Busyyaks
 
     # .env → {url:, token:}; a key missing or empty → refused (the launch is refused: no board session without it)
     def endpoint!(env)
-      host, port, token = %w[MCP_HOST MCP_HOST_PORT MCP_BOARD_TOKEN].map do |k|
-        v = env.fetch(k) { raise Invalid, "#{k} missing in .env (a board session needs the busyyaks MCP)" }.to_s
-        raise Invalid, "#{k} is empty in .env (a board session needs the busyyaks MCP)" if v.empty?
+      address = address!(env)
+      { url: "http://#{address[:host]}:#{address[:port]}/mcp", token: value!(env, "MCP_BOARD_TOKEN") }
+    end
 
-        v
-      end
-      { url: "http://#{host}:#{port}/mcp", token: token }
+    # .env → {host:, port:} of the URL: where a coi sandbox maps the board's loopback port from (Sandbox::Coi#device)
+    def address!(env) = { host: value!(env, "MCP_HOST"), port: value!(env, "MCP_HOST_PORT") }
+
+    def value!(env, key)
+      v = env.fetch(key) { raise Invalid, "#{key} missing in .env (a board session needs the busyyaks MCP)" }.to_s
+      raise Invalid, "#{key} is empty in .env (a board session needs the busyyaks MCP)" if v.empty?
+
+      v
     end
 
     # Claude Code: <stage>/mcp.json for `--mcp-config` → its path

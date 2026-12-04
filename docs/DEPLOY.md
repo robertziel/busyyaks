@@ -595,6 +595,57 @@ in any repo, so it is not a new capability — but it is not something busyyaks 
 Upgrading: `launch:` and `LAUNCHER_STATE_DIR` are part of the one upgrade list in § The host launcher (keys first, then
 the launcher, then build / up). Repos you launch that are not listed now stop on the prompt, spawned workers included, until you answer it once.
 
+## Sandbox (`launch.sandbox`: each session in its own coi container)
+
+`launch.sandbox: null` runs a session on this host as your user: the agent has your SSH keys, tokens, `.env` files and
+the host's Docker socket (root on the host). `launch.sandbox: {kind: coi, …}` runs each session in its own
+[coi](https://github.com/coipond/coi) system container on Incus instead: root, systemd and its own Docker inside, none
+of your credentials or environment, egress and monitoring as the coi profile says. The key is required; a deployment
+from before it adds `sandbox: null` under `launch:`.
+
+Host setup (once, needs sudo — coi's own installer does it: Incus, the `incus-admin` group, nftables and its sudoers
+rule):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/coipond/coi/master/install.sh | bash   # read it first
+coi build                                    # the base image (~5-10 min)
+mkdir -p ~/.coi/profiles/busyyaks && cp deploy/coi/profile.example.toml ~/.coi/profiles/busyyaks/config.toml
+coi validate profile busyyaks && coi health
+```
+
+Then in `config/busyyaks.yml`:
+
+```yaml
+launch:
+  sandbox: { kind: coi, coi: coi, incus: incus, incus_project: default, profile: busyyaks }
+```
+
+and restart the launcher (`deploy/install-launcher.sh`).
+
+What a launch does then (`lib/busyyaks/sandbox.rb`):
+
+| step | where | what |
+|---|---|---|
+| stage | bin/launcher | `<stage>/coi.toml` (the session's coi config layer: its name, the Incus project, the repo at its host path, the stage read-only, Claude Code's credentials) and `<stage>/sandbox.json` (the plan), 0600 |
+| holder | bin/sandbox-run (the pane) | `coi run --profile <p> --workspace <repo> --slot 1 -- sleep infinity`: coi's full sandbox for the session's life, its own process group |
+| MCP | bin/sandbox-run | an Incus proxy device: the box's `127.0.0.1:MCP_HOST_PORT` connects to the host's, so the stage's `mcp.json` works unchanged and the MCP server stays on loopback |
+| agent | bin/sandbox-run | `coi container exec -t <ctr> --user 1000 --cwd <repo> -- <agent argv>` on the pane's terminal |
+| end | bin/sandbox-run | the agent exits or the pane is killed → the holder gets SIGTERM, coi deletes the box |
+| sweep | bin/launcher | a busyyaks container (`by-…`) whose session is gone is `coi kill`ed (a sandbox-run killed outright); coi runs with the launcher's own layer `<LAUNCHER_STATE_DIR>/coi-sweep.toml` (the `incus_project`) |
+
+The launcher's start checks and the collector find the agent in its box through the pane's `incus exec` and the
+container's cgroup (`lib/busyyaks/proc_tree.rb`): the box's processes are in the host's `/proc`.
+
+Refused under coi (at launch, nothing started — never run on the host instead): a launcher of any kind but
+`claude_code` (Hermes, Pi, OpenCode and Codex prove their start from the agent's environment or a file it writes on
+the host), a `via_shell` launcher (a function of the host's shell profile), and a launch that hands the agent an
+environment.
+
+Not carried into a box yet: Claude Code's per-process status record (`CLAUDE_SESSIONS_DIR`: the agents sidebar shows
+the session with its status unknown, saying why) and its transcripts (comment metrics read none for a boxed session).
+`git push` from the box needs a credential the profile grants (coi `[[credentials]]` / `forward_env`): busyyaks hands
+none.
+
 ## The database
 
 `.env` `DATABASE_ADAPTER` (required, no default; `.env.example`: `sqlite`) — `lib/busyyaks/database.rb`. Five processes

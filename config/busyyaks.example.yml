@@ -129,6 +129,18 @@ launch:
   # prefers other candidates; not verified under pressure), none = no preference; session_memory_max: every OTHER
   # session's MemoryMax (<n>K|M|G, null = no cap). Restart the launcher after an edit.
   scopes: { lead_oomd: avoid, session_memory_max: null }
+  # where each session runs (required key; docs/DEPLOY.md § Sandbox). null = on this host, as your user: the agent has
+  # your keys, tokens, .env files and the host's Docker socket. Or each session in its own coi system container
+  # (https://github.com/coipond/coi, on Incus): root, systemd and its own Docker inside; your keys, tokens and
+  # environment never in it; egress, limits and monitoring as the coi profile says. Only plain claude_code launchers
+  # (via_shell: false) run in it so far — any other launcher is refused at launch, never started outside the box.
+  #   coi / incus:    the programs (`coi` / `incus` on PATH, or an absolute path to a program of that name)
+  #   incus_project:  the Incus project coi creates the containers in (the session's coi config sets it)
+  #   profile:        the coi profile every session runs under (~/.coi/profiles/<name>/config.toml; an example:
+  #                   deploy/coi/profile.example.toml)
+  # Restart the launcher after an edit.
+  #   sandbox: { kind: coi, coi: coi, incus: incus, incus_project: default, profile: busyyaks }
+  sandbox: null
   # the INVOCATIONS any agent launcher may be on this host, each exactly {kind, command, args, via_shell}.
   # The launchers + agent types are edited on Settings → Agents & launchers (the database); a launcher must equal one
   # of these entries, or it is refused when saved and when bin/launcher starts it — a dashboard user picks among them

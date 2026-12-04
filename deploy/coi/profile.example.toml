@@ -1,0 +1,33 @@
+# A coi profile for busyyaks's sessions (config/busyyaks.yml launch.sandbox.profile; docs/DEPLOY.md § Sandbox).
+# Copy to ~/.coi/profiles/<name>/config.toml and edit; `coi validate profile <name>` checks it. Every key:
+# https://github.com/coipond/coi/wiki/Profiles. What busyyaks sets per session on top of it (its own coi config layer,
+# <stage>/coi.toml): the session name, the Incus project, the repo at its host path, the session's stage read-only and
+# Claude Code's credentials.
+inherits = "default"
+
+[container]
+# a fresh box per session: the repo is a host mount, so the work stays; what the agent installed does not
+persistent = false
+
+[tool]
+# the tool whose data dirs coi mounts and whose credentials it seeds (busyyaks runs its own argv in the box)
+name = "claude"
+
+[network]
+# only these hosts, resolved on the host (the box gets no DNS). A starting point, not a measured list: watch what is
+# refused (`coi monitor`, `coi audit`) on the first sessions and add what your projects need.
+mode = "allowlist"
+allowed_domains = [
+  "api.anthropic.com", "platform.claude.com", "claude.ai",
+  "github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com",
+  "ghcr.io", "pkg-containers.githubusercontent.com",
+  "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com",
+  "rubygems.org", "index.rubygems.org", "registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
+]
+
+[monitoring]
+# reverse shells killed, exfiltration paused (coi's Security Monitoring); [monitoring.nft] adds the network monitor
+enabled = true
+
+[limits.memory]
+limit = "16GiB"

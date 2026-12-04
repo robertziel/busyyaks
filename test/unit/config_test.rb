@@ -332,6 +332,20 @@ class ConfigTest < Minitest::Test
     [1, 600].each { |v| assert_equal v, Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.merge("start_seconds" => v))).launch_start_seconds }
   end
 
+  # launch.sandbox: a required key — null (the host), or a coi sandbox with every key
+  def test_launch_sandbox_is_required_and_validated
+    assert_nil Busyyaks::Config.new(OK).launch_sandbox
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.except("sandbox"))) }
+    assert_match(/launch.sandbox is required/, e.message)
+    coi = { "kind" => "coi", "coi" => "coi", "incus" => "incus", "incus_project" => "default", "profile" => "busyyaks" }
+    sandbox = Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.merge("sandbox" => coi))).launch_sandbox
+    assert_equal "busyyaks", sandbox.profile
+    e = assert_raises(Busyyaks::Config::Invalid) do
+      Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.merge("sandbox" => coi.merge("kind" => "bwrap"))))
+    end
+    assert_match(/launch.sandbox.kind must be coi/, e.message)
+  end
+
   # launch.scopes: a required key — null, or the lead's oomd preference + the sessions' memory cap
   def test_launch_scopes_is_required_and_validated
     assert_nil Busyyaks::Config.new(OK).launch_scopes
@@ -351,7 +365,7 @@ class ConfigTest < Minitest::Test
   # launch.commands: the host allowlist of whole launcher invocations {kind, command, args, via_shell} —
   # required, non-empty, every key, unique; a bare command name is not an entry
   def test_launch_commands_are_required_and_validated
-    trusted = { "trusted_paths" => [], "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil }
+    trusted = { "trusted_paths" => [], "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil, "sandbox" => nil }
     claude = { "kind" => "claude_code", "command" => "claude", "args" => [], "via_shell" => false }
     bad = [nil, [], "claude", %w[claude], [claude, claude], [claude.except("args")], [claude.merge("kind" => "gemini")],
            [claude.merge("command" => "claude; rm")], [claude.merge("args" => "--yolo")], [claude.merge("via_shell" => "no")],
