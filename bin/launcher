@@ -1214,10 +1214,10 @@ rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError => e
   { ok: false, error: "comment metrics unreadable (#{COLLECTOR.snapshot}): #{e.class}: #{e.message}", status: 503 }
 end
 
-# What the pane draws now, read by herdr's rules (Busyyaks::AgentScreen): {state, rule} — plus, when working, what it
+# What the pane draws now, read by herdr's rules (Busyyaks::AgentScreen): {state, rule} — plus, when working or idle, what it
 # does (Busyyaks::AgentActivity: thinking / tool / writing, nil when the screen does not say), and, when blocked on a
 # Claude Code dialog, the dialog (question, command, options, hash: what the sidebar shows and answers). Only the
-# verdict leaves the host, never the screen. A pane tmux cannot read → {error} (shown), never a guessed state.
+# verdict leaves the host, never the screen (a subagent's description, cut, is the one line of it: AgentActivity). A pane tmux cannot read → {error} (shown), never a guessed state.
 def pane_screen(socket, pane_id, family)
   sock = socket.to_s
   return { error: "bad pane #{pane_id.inspect}" } unless pane_id.to_s.match?(/\A%\d+\z/) && sock.match?(/\A[\w.-]{1,64}\z/)
@@ -1228,7 +1228,9 @@ def pane_screen(socket, pane_id, family)
 
   title, = tmux(*base, "display-message", "-p", "-t", pane_id, "\#{pane_title}")
   verdict = Busyyaks::AgentScreen.detect(family.rules, text, title.to_s.chomp)
-  if verdict[:state] == "working"
+  # idle too: a turn that ended while its subagents run draws only the prompt box and the subagent panel —
+  # the screen says idle, the activity reader names it waiting on its subagents (a plain idle prompt reads nil)
+  if %w[working idle].include?(verdict[:state])
     verdict[:activity] = settled_activity("#{sock}/#{pane_id}", family.activity(text, Busyyaks::Clock.now))
   end
   if verdict[:state] == "blocked" && (d = screen_dialog(text))

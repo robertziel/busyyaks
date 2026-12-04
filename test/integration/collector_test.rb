@@ -35,6 +35,36 @@ class CollectorContractTest < Minitest::Test
     refute desk["screen"].key?("error"), desk["screen"].inspect
   end
 
+  # the running subagents the real bin/launcher reads off a pane's subagent panel (a frame captured from a real
+  # pane, text replaced) ride in its screen verdict, the snapshot every live answer is built from
+  def test_the_launcher_reads_the_running_subagents_off_the_panel
+    FileUtils.cp(File.expand_path("../fixtures/screens/claude_subagents_panel.txt", __dir__), File.join(@base, "screen"))
+    act = nil
+    Wait.for(-> { "a working screen with its subagents: #{act.inspect}" }, seconds: BOOT_SECONDS) do
+      pane = launcher("op" => "agents")["sessions"].find { |x| x["name"] == "by_app_lead" }&.dig("panes", 0)
+      act = pane&.dig("screen", "activity")
+      act&.fetch("agents", nil)
+    end
+    assert_equal [["qa-12", "QA agent for card 12 PR 12", 290, "↓ 77.4k"],
+                  ["general-purpose", "Waiting on flake test results", 3723, "↓ 57.8k"],],
+                 act["agents"].map { |a| a.values_at("name", "description", "elapsed_s", "tokens") }
+  end
+
+  # a turn that ended while its subagent runs draws only the prompt box and the panel (a frame captured from a
+  # real pane, text replaced): the screen says idle, and its subagents still ride in the verdict
+  def test_an_idle_screen_waiting_on_its_subagents_still_names_them
+    FileUtils.cp(File.expand_path("../fixtures/screens/claude_subagents_waiting.txt", __dir__), File.join(@base, "screen"))
+    screen = nil
+    Wait.for(-> { "an idle screen with its subagents: #{screen.inspect}" }, seconds: BOOT_SECONDS) do
+      pane = launcher("op" => "agents")["sessions"].find { |x| x["name"] == "by_app_lead" }&.dig("panes", 0)
+      screen = pane&.dig("screen")
+      screen&.dig("activity", "agents")
+    end
+    assert_equal %w[idle subagents], [screen["state"], screen.dig("activity", "phase")]
+    assert_equal [["reviewer-12", "Reviewer card 12", 517, "↓ 101.2k"]],
+                 screen.dig("activity", "agents").map { |a| a.values_at("name", "description", "elapsed_s", "tokens") }
+  end
+
   # a comment's run, read by the real bin/collector off a transcript in agents.collector.transcripts, is what
   # the launcher's comment_metrics op answers (the notifier sets it on the comment)
   def test_the_launcher_answers_each_comments_run_the_collector_read

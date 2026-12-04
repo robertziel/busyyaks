@@ -7,6 +7,8 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A card shows one tag per subagent its owner session runs, under the owner's tag and drawn like it: what the subagent
+  was sent to do and for how long, beside its face coloured by its role (hover: its name and tokens).
 - Agents hand a card to a review gate that waits for green CI as soon as review ends, while its PR's CI still runs: the card waits there marked "waiting for CI", the Approve still waits for green, and the board says "ready for your approval" on green or pings the owner on red. Unread, red or stuck CI is refused as before, and a gate after the merge still waits for the merge commit's green CI; a fix made in the gate is handed off again in place.
 - Scrollbars are thin and drawn in the skin's own colours over a clear track on every page (no grey or black gutter on a light, dark or wallpaper skin), stronger while the pointer or the keyboard focus is inside a scroller; a page that grows past the window no longer shifts sideways.
 

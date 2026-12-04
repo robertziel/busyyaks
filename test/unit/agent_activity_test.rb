@@ -15,7 +15,7 @@ class AgentActivityTest < Minitest::Test
     ────────────────────────────────────────
       ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
   TXT
-  NONE = { phase: nil, elapsed_s: nil, tokens: nil, tool: nil, card: nil, background: nil }.freeze
+  NONE = { phase: nil, elapsed_s: nil, tokens: nil, tool: nil, card: nil, background: nil, agents: [] }.freeze
   SUBAGENTS = NONE.merge(phase: "subagents").freeze
 
   def screen(name) = File.read(File.expand_path("../fixtures/screens/#{name}.txt", __dir__))
@@ -65,8 +65,44 @@ class AgentActivityTest < Minitest::Test
   def test_a_turn_that_only_waits_for_its_subagents
     assert_equal SUBAGENTS, read("● Started the QA agent.\n\n✻ Waiting for 1 background agent to finish")
     panel = "● Started.\n\n#{BOX}  ● main\n  ◯ general-purpose  Screen sample: sleep 90s              7s · ↓ 71.7k tokens\n"
-    assert_equal SUBAGENTS, A.claude(panel)
+    assert_equal SUBAGENTS.merge(agents: [{ name: "general-purpose", description: "Screen sample: sleep 90s", elapsed_s: 7,
+                                            tokens: "↓ 71.7k", }]), A.claude(panel)
+    # a narrow pane: one space before the timer is still a row, for the phase and the list alike (review round 1)
+    narrow = "● Started.\n\n#{BOX}  ● main\n  ◯ qa-1  QA 4m 50s · ↓ 1k tokens\n"
+    assert_equal SUBAGENTS.merge(agents: [{ name: "qa-1", description: "QA", elapsed_s: 290, tokens: "↓ 1k" }]),
+                 A.claude(narrow)
     assert_nil A.claude("● Done.\n\n#{BOX}  ● main\n") # the panel's own row is no subagent
+  end
+
+  # each running subagent off the panel under the prompt box (a frame captured from a real pane, text
+  # replaced) — its name (or type), description, time and tokens; a row whose subagent is idle is not running
+  def test_the_running_subagents_off_the_panel
+    a = A.claude(screen("claude_subagents_panel"))
+    assert_equal "tool", a[:phase] # its own turn runs: the panel rides along whatever the phase
+    assert_equal [{ name: "qa-12", description: "QA agent for card 12 PR 12", elapsed_s: 290, tokens: "↓ 77.4k" },
+                  { name: "general-purpose", description: "Waiting on flake test results", elapsed_s: 3723,
+                    tokens: "↓ 57.8k", },], a[:agents]
+    row = ->(desc) { "● Started.\n\n#{BOX}  ● main\n  ◯ qa-1  #{desc}    7s · ↓ 1k tokens\n" }
+    assert_equal SUBAGENTS.merge(agents: [{ name: "qa-1", description: "QA", elapsed_s: 7, tokens: "↓ 1k" }]),
+                 A.claude(row.("QA"))
+    assert_equal "x" * 80, A.claude(row.("x" * 200))[:agents].first[:description] # a tooltip line, not the screen
+  end
+
+  # a turn that ended while its subagent runs (a frame captured from a real pane, text replaced): no status line, the panel
+  # under the prompt box → waiting on its subagents, each named; a plain idle prompt reads nothing
+  def test_an_ended_turn_waiting_on_its_subagents
+    assert_equal SUBAGENTS.merge(agents: [{ name: "reviewer-12", description: "Reviewer card 12", elapsed_s: 517,
+                                            tokens: "↓ 101.2k", }]), A.claude(screen("claude_subagents_waiting"))
+    assert_nil A.claude(screen("claude_idle"))
+  end
+
+  def test_rows_above_the_prompt_box_or_no_box_are_no_panel
+    # a row-shaped line in the transcript is no panel: the panel is read under the box only
+    above = "  ◯ qa-1  QA    7s · ↓ 1k tokens\n\n✶ Brewing… (9s · ↓ 1k tokens)"
+    assert_equal [], read(above)[:agents]
+    # no prompt box on screen: nothing to read the panel under — unknown, never "none"
+    assert_nil A.claude("✶ Brewing… (9s · ↓ 1k tokens)")[:agents]
+    assert_nil A.hermes("x"), "Hermes has no panel"
   end
 
   # the turn ended while work it started in the background runs — the footer under the live prompt box counts

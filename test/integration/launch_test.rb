@@ -20,6 +20,8 @@ class LaunchTest < Minitest::Test
 
   # the card the fake launcher's busy session's running tool names (its verdict's `card`); a test sets it to its own card
   TOOL_CARD = 7
+  # the running subagent the fake screen's panel shows
+  QA_ROW = [{ "name" => "qa-7", "description" => "QA agent for card 7", "elapsed_s" => 290, "tokens" => "↓ 77.4k" }].freeze
 
   def setup
     super
@@ -145,7 +147,9 @@ class LaunchTest < Minitest::Test
                        subagents_running: 3,
                        screen: { state: "working", rule: "live_turn_working",
                                  activity: { phase: "tool", elapsed_s: 65, tokens: "↓ 1.6k", tool: "busyyaks · kanban_comment",
-                                             card: @tool_card, background: "1 shell", }, }, }], }
+                                             card: @tool_card, background: "1 shell",
+                                             agents: [{ name: "qa-7", description: "QA agent for card 7", elapsed_s: 290,
+                                                        tokens: "↓ 77.4k", }], }, }, }], }
     unconfigured = { name: "elsewhere", socket: "default", attached: 0, created: 1, activity: 1,
                      panes: [{ target: "0.0", cwd: "/tmp", project_path: nil, engine: "codex", status: "idle", status_at: 100.0,
                                screen: { error: "engine \"codex\" is not configured (config/busyyaks.yml engines; known: " \
@@ -444,13 +448,16 @@ class LaunchTest < Minitest::Test
     assert_equal %w[by_asker group_repo], j["sessions"].keys.sort # "elsewhere" runs outside this project
     assert_equal({ "state" => "working", "state_by" => "screen: live_turn_working", "phase" => "tool", "elapsed_s" => 65,
                    "tokens" => "↓ 1.6k", "tool" => "busyyaks · kanban_comment", "card" => TOOL_CARD,
-                   "background" => "1 shell", "subagents" => 3, },
+                   "background" => "1 shell", "subagents" => 3,
+                   "agents" => QA_ROW, },
                  j["sessions"]["group_repo"])
-    # only the verdict's fields, for every session: no screen text, no dialog (its question / command is the sidebar's)
-    fields = %w[state state_by phase elapsed_s tokens tool card background subagents]
+    # only the verdict's fields, for every session: no screen text (but a subagent's description, cut), no dialog
+    # (its question / command is the sidebar's)
+    fields = %w[state state_by phase elapsed_s tokens tool card background subagents agents]
     j["sessions"].each_value { |v| assert_equal fields, v.keys }
     assert_equal({ "state" => "blocked", "state_by" => "screen: bash_permission_prompt", "phase" => nil, "elapsed_s" => nil,
-                   "tokens" => nil, "tool" => nil, "card" => nil, "background" => nil, "subagents" => nil, },
+                   "tokens" => nil, "tool" => nil, "card" => nil, "background" => nil, "subagents" => nil,
+                   "agents" => nil, },
                  j["sessions"]["by_asker"])
 
     # the owner session counts wherever it runs
@@ -563,7 +570,7 @@ class LaunchTest < Minitest::Test
     assert_equal %w[by_asker elsewhere group_repo], j["sessions"].keys.sort # "elsewhere" owns a card on this board
     assert_equal({ "state" => "working", "state_by" => "screen: live_turn_working", "phase" => "tool", "elapsed_s" => 65,
                    "tokens" => "↓ 1.6k", "tool" => "busyyaks · kanban_comment", "card" => 7, "background" => "1 shell",
-                   "subagents" => 3, },
+                   "subagents" => 3, "agents" => QA_ROW, },
                  j["sessions"]["group_repo"])
     assert_equal "idle", j["sessions"]["elsewhere"]["state"]
     Hanami.app["db.gateway"].connection[:cards].where(id: owned).update(owner_session: nil)

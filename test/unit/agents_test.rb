@@ -42,6 +42,18 @@ class AgentsTest < Minitest::Test
     assert_equal "unknown", session([{ "screen" => { "error" => "capture-pane %1: no pane" } }]).state
   end
 
+  # a turn that ended while its subagent runs — the screen says idle (prompt box + subagent panel), Claude
+  # Code's record still says busy (as on a live pane) — is working, and its live answer carries the subagents the screen
+  # names; a session no source calls working shows none (the live line reads the activity only while it works)
+  def test_an_idle_screen_waiting_on_its_subagents_lives_as_working_with_them
+    agents = [{ "name" => "reviewer-12", "description" => "Reviewer card 12", "elapsed_s" => 517, "tokens" => "↓ 101.2k" }]
+    screen = { "state" => "idle", "rule" => "live_prompt_box", "activity" => { "phase" => "subagents", "agents" => agents } }
+    live = session([{ "status" => "busy", "screen" => screen }]).live
+    assert_equal ["working", "collector: busy", "subagents", agents], live.values_at(:state, :state_by, :phase, :agents)
+    idle = session([{ "status" => "idle", "screen" => screen }]).live
+    assert_equal ["idle", nil, nil], idle.values_at(:state, :phase, :agents)
+  end
+
   # an ended turn the operator has not opened is UNREAD — a flag beside the state, never "done"
   def test_unread_is_a_turn_that_ended_after_the_operator_last_saw_the_session
     pane = [{ "status" => "idle", "status_at" => 100.0, "screen" => { "state" => "idle", "rule" => "live_prompt_box" } }]

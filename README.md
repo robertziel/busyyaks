@@ -169,7 +169,7 @@ pane's `unknown`):
 | card comments typed into the session | yes (one bracketed paste + Enter, only while the same agent process runs and no dialog is on screen; a send whose outcome is unknown — tmux failed after the paste began, or no answer — is never sent again) | yes, in a session busyyaks started in queue mode | yes, only while its screen reads idle (a line mid-turn drops its running answer) | yes | yes |
 | model in the sidebar | its `--model` | not read | its `-m` | not read (in its per-run config) | not read (Pi overwrites its argv) |
 | live phase line (thinking · tool · writing) | yes | no | no | no | no |
-| subagents, workflows, background tasks | not read (the sidebar says so) | not read | not read | not read | not read |
+| subagents, workflows, background tasks | each running subagent off the panel under its prompt box (name · description · time · tokens: one tag per subagent under a card's owner tag); their count and workflows not read (the sidebar says so) | not read | not read | not read | not read |
 | Clear idle | stops a quiet session only when its record says idle (subagents unread: a session in any other state is kept) | keeps it (state unread) | keeps it | keeps it | keeps it |
 | several agent panes in one session | each listed; `screen` and card comments go to the first (lowest window.pane) | same | same | same | same |
 

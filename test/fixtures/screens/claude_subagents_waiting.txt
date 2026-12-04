@@ -1,0 +1,12 @@
+  - Next: the reviewer agent reviews the PR and hands the
+    card on once its CI is green.
+
+  I posted the details on the card (comment 12).
+                                                         4% until auto-compact
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ↓ to manage
+
+  ● main
+  ◯ reviewer-12  Reviewer card 12                   8m 37s · ↓ 101.2k tokens
