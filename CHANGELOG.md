@@ -5,6 +5,10 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The README opens with an animated hero drawn like the board: live agent sessions with their faces, and cards — each with its agent's face, label bars and a pill — moving to Merged, pausing in Human Check for the operator (wide eyes, a hop, "needs you") and closing their eyes once merged; a light and a dark version, and a stacked one that stays legible on a phone; it holds still for readers who ask for reduced motion.
+
 ### Changed
 
 - A card shows one tag per subagent its owner session runs, under the owner's tag and drawn like it: what the subagent

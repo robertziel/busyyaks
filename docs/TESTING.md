@@ -100,7 +100,8 @@ README_DEMO_WEB_PORT=18241 README_DEMO_MCP_PORT=18242 scripts/readme-images/demo
 # term lists; writes docs/images/*.webp here and <module checkout>/docs/images/*.webp
 PRIVATE_TERMS=.private-terms:<module checkout>/.private-terms scripts/readme-images/build /tmp/rd <module checkout>
 scripts/readme-images/demo-stack down /tmp/rd && rm -rf /tmp/rd
-# the SVGs: How it works on its light plate, the module's logo-{light,dark}.svg pair; with the article's saved HTML
+# the SVGs: How it works on its light plate, the README's animated hero (hero-{,phone-}{light,dark}.svg), the module's
+# logo-{light,dark}.svg pair; with the article's saved HTML
 # also the agency figure — the page is
 # not committed: save it first, curl does not run its analytics:
 #   curl -sS -o /tmp/article.html https://robertz.co/feeds/architecture/how-i-reached-100-prs-a-day/)
