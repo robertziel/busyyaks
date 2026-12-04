@@ -1,6 +1,6 @@
 /* "Waiting for you" widget (kind counters): fixed bottom-right, under the agents drawer (20), the
    search overlay (30) and every <dialog> (top layer). One opaque plate (--panel, dark --panel-2, 1 px --line-strong):
-   a segment per action, most important first — ask (purple, "?") · review (orange, eye) · external (faint, clock) —
+   a segment per action, most important first — ask (purple, "?") · review (orange, eye) · approved (green, check) —
    each a >= 40 px hit box with its count, label and an avatar stack of its projects. The sheet opens above
    (column-reverse: it follows the plate in the DOM, so Tab goes from the segment that opened it into the tabs).
    Text colours >= 4.5:1 on the plate and on each segment's tint in both skins (lib/waiting.test.ts measures them). */
@@ -27,7 +27,6 @@
   --ww-t-ask: color-mix(in srgb, var(--vivid-purple) 50%, var(--ink));
   --ww-f-review: var(--vivid-orange);
   --ww-t-review: color-mix(in srgb, var(--vivid-orange) 50%, var(--ink));
-  --ww-t-external: var(--ink-faint);
   --ww-t-approved: color-mix(in srgb, var(--ok) 60%, var(--ink));
 }
 :root[data-skin="dark"] .waiting-widget {
@@ -112,9 +111,6 @@
   color: var(--ww-t-review);
   background: color-mix(in srgb, var(--ww-f-review) 16%, var(--ww-plate));
 }
-.ww-seg-external {
-  color: var(--ww-t-external);
-}
 .ww-seg-approved {
   color: var(--ww-t-approved);
 }
@@ -124,9 +120,42 @@
 .ww-seg-review:hover {
   background: color-mix(in srgb, var(--ww-f-review) 24%, var(--ww-plate));
 }
-.ww-seg-external:hover,
 .ww-seg-approved:hover {
   background: var(--mat-fill-2);
+}
+/* the plate and the agents drawer's round opener, an agent face */
+.ww-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.ww-agents {
+  display: none;
+  flex: none;
+  width: var(--ww-hit);
+  height: var(--ww-hit);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: var(--ww-lift);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ww-agents .ak-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ww-agents:active {
+  transform: scale(0.95);
+}
+.ww-agents:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .ww-seg:active {
   transform: scale(0.97);
@@ -169,10 +198,6 @@
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1;
-}
-/* the "+N" of the narrow stack (2 avatars): shown under 600 px only */
-.ww-more-narrow {
-  display: none;
 }
 
 /* loading / zero / error: text on the plate, never a number that is not the current one */
@@ -515,32 +540,10 @@
     min-height: 48px;
   }
 }
-/* narrow: the labels go, the counts, glyphs and avatars stay (the plate's width never depends on the project count);
-   the two kinds never counted as waiting for you (external, approved) keep only glyph + count */
-@media (max-width: 600px) {
-  .ww-seg {
-    gap: 5px;
-    padding: 0 7px;
-  }
-  .ww-lab,
-  .ww-av-wide,
-  .ww-more-wide,
-  .ww-seg-external .ww-stack,
-  .ww-seg-approved .ww-stack {
-    display: none;
-  }
-  .ww-more-narrow {
-    display: inline-grid;
-  }
-  .ww-tab[aria-selected="false"] .ww-tab-lab {
-    display: none;
-  }
-  .ww-panel {
-    width: calc(100vw - 32px);
-    max-height: min(70vh, 560px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
+  .ww-agents:active {
+    transform: none;
+  }
   .ww-seg,
   .ww-panel a {
     transition: none;
@@ -552,5 +555,16 @@
   .ww-panel,
   .ww-loading .ww-dot {
     animation: none;
+  }
+}
+/* a phone (760 px, the repo label's rule): only the agents circle, the plate and its sheet give way;
+   last in the file, over the rules above. Wider: the plate as it was, and the header's "Agents" button */
+@media (max-width: 760px) {
+  .ww-agents {
+    display: block;
+  }
+  .ww-plate,
+  .ww-panel {
+    display: none;
   }
 }

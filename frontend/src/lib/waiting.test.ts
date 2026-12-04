@@ -6,7 +6,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { Link } from "react-router-dom";
-import { escapeFocus, rowKey, sheetListeners, sheetMode, WaitingView } from "../components/Waiting";
+import {
+  AgentsButton,
+  escapeFocus,
+  leadSession,
+  rowKey,
+  sheetListeners,
+  sheetMode,
+  WaitingView,
+} from "../components/Waiting";
 import { monogram } from "../components/ProjectIcon";
 import type { AgentsData } from "../types";
 import {
@@ -21,7 +29,12 @@ import {
   type Kind,
   type Waiting,
   type WaitingCard,
+  type WaitingProject,
 } from "./waiting";
+
+// GET /api/waiting as the engine answers it: it also lists `held` (CI-held gate cards) and `external`
+// (blocked_external) — the widget reads neither
+type ApiWaiting = Waiting & { held: WaitingProject[]; external: WaitingProject[] };
 
 const AT = Date.parse("2025-03-04T22:00:00Z") / 1000;
 const card = (id: number, kind: string, extra: Partial<WaitingCard> = {}): WaitingCard => ({
@@ -40,7 +53,7 @@ const card = (id: number, kind: string, extra: Partial<WaitingCard> = {}): Waiti
   carried_on: null,
   ...extra,
 });
-const data: Waiting = {
+const data: ApiWaiting = {
   waiting_columns: ["check_col"],
   launch_failures: [],
   lead_ends: [],
@@ -68,7 +81,7 @@ const data: Waiting = {
       slug: "acme/widgets",
       icon: null,
       count: 1,
-      cards: [card(8, "held", { gate_hold: "CI pending", handoff_first_line: "check the PR" })],
+      cards: [card(8, "held", { handoff_first_line: "check the PR" })],
     },
   ],
   external: [
@@ -76,7 +89,7 @@ const data: Waiting = {
       slug: "gadgets",
       icon: "/api/icons/gadgets?v=1",
       count: 1,
-      cards: [card(9, "external", { blocked_first_line: "runner offline" })],
+      cards: [card(9, "external")],
     },
   ],
   approved: [
@@ -103,7 +116,7 @@ const data: Waiting = {
     },
   ],
 };
-const empty: Waiting = {
+const empty: ApiWaiting = {
   waiting_columns: [],
   total: 0,
   projects: [],
@@ -168,13 +181,12 @@ describe("counts by kind", () => {
     const ids = [...g.ask.rows, ...g.review.rows].map((r) => r.card.id).sort((a, b) => a - b);
     expect(ids).toEqual(data.projects.flatMap((p) => p.cards.map((c) => c.id)).sort((a, b) => a - b));
   });
-  it("external = blocked_external + CI-held cards, never counted in the total", () => {
-    expect(g.external.count).toBe(2);
-    expect(g.external.rows.map((r) => [r.card.id, r.slug])).toEqual([
-      [8, "acme/widgets"],
-      [9, "gadgets"],
-    ]);
-    expect(g.ask.count + g.review.count + g.external.count).not.toBe(data.total);
+  // nothing in them is the operator's to do — no kind, no row anywhere
+  it("the answer's held / external cards (CI, the world) are in no kind", () => {
+    expect(Object.keys(g)).toEqual(["ask", "review", "approved"]);
+    const ids = KINDS.flatMap((k) => g[k].rows.map((r) => r.card.id));
+    expect(ids).not.toContain(8);
+    expect(ids).not.toContain(9);
   });
   // an approved gate card its agent carries on (Awaiting merge after the final Approve) is no review
   it("approved = gate cards the operator approved that their agent carries on, never counted in the total", () => {
@@ -205,22 +217,12 @@ describe("counts by kind", () => {
           cards: [card(3, "ask", { since: "2025-03-04T10:00:00Z" }), card(0, "ask")],
         },
       ],
-      held: [
-        {
-          slug: "p",
-          icon: null,
-          count: 2,
-          cards: [card(5, "held"), card(6, "held", { since: "2025-03-01T00:00:00Z" })],
-        },
-      ],
-      external: [{ slug: "q", icon: null, count: 1, cards: [card(4, "external", { since: "2025-03-02T00:00:00Z" })] }],
     };
     const g = byKind(w);
     expect(g.ask.rows.map((r) => r.card.id)).toEqual([3, 2, 0, 1]);
-    expect(g.external.rows.map((r) => r.card.id)).toEqual([6, 4, 5]); // a held card's hand-off time; none → last
-    const h = render({ data: w, error: null, open: true, kind: "external" });
-    expect(h.indexOf("#6<")).toBeLessThan(h.indexOf("#4<"));
-    expect(h).toMatch(/#5<\/span><span class="ww-title">card 5<\/span><span class="ww-age">—</);
+    const h = render({ data: w, error: null, open: true, kind: "ask" });
+    expect(h.indexOf("#3<")).toBeLessThan(h.indexOf("#2<"));
+    expect(h).toMatch(/#1<\/span><span class="ww-title">card 1<\/span><span class="ww-age">—</);
   });
   it("each kind's projects, the most cards first, then by slug", () => {
     expect(g.ask.projects.map((p) => [p.slug, p.count])).toEqual([["gadgets", 2]]);
@@ -239,15 +241,15 @@ describe("counts by kind", () => {
 });
 
 describe("the plate", () => {
-  it("one segment per kind, most important first: answer, review, external, approved; glyph + count + label", () => {
+  it("one segment per kind, most important first: answer, review, approved; glyph + count + label", () => {
     const h = render({ data, error: null, open: false });
     const at = KINDS.map((k) => h.indexOf(`class="ww-seg ww-seg-${k}"`));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(h).toContain('aria-label="2 to answer · gadgets"');
     expect(h).toContain('<span class="ww-num">2</span><span class="ww-lab">to answer</span>');
-    expect(h).toContain('aria-label="2 external · acme/widgets, gadgets"');
     expect(h).toContain('aria-label="2 approved · gadgets"');
+    expect(h).not.toContain("external"); // CI-held and blocked cards have no segment
     expect(h).toContain('src="/api/icons/gadgets?v=1"'); // the avatar stack
     expect(h).not.toContain("ww-panel");
     expect(h).not.toContain("aria-controls"); // nothing to control while closed
@@ -264,7 +266,7 @@ describe("the plate", () => {
     expect(h).not.toContain("ww-seg-external");
     expect(h).not.toContain("ww-seg-approved");
   });
-  it("more than 3 projects: 3 avatars + '+N' (2 + '+N' under 600 px), never more", () => {
+  it("more than 3 projects: 3 avatars + '+N', never more", () => {
     const many: Waiting = {
       ...empty,
       total: 5,
@@ -277,19 +279,20 @@ describe("the plate", () => {
     };
     const h = render({ data: many, error: null, open: false });
     expect(h.match(/class="picon/g)).toHaveLength(3);
-    expect(h.match(/class="ww-av ww-av-wide"/g)).toHaveLength(1); // the third: hidden under 600 px
-    expect(h).toContain('<span class="ww-more ww-more-wide">+2</span>');
-    expect(h).toContain('<span class="ww-more ww-more-narrow">+3</span>');
+    expect(h.match(/class="ww-av"/g)).toHaveLength(3);
+    expect(h).toContain('<span class="ww-more">+2</span>');
+    expect(h).not.toMatch(/ww-av-wide|ww-more-narrow|ww-more-wide/); // no phone variant (no plate there)
   });
-  it("zero: an explicit '0 waiting for you'; external still shown, never counted", () => {
+  it("zero: an explicit '0 waiting for you', also while cards wait on CI or the world", () => {
     const z = render({ data: empty, error: null, open: true });
     expect(z).toContain("0 waiting for you");
     expect(z).toContain('class="ww-plate ww-zero"');
     expect(z).not.toContain("ww-seg");
     expect(z).not.toContain("ww-panel");
-    const ze = render({ data: { ...empty, external: data.external }, error: null, open: false });
-    expect(ze).toContain("0 waiting for you");
-    expect(ze).toContain('aria-label="1 external · gadgets"');
+    const onlyWorld: ApiWaiting = { ...empty, held: data.held, external: data.external };
+    const ze = render({ data: onlyWorld, error: null, open: true });
+    expect(ze).toContain('class="ww-plate ww-zero"');
+    expect(ze).not.toMatch(/ww-seg|ww-panel|#8<|#9<|check the PR/);
   });
   it("loading: says so, no number", () => {
     const h = render({ data: null, error: null, open: true });
@@ -307,6 +310,77 @@ describe("the plate", () => {
     const h = render({ data, error: "HTTP 503", open: true, kind: "ask" });
     expect(h).toContain('<p class="ww-failed" role="alert">read failed: HTTP 503</p>');
     expect(h).not.toMatch(/ww-tab|ww-row|ww-num|#42/);
+  });
+});
+
+// on a phone only the agents circle, our agent face, which opens the agents drawer
+describe("the agents opener", () => {
+  const css = readFileSync(new URL("../styles/waiting.css", import.meta.url), "utf8");
+  const totals = { busy: 11, blocked: 2, review: 3, unread: 0 };
+  const opener = { totals, open: false, onToggle: () => {} };
+  const many = {
+    groups: [
+      { sessions: [session("w_idle", "idle"), session("w_work", "working", { phase: "tool" })] },
+      {
+        sessions: [
+          session("w_rev", "review"),
+          session("w_ask", "blocked", { agent: "worker-w_ask", agent_type: "worker" }),
+        ],
+      },
+    ],
+  } as unknown as AgentsData;
+  it("a round button after the plate (not one of its segments): our agent face, named with the busy count", () => {
+    const lead = leadSession(many);
+    const h = render({ data, error: null, open: false, opener: { ...opener, lead } });
+    const plate = h.slice(h.indexOf('class="ww-plate'), h.indexOf('class="ww-agents"'));
+    expect(h.indexOf('class="ww-bar"')).toBeLessThan(h.indexOf('class="ww-plate'));
+    expect(plate).toContain("ww-seg-approved");
+    expect(h).toMatch(
+      /<\/div><button type="button" class="ww-agents" aria-label="Agents: 11 working — open the list" title="[^"]+" aria-expanded="false" aria-controls="agents"><svg class="ak-face m-blocked"[^>]*data-type="worker"[^>]*>(?:(?!<\/button>).)*<\/svg><\/button><\/div>/,
+    );
+    expect(h).not.toContain("ww-seg-agents");
+  });
+  it("its face: the session that most needs you — blocked, then review, then at work, then the rest; none: still", () => {
+    expect(leadSession(many)?.name).toBe("w_ask");
+    const noAsk = {
+      groups: [{ sessions: many.groups.flatMap((g) => g.sessions).filter((x) => x.state !== "blocked") }],
+    };
+    expect(leadSession(noAsk as unknown as AgentsData)?.name).toBe("w_rev");
+    expect(leadSession({ groups: [many.groups[0]!] } as unknown as AgentsData)?.name).toBe("w_work");
+    expect(leadSession(agentsData)?.name).toBe("tl_lead");
+    expect(leadSession(null)).toBeNull();
+    expect(leadSession({ groups: [] } as unknown as AgentsData)).toBeNull();
+    const still = render({ data, error: null, open: false, opener: { ...opener, lead: null } });
+    expect(still).toMatch(/class="ww-agents"[^>]*><svg class="ak-face" /);
+  });
+  it("in every state of the plate: zero, loading and a failed read keep it (the agents are not the waiting cards)", () => {
+    for (const p of [
+      { data: empty, error: null },
+      { data: null, error: null },
+      { data, error: "HTTP 503" },
+    ])
+      expect(render({ ...p, open: false, opener })).toContain('class="ww-agents"');
+  });
+  it("totals not read yet: named 'Agents'; the drawer open: aria-expanded", () => {
+    const h = render({ data, error: null, open: false, opener: { ...opener, totals: null, open: true } });
+    expect(h).toContain('class="ww-agents" aria-label="Agents" title="Agents" aria-expanded="true"');
+    expect(h).toContain('<svg class="ak-face" ');
+  });
+  it("its click toggles the drawer", () => {
+    const onToggle = vi.fn();
+    const [btn] = hosts(AgentsButton({ opener: { ...opener, onToggle } }));
+    (btn!.props.onClick as () => void)();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+  it("a phone (≤ 760 px): only the circle — the plate and its sheet hidden, last in the file; wider: no circle", () => {
+    expect(css).toMatch(/\.ww-agents \{\s*display: none;/);
+    const phone = css.slice(css.lastIndexOf("@media"));
+    expect(phone).toMatch(
+      /^@media \(max-width: 760px\) \{\s*\.ww-agents \{\s*display: block;\s*\}\s*\.ww-plate,\s*\.ww-panel \{\s*display: none;\s*\}\s*\}\s*$/,
+    );
+    const rule = css.slice(css.indexOf(".ww-agents {"), css.indexOf("}", css.indexOf(".ww-agents {")));
+    expect(rule).toMatch(/width: var\(--ww-hit\);\s*height: var\(--ww-hit\);/);
+    expect(rule).toContain("border-radius: 50%;");
   });
 });
 
@@ -353,7 +427,8 @@ describe("the sheet", () => {
   it("tabs carry every kind's count, zeros included", () => {
     const h = render({ data, error: null, open: true, kind: "ask" });
     expect(h).toMatch(/id="ww-tab-ask".*?<span class="ww-tab-n">2<\/span> <span class="ww-tab-lab">to answer/);
-    expect(h).toMatch(/id="ww-tab-external".*?<span class="ww-tab-n">2<\/span> <span class="ww-tab-lab">external/);
+    expect(h).toMatch(/id="ww-tab-review".*?<span class="ww-tab-n">2<\/span> <span class="ww-tab-lab">to review/);
+    expect(h).not.toContain("ww-tab-external");
     expect(h).toMatch(/id="ww-tab-approved".*?aria-label="2 approved"/);
   });
   it("ask rows: the question, the owner agent's live state and what blocks it", () => {
@@ -364,13 +439,6 @@ describe("the sheet", () => {
     expect(h).toContain("Allow git push?");
     expect(h).toContain("tl_gone · not running");
     expect(h).toContain("7m");
-  });
-  it("external rows: why each waits (blocked reason, CI hold)", () => {
-    const h = render({ data, error: null, open: true, kind: "external" });
-    expect(h).toContain("runner offline");
-    expect(h).toContain("held: CI pending");
-    expect(h).not.toContain("check the PR"); // a held gate card's handoff text is not why it waits
-    expect(h).toContain('class="ww-row ww-k-external"');
   });
   it("approved rows: who carries it on and to where — merging on a final step, the next column otherwise", () => {
     const h = render({ data, error: null, open: true, kind: "approved" });
@@ -401,9 +469,9 @@ describe("the sheet", () => {
     expect(h).not.toContain("an older handoff");
   });
   it("a tab whose count dropped to 0 says so instead of an empty list", () => {
-    const w = { ...data, held: [], external: [] };
-    const h = render({ data: w, error: null, open: true, kind: "external" });
-    expect(h).toContain("Nothing external");
+    const w = { ...data, approved: [] };
+    const h = render({ data: w, error: null, open: true, kind: "approved" });
+    expect(h).toContain("Nothing approved");
   });
   it("agents unreachable: the error on the row, never a guessed state", () => {
     const h = render({ data, error: null, open: true, kind: "ask", agents: { data: agentsData, error: "HTTP 503" } });
@@ -417,7 +485,9 @@ describe("the open sheet across reads", () => {
     expect(sheetMode(data, "HTTP 503")).toBe("error");
     expect(sheetMode(null, null)).toBeNull();
     expect(sheetMode(empty, null)).toBeNull(); // every count at 0 → the widget closes it
-    expect(sheetMode({ ...empty, external: data.external }, null)).toBe("list"); // external alone still shows
+    expect(sheetMode({ ...empty, approved: data.approved }, null)).toBe("list"); // approved alone still shows
+    const onlyWorld: ApiWaiting = { ...empty, held: data.held, external: data.external };
+    expect(sheetMode(onlyWorld, null)).toBeNull(); // CI-held / blocked cards alone open nothing
   });
   it("open → zero: no sheet, no segment says expanded; open → error → good read: the list again", () => {
     const z = render({ data: empty, error: null, open: true });
@@ -484,7 +554,8 @@ describe("the open sheet across reads", () => {
 describe("keyboard and focus", () => {
   it("arrow keys: ←/→ wrap, Home/End jump, other keys are not ours", () => {
     expect(nextKind("ask", "ArrowRight")).toBe("review");
-    expect(nextKind("external", "ArrowRight")).toBe("approved");
+    expect(nextKind("review", "ArrowRight")).toBe("approved");
+    expect(nextKind("approved", "ArrowLeft")).toBe("review");
     expect(nextKind("approved", "ArrowRight")).toBe("ask");
     expect(nextKind("ask", "ArrowLeft")).toBe("approved");
     expect(nextKind("review", "Home")).toBe("ask");
@@ -548,22 +619,22 @@ describe("keyboard and focus", () => {
   it("a tab's click selects it", () => {
     const onTab = vi.fn();
     const els = view({ data, error: null, open: true, kind: "ask", onTab });
-    (els.find((e) => e.props.id === "ww-tab-external")!.props.onClick as () => void)();
-    expect(onTab).toHaveBeenCalledWith("external");
+    (els.find((e) => e.props.id === "ww-tab-approved")!.props.onClick as () => void)();
+    expect(onTab).toHaveBeenCalledWith("approved");
   });
   it("Escape returns focus to the segment of the kind shown, else the first segment still there", () => {
     const m = new Map<Kind, string>([
       ["review", "R"],
-      ["external", "E"],
+      ["approved", "A"],
     ]);
-    expect(escapeFocus(m, "external")).toBe("E");
+    expect(escapeFocus(m, "approved")).toBe("A");
     expect(escapeFocus(m, "ask")).toBe("R");
     expect(escapeFocus(new Map<Kind, string>(), "ask")).toBeUndefined();
   });
   it("every segment and tab is a real button (focusable, Enter/Space)", () => {
     const els = view({ data, error: null, open: true, kind: "ask" });
     const kinds = els.filter((e) => e.props["data-kind"]);
-    expect(kinds).toHaveLength(8);
+    expect(kinds).toHaveLength(6);
     expect(kinds.every((e) => e.type === "button" && e.props.type === "button")).toBe(true);
   });
 });
@@ -611,7 +682,7 @@ describe("contrast", () => {
     expect(tints("review").length).toBeGreaterThanOrEqual(3);
   });
   it.each(cases)(
-    "%s: ask / review on every tint and the selected tab, external and the notes on the plate",
+    "%s: ask / review on every tint and the selected tab, approved and the notes on the plate",
     (_, s, b) => {
       // a value: a hex, var(--token) (the block's own --ww-*, else the skin's), or color-mix of two of those
       const val = (t: string): string => resolve(tok(b, t) ?? tok(light, t)!);
@@ -628,7 +699,6 @@ describe("contrast", () => {
           expect(ratio(val(`ww-t-${k}`), mix(val(`ww-f-${k}`), pct, bg)), `${k} ${pct}%`).toBeGreaterThanOrEqual(4.5);
         expect(ratio(val(`ww-t-${k}`), s("mat-thumb")), `${k} selected tab`).toBeGreaterThanOrEqual(4.5);
       }
-      expect(ratio(val("ww-t-external"), bg)).toBeGreaterThanOrEqual(4.5);
       expect(ratio(val("ww-t-approved"), bg)).toBeGreaterThanOrEqual(4.5);
       expect(ratio(val("ww-t-approved"), s("mat-thumb")), "approved selected tab").toBeGreaterThanOrEqual(4.5);
       expect(ratio(s("ink-faint"), bg)).toBeGreaterThanOrEqual(4.5); // loading / zero
@@ -639,8 +709,6 @@ describe("contrast", () => {
   );
 });
 
-// the plate at 390 px (the narrow rule): the worst case — 3 segments, 2-digit counts, 4+ projects each (2 avatars +
-// "+N") — fits the 358 px between the 16 px gutters; widths from waiting.css, a digit at 0.7 em (wider than Inter's)
 describe("avatars in the stack", () => {
   const css = readFileSync(new URL("../styles/waiting.css", import.meta.url), "utf8");
   const many: Waiting = {
@@ -674,32 +742,11 @@ describe("avatars in the stack", () => {
   });
 });
 
-describe("width at 390 px", () => {
+describe("the sheet's tabs", () => {
   const css = readFileSync(new URL("../styles/waiting.css", import.meta.url), "utf8");
-  const narrow = css.slice(css.indexOf("@media (max-width: 600px)"));
-  const px = (src: string, sel: string, prop: string) => {
-    const b = src.slice(src.indexOf(sel), src.indexOf("}", src.indexOf(sel)));
-    return b.match(new RegExp(`${prop}:\\s*([\\d.]+)px`))?.[1];
-  };
-  it("ask + review × (padding + glyph + 2 digits + 2 avatars + '+N' + gaps) + external + approved (glyph + count) + the plate's padding and border ≤ 358", () => {
-    const pad = Number(narrow.match(/\.ww-seg \{[^}]*padding: 0 ([\d.]+)px/)![1]);
-    const gap = Number(px(narrow, ".ww-seg {", "gap"));
-    const glyph = Number(px(css, ".ww-glyph {", "width"));
-    const digits = 2 * 0.7 * Number(px(css, ".ww-num {", "font-size"));
-    const more = Number(px(css, ".ww-more {", "min-width")) + 2 * 4; // its padding: 0 4px for "+NN"
-    const stack = 18 + (18 - 5) + (more - 5); // two 18 px avatars and "+N", each overlapping 5 px
-    const seg = 2 * pad + glyph + digits + stack + 2 * gap; // glyph · count · stack (the label is hidden)
-    const small = 2 * pad + glyph + digits + gap; // external / approved: glyph · count (their stacks hidden)
-    const plate = 2 * seg + 2 * small + 3 * 2 + 2 * 3 + 2 * 1; // 2 px between segments · 3 px padding · 1 px border
-    expect(narrow).toMatch(
-      /\.ww-lab,\s*\.ww-av-wide,\s*\.ww-more-wide,\s*\.ww-seg-external \.ww-stack,\s*\.ww-seg-approved \.ww-stack \{\s*display: none;/,
-    );
-    expect(plate).toBeLessThanOrEqual(390 - 32);
-  });
-  // 4 tabs in the sheet — QA saw the 4th clipped (1280 px) and off-screen (390 px)
-  it("the sheet's 4 tabs shrink, never wrap or overflow; narrow: only the selected tab keeps its label", () => {
+  // QA saw a 4th tab clipped (1280 px) and off-screen (390 px) — the rule stays for any count of tabs
+  it("the sheet's tabs shrink, never wrap or overflow", () => {
     expect(css).toMatch(/\.ww-tab \{\s*flex: 1 1 0;\s*min-width: 0;\s*white-space: nowrap;/);
-    expect(narrow).toMatch(/\.ww-tab\[aria-selected="false"\] \.ww-tab-lab \{\s*display: none;/);
     // a label too long for its tab ellipsizes inside it: the row never grows past the sheet
     expect(css).toMatch(/\.ww-tab-lab \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
   });

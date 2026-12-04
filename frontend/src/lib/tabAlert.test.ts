@@ -31,8 +31,6 @@ const waiting = (cards: WaitingCard[]): Waiting => ({
   waiting_columns: [],
   total: cards.length,
   projects: [{ slug: "p", icon: null, count: cards.length, cards }],
-  held: [],
-  external: [],
   approved: [],
   launch_failures: [],
   lead_ends: [],

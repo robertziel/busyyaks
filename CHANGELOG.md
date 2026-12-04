@@ -7,6 +7,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- On a phone the waiting widget gives way to one round agent face, the agent that most needs you (blocked, then a PR to review, then at work), and a tap opens the agents list. Wider screens keep the waiting widget as it was.
 - The README opens with an animated hero drawn like the board: live agent sessions with their faces, and cards — each with its agent's face, label bars and a pill — moving to Merged, pausing in Human Check for the operator (wide eyes, a hop, "needs you") and closing their eyes once merged; a light and a dark version, and a stacked one that stays legible on a phone; it holds still for readers who ask for reduced motion.
 - Settings → Install: every `.env` value on one page, checked (each value and the cross-checks), applied (the stack
   recreated, rolled back if compose fails) by the launcher; secrets shown only as "set · N chars" and rotated, never
@@ -47,6 +48,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - Runs on Hanami 3 (hanami 3.0.3, hanami-action replaces hanami-controller, router 3.0.1, view 3.0.3, db 3.0.0): same API and pages; a request body is now parsed by the action, so the app names its accepted formats (HTML forms, JSON, any other type as before).
 - Every dependency at its latest stable release. Ruby 4.0 (the images; the host programs still run on Ruby 3.2+), React 19, Vite 8, Vitest 5, ESLint 10 with react-hooks 7 (its new rules fixed in the components, none disabled), TypeScript 6.0 (7.0 ships no compiler API, which the untranslated-text scan needs, and typescript-eslint does not support it yet), minitest 6, simplecov 1.3, commonmarker 3 (code blocks render as before), Puma 8.1.4, Sequel 5.111, dry-rb, RuboCop 1.93 and the rest of the lockfiles; Node 26 LTS, ShellCheck 0.12 (its new checks fixed in the scripts), the docker CLI 29.10 in CI. The kanban engine is re-vendored with the same updates.
 - **PostgreSQL 19** for the compose `postgres` service (was 16). Its cluster moves to `data/postgres/19/docker`; a deployment on the compose service upgrades once by dump and restore (docs/DEPLOY.md § Upgrading PostgreSQL). Until then the service refuses to start on the old cluster and says so, instead of starting an empty database.
+- The waiting widget drops its "external" segment and tab: cards held by CI or blocked on something outside the board are nothing for you to act on, and the board header drops its "N blocked externally" pill too. Each blocked card keeps its badge on the board and its flag in the agents sidebar.
 
 ## [0.4.0] - 2026-12-03
 

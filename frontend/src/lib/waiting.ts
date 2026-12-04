@@ -4,7 +4,7 @@ import { durationText, projectPath } from "./format";
 import { t } from "../i18n/shell";
 
 // kind: "ask" = flagged needs_operator (a question, in whatever column) · "review" = in a gate column (work to check, a
-// PR to merge) · else the column key. `held` / `external` cards carry kind "held" / "external".
+// PR to merge) · else the column key.
 export type WaitingCard = {
   id: number;
   title: string;
@@ -15,9 +15,7 @@ export type WaitingCard = {
   needs_operator: boolean;
   blocked: boolean;
   question_first_line: string | null;
-  blocked_first_line?: string | null;
   handoff_first_line?: string | null;
-  gate_hold?: string | null;
   // the progress watch: why a card in a work column waits for you ("no progress for 90 min (since 14:02)")
   progress_stale?: string | null;
   owner_session: string | null;
@@ -28,8 +26,9 @@ export type WaitingCard = {
   carried_on: CarriedOn | null;
 };
 export type WaitingProject = { slug: string; icon: string | null; count: number; cards: WaitingCard[] };
-// projects: the cards waiting for the operator (total = their sum). held: gate cards CI holds (not approvable now);
-// external: blocked_external cards (waiting for the world) — neither counts as waiting for you.
+// projects: the cards waiting for the operator (total = their sum). The engine also lists `held` (gate cards CI holds)
+// and `external` (blocked_external cards): the widget does not read them — nothing there is the operator's to act on;
+// a blocked card shows its flag on the board and in the agents sidebar.
 // launch_failures: the sessions whose start failed in the last day (a launch or a lead's spawn: claude never came
 // up); lead_ends: the boards whose lead ended on its own (gone from the host — never the operator's stop; nothing
 // relaunches it: press Launch) — the layout's LaunchFailureAlert opens a modal for the ones this viewer has
@@ -38,8 +37,6 @@ export type Waiting = {
   waiting_columns: string[];
   total: number;
   projects: WaitingProject[];
-  held: WaitingProject[];
-  external: WaitingProject[];
   // gate cards the operator approved that their agent carries on (Awaiting merge after the final Approve):
   // shown, never counted as waiting for you
   approved: WaitingProject[];
@@ -50,11 +47,11 @@ export type Waiting = {
 export const cardHref = (slug: string, id: number) => `${projectPath(slug)}?tab=board&card=${id}`;
 
 // The widget's segments, by what each asks of the operator, most important first: a question to
-// answer · work to review (every other waiting card: ask + review = total) · waiting on CI or the world (held +
-// external) · approved, its agent carrying it on — the last two shown, never counted as waiting for you,
-// never in the dock badge.
-export type Kind = "ask" | "review" | "external" | "approved";
-export const KINDS: readonly Kind[] = ["ask", "review", "external", "approved"];
+// answer · work to review (every other waiting card: ask + review = total) · approved, its agent carrying it on
+// — the last shown, never counted as waiting for you, never in the dock badge. Cards waiting on CI or the world
+// have no segment: nothing in them is the operator's to do.
+export type Kind = "ask" | "review" | "approved";
+export const KINDS: readonly Kind[] = ["ask", "review", "approved"];
 export const kindLabel = (k: Kind): string => t(`waiting.kind.${k}`);
 // a tab with no rows: "Nothing to answer"
 export const kindEmpty = (k: Kind): string => t(`waiting.empty.${k}`);
@@ -92,7 +89,6 @@ export function byKind(w: Waiting): Record<Kind, KindGroup> {
   return {
     ask: group("ask", w.projects, (c) => c.kind === "ask"),
     review: group("review", w.projects, (c) => c.kind !== "ask"),
-    external: group("external", [...w.external, ...w.held], () => true),
     approved: group("approved", w.approved, () => true),
   };
 }
@@ -104,9 +100,8 @@ export const segmentLabel = (g: KindGroup) =>
 // the tab list's arrow keys (roving focus): ←/→ wrap, Home/End jump; anything else → null (not ours)
 const STEP: Record<Kind, { next: Kind; prev: Kind }> = {
   ask: { next: "review", prev: "approved" },
-  review: { next: "external", prev: "ask" },
-  external: { next: "approved", prev: "review" },
-  approved: { next: "ask", prev: "external" },
+  review: { next: "approved", prev: "ask" },
+  approved: { next: "ask", prev: "review" },
 };
 export function nextKind(current: Kind, key: string): Kind | null {
   if (key === "ArrowRight") return STEP[current].next;

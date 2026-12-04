@@ -1,9 +1,11 @@
 // "Waiting for you", live, fixed bottom-right on every page (GET /api/waiting, refetched when GET /api/waiting/rev
 // changes). Kind counters: one opaque plate with a segment per action, most important first —
-// `? N to answer` · `eye N to review` (together = the total, the dock badge) · `clock N external` (CI-held + blocked on
-// the world: shown, never counted as waiting for you). Each segment carries an avatar stack of its projects; a click
-// opens the sheet on that kind's tab, its rows carry the project and the owner agent's live state. Loading, zero and
-// a failed read are explicit states: a failed read shows the error, never 0 and never the last count.
+// `? N to answer` · `eye N to review` (together = the total, the dock badge) · `check N approved` (its agent carries it
+// on: shown, never counted). Cards waiting on CI or the world have no segment. Each segment carries an
+// avatar stack of its projects; a click opens the sheet on that kind's tab, its rows carry the project and the owner
+// agent's live state. Loading, zero and a failed read are explicit states: a failed read shows the error, never 0 and
+// never the last count. On a phone (≤ 760 px) the plate gives way to one round button, the face of the agent that most
+// needs you, that opens the agents drawer.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -29,10 +31,11 @@ import {
   type KindRow,
   type Waiting,
 } from "../lib/waiting";
-import type { AgentsData, AgentState } from "../types";
+import type { AgentSession, AgentsData, AgentState } from "../types";
+import type { AgentTotals } from "./Agents";
 import { stateLabel, why } from "../lib/agentRow";
 import { ProjectIcon } from "./ProjectIcon";
-import { LaunchFailureAlert } from "../vendor/agents_kanban";
+import { AgentFace, LaunchFailureAlert, moodOf } from "../vendor/agents_kanban";
 import { t } from "../i18n/shell";
 
 // the owner agent of a waiting card, as /api/agents sees it right now; the reason it is blocked is the sidebar's own
@@ -47,6 +50,51 @@ function agentLine(owner: string | null, agents: AgentsView): { cls: string; tex
   return { cls: s.state, text: `${owner} · ${agentLabel(s.state)}`, why: s.state === "blocked" ? why(s) : null };
 }
 export type AgentsView = { data: AgentsData | null; error: string | null };
+// the drawer's opener: the sidebar's totals (null = not read yet), the drawer's state, its toggle, and the session whose
+// face it wears (null = none read / none running)
+export type AgentsOpener = {
+  totals: AgentTotals | null;
+  open: boolean;
+  onToggle: () => void;
+  lead?: AgentSession | null;
+};
+
+// the face the round opener wears: the session that most needs you — blocked, then a PR to review, then at work,
+// then the rest — in the sidebar's order within a state
+const RANK: Record<AgentState, number> = { blocked: 0, review: 1, working: 2, idle: 3, finished: 4, unknown: 5 };
+export function leadSession(data: AgentsData | null): AgentSession | null {
+  const all = data ? data.groups.flatMap((g) => g.sessions) : [];
+  return all.reduce<AgentSession | null>((best, s) => (!best || RANK[s.state] < RANK[best.state] ? s : best), null);
+}
+
+// the round opener wears our agent face — that session's, coloured by its type, its mood its state; with none, a
+// still face; its name carries the busy count (the header's number)
+export function AgentsButton({ opener }: { opener: AgentsOpener }) {
+  const { totals, lead } = opener;
+  const label = totals ? t("waiting.agentsOpener", { n: totals.busy }) : t("layout.agents");
+  return (
+    <button
+      type="button"
+      className="ww-agents"
+      aria-label={label}
+      title={label}
+      aria-expanded={opener.open}
+      aria-controls="agents"
+      onClick={opener.onToggle}
+    >
+      {lead ? (
+        <AgentFace
+          name={lead.agent ?? lead.name}
+          type={lead.agent_type}
+          mood={moodOf({ state: lead.state, phase: lead.phase })}
+          title={label}
+        />
+      ) : (
+        <AgentFace name="agents" title={label} />
+      )}
+    </button>
+  );
+}
 
 // the glyph of each kind: the cue that does not depend on colour
 export function KindGlyph({ kind }: { kind: Kind }) {
@@ -86,42 +134,31 @@ export function KindGlyph({ kind }: { kind: Kind }) {
           strokeLinejoin="round"
         />
       )}
-      {kind === "external" && (
-        <>
-          <circle cx="6" cy="6" r="4.7" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <path d="M6 3.4V6l1.8 1.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-        </>
-      )}
     </svg>
   );
 }
 
-// the projects of a segment: up to 3 avatars (2 under 600 px wide), the rest as "+N" — both counts are rendered and the
-// stylesheet shows the one for the width, so the plate never grows with the project count. Inside the segment's
-// button: an avatar's click is the segment's click.
+// the projects of a segment: up to 3 avatars, the rest as "+N", so the plate never grows with the project count (on a
+// phone the plate gives way to the agents circle). Inside the segment's button: an avatar's click is the
+// segment's click.
 const STACK = 3;
-const STACK_NARROW = 2;
 function Stack({ g }: { g: KindGroup }) {
   const n = g.projects.length;
   return (
     <span className="ww-stack" aria-hidden="true">
-      {g.projects.slice(0, STACK).map((p, i) => (
-        <span key={p.slug} className={i >= STACK_NARROW ? "ww-av ww-av-wide" : "ww-av"}>
+      {g.projects.slice(0, STACK).map((p) => (
+        <span key={p.slug} className="ww-av">
           <ProjectIcon slug={p.slug} icon={p.icon} size={18} letters={1} />
         </span>
       ))}
-      {n > STACK && <span className="ww-more ww-more-wide">+{n - STACK}</span>}
-      {n > STACK_NARROW && <span className="ww-more ww-more-narrow">+{n - STACK_NARROW}</span>}
+      {n > STACK && <span className="ww-more">+{n - STACK}</span>}
     </span>
   );
 }
 
-// a row's second line: why it waits on the world (external tab: the block reason, the CI hold — a held gate card also
-// carries its handoff text, which is not why it waits), else the question or what the agent says to check
+// a row's second line: the question or what the agent says to check (approved tab: who carries it on)
 function rowLine(r: KindRow, kind: Kind): string | null {
   const c = r.card;
-  if (kind === "external")
-    return c.blocked_first_line ?? (c.gate_hold ? t("waiting.held", { hold: c.gate_hold }) : null);
   if (kind === "approved") return approvedLine(c);
   // approved, but no session owns it to carry it on: it waits for you — say why first
   if (c.approved && !c.carried_on && !c.needs_operator) return t("waiting.approvedNoAgent");
@@ -162,6 +199,7 @@ export function WaitingView({
   kind = "ask",
   at,
   agents = { data: null, error: null },
+  opener,
   onSegment,
   onTab,
   onRow,
@@ -173,6 +211,7 @@ export function WaitingView({
   kind?: Kind;
   at: number;
   agents?: AgentsView;
+  opener?: AgentsOpener;
   onSegment?: (k: Kind) => void;
   onTab?: (k: Kind) => void;
   onRow?: () => void;
@@ -201,46 +240,49 @@ export function WaitingView({
   const rows = groups ? groups[kind].rows : [];
   return (
     <>
-      <div className={`ww-plate ww-${state}`} role="group" aria-label={t("waiting.label")}>
-        {state === "error" && (
-          <span className="ww-err" role="status" title={error ?? undefined}>
-            <i className="ww-dot" aria-hidden="true" /> {t("waiting.liveError")} <small>{error}</small>
-          </span>
-        )}
-        {state === "loading" && (
-          <span className="ww-note ww-loading" role="status">
-            <i className="ww-dot" aria-hidden="true" /> {t("common.loading")}
-          </span>
-        )}
-        {state === "zero" && (
-          <span className="ww-note ww-none" role="status">
-            {t("waiting.zero")}
-          </span>
-        )}
-        {groups &&
-          shown.map((k) => {
-            const g = groups[k];
-            const label = segmentLabel(g);
-            return (
-              <button
-                key={k}
-                type="button"
-                ref={(el) => segmentRef?.(el, k)}
-                className={`ww-seg ww-seg-${k}`}
-                data-kind={k}
-                aria-label={label}
-                title={label}
-                aria-expanded={panelOpen && kind === k}
-                aria-controls={panelOpen ? "ww-panel" : undefined}
-                onClick={() => onSegment?.(k)}
-              >
-                <KindGlyph kind={k} />
-                <span className="ww-num">{g.count}</span>
-                <span className="ww-lab">{kindLabel(k)}</span>
-                <Stack g={g} />
-              </button>
-            );
-          })}
+      <div className="ww-bar">
+        <div className={`ww-plate ww-${state}`} role="group" aria-label={t("waiting.label")}>
+          {state === "error" && (
+            <span className="ww-err" role="status" title={error ?? undefined}>
+              <i className="ww-dot" aria-hidden="true" /> {t("waiting.liveError")} <small>{error}</small>
+            </span>
+          )}
+          {state === "loading" && (
+            <span className="ww-note ww-loading" role="status">
+              <i className="ww-dot" aria-hidden="true" /> {t("common.loading")}
+            </span>
+          )}
+          {state === "zero" && (
+            <span className="ww-note ww-none" role="status">
+              {t("waiting.zero")}
+            </span>
+          )}
+          {groups &&
+            shown.map((k) => {
+              const g = groups[k];
+              const label = segmentLabel(g);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  ref={(el) => segmentRef?.(el, k)}
+                  className={`ww-seg ww-seg-${k}`}
+                  data-kind={k}
+                  aria-label={label}
+                  title={label}
+                  aria-expanded={panelOpen && kind === k}
+                  aria-controls={panelOpen ? "ww-panel" : undefined}
+                  onClick={() => onSegment?.(k)}
+                >
+                  <KindGlyph kind={k} />
+                  <span className="ww-num">{g.count}</span>
+                  <span className="ww-lab">{kindLabel(k)}</span>
+                  <Stack g={g} />
+                </button>
+              );
+            })}
+        </div>
+        {opener && <AgentsButton opener={opener} />}
       </div>
       {mode === "error" && (
         <div className="ww-panel" id="ww-panel" role="region" aria-label={t("waiting.cards")}>
@@ -357,7 +399,7 @@ export function sheetListeners(
   };
 }
 
-export function WaitingWidget() {
+export function WaitingWidget({ opener }: { opener: AgentsOpener }) {
   const [data, setData] = useState<Waiting | null>(null);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -407,8 +449,8 @@ export function WaitingWidget() {
     );
   }, [shown, mode, kind]);
 
-  // the owner agents' live state, only while the tickets are shown (the sidebar polls the same cached resource)
-  const ag = useResource<AgentsData>(shown ? "/api/agents" : null, { every: 10_000 });
+  // the agents' live state: the sheet's owner lines and the opener's face (the sidebar polls the same cached resource)
+  const ag = useResource<AgentsData>("/api/agents", { every: 10_000 });
   const agents: AgentsView = { data: ag.data ?? null, error: ag.error ? ag.error.message : null };
 
   // a segment opens the sheet on its kind; the same segment again closes it
@@ -430,6 +472,14 @@ export function WaitingWidget() {
         kind={kind}
         at={at}
         agents={agents}
+        opener={{
+          ...opener,
+          lead: leadSession(ag.data ?? null),
+          onToggle: () => {
+            setOpen(false); // the drawer opens over the sheet: the sheet closes first
+            opener.onToggle();
+          },
+        }}
         onSegment={onSegment}
         onTab={setKind}
         onRow={() => setOpen(false)}
