@@ -101,7 +101,7 @@ export function Layout() {
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
-      if (!asideRef.current?.contains(t) && !t.closest(".agents-toggle")) setDrawer(false);
+      if (!asideRef.current?.contains(t) && !t.closest('[aria-controls="agents"]')) setDrawer(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -168,7 +168,7 @@ export function Layout() {
           <Agents onTotals={setTotals} />
         </aside>
       </div>
-      <WaitingWidget />
+      <WaitingWidget opener={{ totals, open: drawer, onToggle: () => setDrawer((d) => !d) }} />
       <CardPeek load={loadCard} />
       <KeysHelp keymap={keymap} />
     </>

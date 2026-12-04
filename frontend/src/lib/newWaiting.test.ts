@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { shouldPoll } from "./live";
 import { get } from "./store";
 import { alertPass, dottedIcon, readSeen, SEEN_KEY, step, titlePrefix, waitingKeys } from "./newWaiting";
-import type { Waiting, WaitingCard } from "./waiting";
+import type { Waiting, WaitingCard, WaitingProject } from "./waiting";
 
 const card = (id: number, since: string | null, kind = "ask"): WaitingCard => ({
   id,
@@ -19,12 +19,12 @@ const card = (id: number, since: string | null, kind = "ask"): WaitingCard => ({
   approved_by: null,
   carried_on: null,
 });
-const waiting = (cards: WaitingCard[], extra: Partial<Waiting> = {}): Waiting => ({
+// extra may carry what the engine's answer also lists and the widget never reads: held (CI) and external
+type Extra = Partial<Waiting> & { held?: WaitingProject[]; external?: WaitingProject[] };
+const waiting = (cards: WaitingCard[], extra: Extra = {}): Waiting => ({
   waiting_columns: [],
   total: cards.length,
   projects: [{ slug: "p", icon: null, count: cards.length, cards }],
-  held: [],
-  external: [],
   approved: [],
   launch_failures: [],
   lead_ends: [],

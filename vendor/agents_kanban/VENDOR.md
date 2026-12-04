@@ -27,9 +27,9 @@ while these ids do not. `scripts/vendor-kanban-engine.sh` compares each copy her
 |---|---|
 | `ruby` | `6fff5996a3070d1157b27318f5aac251f14b4791` |
 | `fixtures` | `7e3835af776127c17207879070b80b13d8d99795` |
-| `react/src` | `01d6e017111221a03504d33ba9125254aa3071b2` |
-| `SPEC.md` | `87671b7ecf946756a19e3b8257ab4aeed8ec5d26` |
+| `react/src` | `d868b781ad0e8e78b4f7d43604c314e6a59ea670` |
+| `SPEC.md` | `1d41f2dbea486518f6bf69403028aba0b3f127fc` |
 | `config.example.yml` | `c3a14d0316a3294f31d1532cd43cf8ca038b2a28` |
 | `LICENSE` | `9ef5b284fd11a7ce6383c5f2dbc91c0cf84bd40f` |
 
-Synced from source commit `22381a07f5749a6ee8d040a25d3e5257839acc9e` (information only: a commit sha of the private local repo is not in the public repo and vice versa; the ids above are in both).
+Synced from source commit `ac0b17ec1c82e7cb771b78c321e31be7fef00b91` (information only: a commit sha of the private local repo is not in the public repo and vice versa; the ids above are in both).
