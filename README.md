@@ -22,6 +22,13 @@
 [The board](#the-board-agents-and-the-operator) · [MCP tools](#mcp-tools) · [Configuration](#configuration) ·
 [Docs](#documentation)
 
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/hero-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/images/hero-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.svg">
+  <img src="docs/images/hero-light.svg" width="960" alt="busyyaks: merge hundreds of PRs a day. Agent sessions at work, each with its face, and a small kanban board where their cards move from To do through In progress and Human Check, where they wait for the operator, to Merged">
+</picture>
+
 </div>
 
 You are brilliant. The people around you just don't get it yet. Good news: you can vibe-code anything now, so stop
