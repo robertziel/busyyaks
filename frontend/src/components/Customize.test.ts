@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customizeState, resetCustomizeForTest } from "../lib/customize";
 import { readKeymap, runAction } from "../lib/keymap";
-import { layoutState, resetLayoutForTest, type LayoutDoc, type Slot } from "../lib/layout";
+import { layoutState, resetLayoutForTest, type LayoutDoc, type NavItem, type Slot } from "../lib/layout";
 import { CustomizeBar, CustomizeSwitch, HOLD_MS, rowsOf, useCustomizable, WidgetGrid } from "./Customize";
 import { FlashProvider, useFlash } from "./Flash";
 import { KeysHelp } from "./KeysHelp";
@@ -17,6 +17,12 @@ const IDS = ["stats", "commits", "week"] as const;
 const NAMES = { stats: "Figures", commits: "Commits", week: "7 days" };
 const slot = (id: string, size: Slot["size"] = "full", hidden = false): Slot => ({ id, size, hidden });
 const DEFAULT: LayoutDoc = { today: [slot("stats"), slot("commits", "half"), slot("week", "half")] };
+const NAV: NavItem[] = [
+  { id: "today", hidden: false },
+  { id: "projects", hidden: false },
+];
+// the server's document: the widget pages and the navbar (card #776)
+const wire = (doc: LayoutDoc, nav: NavItem[] = NAV) => ({ ...doc, nav });
 
 function Page() {
   const c = useCustomizable("today", IDS);
@@ -46,7 +52,7 @@ const meta = (name: string, content: string) => {
   document.head.appendChild(tag);
 };
 const mount = (doc: LayoutDoc = DEFAULT, revision = 7, extra: ReactNode = null) => {
-  meta("layout", JSON.stringify({ revision, doc, default: DEFAULT }));
+  meta("layout", JSON.stringify({ revision, doc: wire(doc), default: wire(DEFAULT) }));
   return act(() => root.render(createElement(FlashProvider, null, createElement(Page), extra)));
 };
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => host.querySelector<T>(sel);
@@ -63,9 +69,9 @@ const saved = (doc: LayoutDoc, id: number) => ({
   status: 200,
   body: {
     revision: { id, author: "op", at: 1 },
-    doc,
+    doc: wire(doc),
     added: {},
-    default: DEFAULT,
+    default: wire(DEFAULT),
     sizes: [],
     history: [],
     revisions: id,
@@ -143,11 +149,14 @@ describe("Customize", () => {
     expect(host.querySelector<HTMLElement & { inert: boolean }>(".wg-body")!.inert).toBe(false);
   });
 
-  it("the switch is disabled off a customizable page", () => {
+  it("off a page with widgets the switch still customizes the navbar (card #776)", async () => {
+    meta("layout", JSON.stringify({ revision: 7, doc: wire(DEFAULT), default: wire(DEFAULT) }));
     act(() => root.render(createElement(FlashProvider, null, createElement(CustomizeSwitch))));
     const sw = $('[role="switch"]')!;
-    expect(sw.hasAttribute("disabled")).toBe(true);
-    expect(sw.title).toBe("This page has nothing to rearrange");
+    expect(sw.hasAttribute("disabled")).toBe(false);
+    expect(sw.title).toBe("Rearrange the navbar and this page's sections, pick a skin");
+    await click('[role="switch"]');
+    expect(customizeState().editing).toMatchObject({ page: null, nav: NAV });
   });
 
   it("on: every widget gets its controls, its content is inert, nothing is saved yet", async () => {
@@ -177,7 +186,7 @@ describe("Customize", () => {
     expect(order()).toEqual(["week", "stats", "commits"]);
     // at the top its own button is disabled: the focus goes to the other one, never lost
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Move 7 days down");
-    expect(customizeState().editing?.draft.map((s) => s.id)).toEqual(["week", "stats", "commits"]);
+    expect(customizeState().editing?.doc.today!.map((s) => s.id)).toEqual(["week", "stats", "commits"]);
   });
 
   it("hide puts a widget in the tray, a click there adds it back where it was; the width is a choice of two", async () => {
@@ -208,7 +217,7 @@ describe("Customize", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(fetched).toEqual([{ url: "/api/settings/layout", method: "POST", body: { base: 7, doc: want } }]);
+    expect(fetched).toEqual([{ url: "/api/settings/layout", method: "POST", body: { base: 7, doc: wire(want) } }]);
     expect(customizeState().editing).toBeNull();
     expect(layoutState().revision).toBe(8);
     expect(order()).toEqual(["week", "commits"]);
@@ -257,9 +266,7 @@ describe("Customize", () => {
     expect(layoutState().revision).toBe(9);
     expect(order()).toEqual(["week", "stats"]);
     expect(customizeState().editing).toBeNull();
-    expect($(".flash-text")!.textContent).toMatch(
-      /^Layout not saved: another one was saved meanwhile.*409 · revision 7/,
-    );
+    expect($(".flash-text")!.textContent).toMatch(/^Not saved: someone saved meanwhile.*409 · revision 7/);
   });
 
   it("a refused save keeps the mode and the draft", async () => {
@@ -273,11 +280,14 @@ describe("Customize", () => {
     });
     expect(order()).toEqual(["commits", "stats", "week"]);
     expect(customizeState().editing).not.toBeNull();
-    expect($(".flash-text")!.textContent).toBe("Layout not saved — 503 · database is locked");
+    expect($(".flash-text")!.textContent).toBe("Not saved — 503 · database is locked");
   });
 
   it("a layout that does not name this page's widgets is a broken page, thrown", () => {
-    meta("layout", JSON.stringify({ revision: 1, doc: { today: [slot("stats"), slot("weather")] }, default: DEFAULT }));
+    meta(
+      "layout",
+      JSON.stringify({ revision: 1, doc: wire({ today: [slot("stats"), slot("weather")] }), default: wire(DEFAULT) }),
+    );
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => act(() => root.render(createElement(FlashProvider, null, createElement(Page))))).toThrow(
       /missing: commits, week — not a widget \(or twice\): weather/,
@@ -406,7 +416,7 @@ describe("Customize", () => {
       });
       expect(lifted()).toBe(false);
       expect($('[data-widget="commits"]')!.classList.contains("wg-pressing")).toBe(false);
-      expect(customizeState().editing?.draft.map((s) => s.id)).toEqual(["stats", "commits", "week"]);
+      expect(customizeState().editing?.doc.today!.map((s) => s.id)).toEqual(["stats", "commits", "week"]);
     });
 
     it("a mouse lifts at once", async () => {
@@ -461,7 +471,7 @@ describe("Customize", () => {
     });
     expect(fetched.map((f) => f.method)).toEqual(["POST"]);
     expect(customizeState().editing).toBeNull();
-    expect(customizeState().parked?.draft.map((s) => s.id)).toEqual(["commits", "stats", "week"]);
+    expect(customizeState().parked?.doc.today!.map((s) => s.id)).toEqual(["commits", "stats", "week"]);
     await act(async () => {
       root.render(createElement(FlashProvider, null, createElement(Page)));
       await Promise.resolve();

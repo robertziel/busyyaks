@@ -5,7 +5,8 @@
 #
 #   docker compose exec -T web bin/layout-settings show                  # the current revision as YAML
 #   docker compose exec -T web bin/layout-settings import < file.yml     # a new revision from a YAML mapping
-#                                                                        # {page => [{id, size, hidden}]}
+#                                                                        # {today => [{id, size, hidden}],
+#                                                                        #  nav => [{id, hidden} | {id, label, path, hidden}]}
 #
 # Each is checked like a save on the page (every page and widget named once, known sizes). An import equal to the
 # current revision writes nothing and says so. Not YAML → exit 1 naming it (never a backtrace).

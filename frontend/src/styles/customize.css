@@ -5,6 +5,16 @@
    controls fading in) is off under prefers-reduced-motion — the keyframe animations live only in a no-preference
    block; the glides are the component's (it asks the same query). On a phone every control is a 44 px target. */
 
+/* ── switching the mode on or off (lib/morph: a view transition): the navbar and the bar are morphed as boxes of
+   their own — the links grow into chips, the bar slides in — and the rest of the page cross-fades. The browser's
+   default motion is shortened to the board's easing, and only under no-preference (lib/morph also skips it) ── */
+.top nav {
+  view-transition-name: by-nav;
+}
+.cz-bar {
+  view-transition-name: by-cz-bar;
+}
+
 /* ── the header's switch ──────────────────────────────────────────────────────────────────────── */
 .cz-switch {
   display: inline-flex;
@@ -157,6 +167,352 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-left: auto;
+}
+
+/* ── the look carousel (components/SkinCarousel, card #776): a full row of the bar; the track scrolls sideways and
+   snaps to a card (a swipe on a phone), ‹ › page it, the picked card is ringed in the accent and lifted a little ── */
+.cz-look {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cz-look-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: conic-gradient(var(--accent), var(--ok), var(--warn), var(--accent));
+}
+.cz-look.on {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sk-car {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sk-car-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.sk-car-title {
+  margin: 0;
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink);
+}
+.sk-car-count {
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.sk-car-note {
+  font-size: var(--t-small);
+  color: var(--ink-faint);
+}
+.sk-car-error {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--bad);
+}
+.sk-car-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sk-car-nav {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 64px;
+  padding: 0;
+  font: inherit;
+  font-size: 1.2rem;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  background: var(--mat-thumb);
+  color: var(--ink);
+  cursor: pointer;
+}
+.sk-car-nav:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.18);
+}
+.sk-car-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.sk-car-track {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 2px 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 8px;
+}
+.sk-card {
+  flex: 0 0 116px;
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  scroll-snap-align: center;
+}
+.sk-card:hover {
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.sk-card,
+.sk-car-nav {
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+.sk-card:active {
+  transform: scale(0.97);
+}
+.sk-card .ap-preview {
+  height: 64px;
+  padding: 6px;
+}
+.sk-card .ap-preview.ap-auto {
+  padding: 0;
+}
+.sk-card .ap-pv-panel {
+  gap: 3px;
+  padding: 5px;
+}
+.sk-card.on {
+  background: rgba(var(--accent-rgb), 0.14);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.sk-card-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-small);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sk-card-tick {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ── the navbar being customized (components/NavBar, card #776): each link a chip with its controls, the hidden
+   built-in links (+ adds one back), + Link and its form. The segmented control wraps instead of scrolling: every
+   control stays in reach (a phone's header grows a row or two while the mode is on). ───────────── */
+.top nav.nv-on {
+  position: relative;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nv-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-ctl-sm);
+  background: var(--mat-thumb);
+  box-shadow: var(--shadow-thumb);
+}
+.nv-item.nv-lifted {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow-card);
+}
+.nv-handle {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--radius-ctl-sm);
+  font-weight: 600;
+  color: var(--ink);
+  cursor: grab;
+  /* a sideways swipe scrolls; a held finger lifts the link (the component then takes the moves) */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+.nv-dragging,
+.nv-dragging .nv-handle {
+  cursor: grabbing;
+}
+.nv-handle:hover {
+  background: var(--mat-fill-2);
+}
+.nv-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.nv-btn {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.nv-btn:hover:enabled {
+  background: var(--mat-fill-2);
+  color: var(--ink);
+}
+.nv-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nv-drop:hover:enabled {
+  background: var(--bad);
+  color: var(--panel);
+}
+.nv-add,
+.nv-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0.2rem 0.65rem 0.2rem 0.5rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-ctl-sm);
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nv-add:hover,
+.nv-new:hover:enabled {
+  color: var(--ink);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+.nv-new:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.nv-add span,
+.nv-new span {
+  font-weight: 700;
+  color: var(--accent);
+}
+.nv-form {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  gap: 8px;
+  width: min(22rem, calc(100vw - 32px));
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-card);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.nv-form label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--t-small);
+  font-weight: 600;
+  color: var(--ink-dim);
+}
+.nv-form input {
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+}
+.nv-form input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.nv-form-note {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.nv-form-note.bad {
+  color: var(--bad);
+}
+.nv-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* what a move did, for a screen reader only */
+.nv-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* a phone: every control a 44 px target; a chip shows its name and − / × only, its tools open while it holds the focus
+   (a tap on its name, Tab onto them: still focusable while folded) — the chips share rows instead of one each */
+@media (max-width: 720px) {
+  .nv-btn {
+    min-width: 36px;
+    height: 44px;
+  }
+  .sk-card {
+    flex-basis: 104px;
+  }
+  .sk-car-nav {
+    display: none;
+  }
+  .nv-tools {
+    max-width: 0;
+    overflow: hidden;
+  }
+  .nv-item:focus-within .nv-tools {
+    max-width: 10rem;
+    overflow: visible;
+  }
+  .nv-handle {
+    padding: 0.2rem 0.5rem 0.2rem 0.2rem;
+  }
+  .nv-handle,
+  .nv-add,
+  .nv-new,
+  .nv-form .btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 /* ── the widget grid ──────────────────────────────────────────────────────────────────────────── */
@@ -430,7 +786,9 @@
 @media (prefers-reduced-motion: reduce) {
   .cz-track,
   .cz-thumb,
-  .wg-on .wg-item {
+  .wg-on .wg-item,
+  .sk-card,
+  .sk-car-nav {
     transition: none;
   }
 }
@@ -438,6 +796,12 @@
 /* entering the mode: the bar, each tile's ground and its controls fade in where they are (no widget slides); a chip
    put back in the tray pops in */
 @media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.28s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
   .cz-bar {
     animation: cz-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
@@ -447,8 +811,13 @@
   .wg-on .wg-item {
     animation: cz-tile-in 0.22s ease both;
   }
-  .cz-add {
+  .cz-add,
+  .nv-add {
     animation: cz-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .nv-on .nv-btn,
+  .nv-new {
+    animation: cz-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   @keyframes cz-in {
     from {

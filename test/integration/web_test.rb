@@ -645,7 +645,9 @@ class WebTest < Minitest::Test
     assert_equal cur["doc"], cur["default"]
     base = cur["revision"]["id"]
     today = cur["doc"]["today"]
-    doc = { "today" => [today[7].merge("size" => "half"), *today.first(7).map { _1.merge("hidden" => _1["id"] == "week") }] }
+    doc = { "today" => [today[7].merge("size" => "half"), *today.first(7).map { _1.merge("hidden" => _1["id"] == "week") }],
+            "nav" => [{ "id" => "link-b1", "label" => "Board", "path" => "/projects/x?tab=board", "hidden" => false },
+                      *cur["doc"]["nav"].reverse,], }
     post_layout({ base: base, doc: doc }, csrf: "wrong")
     assert_equal 403, last_response.status
     post_layout({ base: base, doc: doc })
@@ -659,7 +661,7 @@ class WebTest < Minitest::Test
     post_layout({ base: base, doc: doc })
     assert_equal 409, last_response.status
     assert_match(/revision #{base} is not the newest \(#{base + 1} is\)/, JSON.parse(last_response.body)["error"])
-    post_layout({ base: base + 1, doc: { "today" => today.first(7) + [today[7].merge("id" => "weather")] } })
+    post_layout({ base: base + 1, doc: doc.merge("today" => today.first(7) + [today[7].merge("id" => "weather")]) })
     assert_equal 422, last_response.status
     assert_match(/today: unknown widget "weather"/, JSON.parse(last_response.body)["error"])
     assert_equal base + 1, Busyyaks::LayoutSettings.current_id(Busyyaks::Kanban.db)

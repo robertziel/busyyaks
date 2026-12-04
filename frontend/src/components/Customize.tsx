@@ -1,14 +1,15 @@
-// Customize mode (card #752, lib/customize): the header's switch, the bar a customizable page shows while it is on
-// (what is hidden, Reset, Cancel, Done) and the grid of widgets itself — rows of one full widget or two half ones (one
-// column on a phone); two halves side by side share their row by their weights (a page's own proportions, e.g. Today's
-// commits 1.25 : merged 1). While the mode is on a widget lifts and gets its controls: a − badge (hide), a handle to
-// drag it (a mouse at once; a finger after a press-and-hold, so a swipe over it still scrolls the page), move up / down
-// buttons (the keyboard's way), a half / full width choice (on a wide screen: a phone has one column). Entering the
-// mode fades the controls in (nothing slides); a widget then glides to a new place or size (FLIP, the board's easing),
-// lifts while dragged, fades when hidden or added back; nothing moves under `prefers-reduced-motion: reduce`. The
-// focus never drops to the page: a hidden widget hands it to the next one, one added back takes it. Nothing is saved
-// until the mode is left: Done or the switch save ONE revision (Esc, like Cancel, drops the changes); a save that fails when the page is left keeps the
-// draft for the page's return (lib/customize parkDraft).
+// Customize mode (cards #752, #776, lib/customize): the header's switch, the bar every page shows while it is on (what
+// is hidden, Reset, Cancel, Done; the navbar's own controls are components/NavBar's) and the grid of widgets itself —
+// rows of one full widget or two half ones (one column on a phone); two halves side by side share their row by their
+// weights (a page's own proportions, e.g. Today's commits 1.25 : merged 1). While the mode is on a widget lifts and
+// gets its controls: a − badge (hide), a handle to drag it (a mouse at once; a finger after a press-and-hold, so a
+// swipe over it still scrolls the page), move up / down buttons (the keyboard's way), a half / full width choice (on a
+// wide screen: a phone has one column). Entering the mode fades the controls in (nothing slides); a widget then glides
+// to a new place or size (FLIP, the board's easing), lifts while dragged, fades when hidden or added back; nothing
+// moves under `prefers-reduced-motion: reduce`. The focus never drops to the page: a hidden widget hands it to the next
+// one, one added back takes it. Nothing is saved until the mode is left: Done or the switch save ONE revision (Esc,
+// like Cancel, drops the changes); a save that fails when the page is left keeps the draft for the page's return
+// (lib/customize parkDraft).
 import {
   useCallback,
   useEffect,
@@ -20,9 +21,11 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { useLocation } from "react-router-dom";
 import { ApiError } from "../api";
 import { t } from "../i18n/shell";
 import {
+  customizeState,
   editDraft,
   enterCustomize,
   leaveCustomize,
@@ -47,6 +50,7 @@ import {
 } from "../lib/layout";
 import { GLIDE } from "../vendor/agents_kanban/lib/glide";
 import { useFlash } from "./Flash";
+import { SkinCarousel } from "./SkinCarousel";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 const still = () => window.matchMedia(REDUCED).matches;
@@ -66,8 +70,11 @@ export function useFinishCustomize(): (save: boolean) => Promise<void> {
   return useCallback(
     async (save: boolean) => {
       try {
-        const id = await leaveCustomize(save);
-        if (id !== null) setFlash({ ok: true, text: t("customize.saved", { id }) });
+        const saved = await leaveCustomize(save);
+        if (saved?.layout != null && saved.look != null)
+          setFlash({ ok: true, text: t("customize.savedBoth", { id: saved.layout, look: saved.look }) });
+        else if (saved?.layout != null) setFlash({ ok: true, text: t("customize.saved", { id: saved.layout }) });
+        else if (saved?.look != null) setFlash({ ok: true, text: t("customize.savedLook", { look: saved.look }) });
       } catch (err) {
         const error = err instanceof ApiError ? `${err.status} · ${err.message}` : String(err);
         const stale = err instanceof ApiError && err.status === 409;
@@ -78,12 +85,26 @@ export function useFinishCustomize(): (save: boolean) => Promise<void> {
   );
 }
 
-// The header's switch: an icon (a phone shows only it and the track), the word, the track. Off a customizable page it is
-// disabled and says so. Esc leaves the mode dropping the changes (like Cancel — Esc backs out; only Done or the switch save a layout every
-// device follows) unless a dialog is open over the page or
-// something else took the key (the cheatsheet's Esc closes the cheatsheet only).
+// Leaving a page without widgets with the mode on saves the draft, like the switch (a page with widgets saves its own
+// as it goes: useCustomizable); a save that fails parks it for the next switch-on. components/Layout runs it.
+export function useLeaveSaves(): void {
+  const { pathname } = useLocation();
+  const finish = useFinishCustomize();
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    const e = customizeState().editing;
+    if (e && e.page === null) void finish(true).finally(parkDraft);
+  }, [pathname, finish]);
+}
+
+// The header's switch: an icon (a phone shows only it and the track), the word, the track — on every page (the navbar
+// is always there to rearrange). Esc leaves the mode dropping the changes (like Cancel — Esc backs out; only Done or
+// the switch save a layout every device follows) unless a dialog is open over the page or something else took the key
+// (the cheatsheet's Esc closes the cheatsheet only).
 export function CustomizeSwitch() {
-  const { page, editing, saving } = useCustomize();
+  const { editing, saving } = useCustomize();
   const finish = useFinishCustomize();
   const on = editing !== null;
   useEffect(() => {
@@ -103,8 +124,8 @@ export function CustomizeSwitch() {
       className="cz-switch"
       aria-checked={on}
       aria-busy={saving || undefined}
-      disabled={page === null || saving}
-      title={page === null ? t("customize.unavailable") : t("customize.switchTitle")}
+      disabled={saving}
+      title={t("customize.switchTitle")}
       onClick={() => (on ? void finish(true) : enterCustomize())}
     >
       <i className="cz-ico" aria-hidden="true" />
@@ -132,38 +153,53 @@ export function useCustomizable(page: string, ids: readonly string[]): { on: boo
     };
   }, [page, finish]);
   const on = editing?.page === page;
-  return { on, slots: on ? editing.draft : pageSlots(layout.doc, page, ids), saving };
+  return { on, slots: on ? pageSlots(editing.doc, page, ids) : pageSlots(layout.doc, page, ids), saving };
 }
 
-// The bar over a page being customized: what to do, the hidden widgets (a click adds one back), Reset (the default
-// layout), Cancel (drop the changes), Done (save).
-export function CustomizeBar({ slots, names }: { slots: Slot[]; names: Record<string, string> }) {
+// The bar over a page being customized: what to do, the page's hidden widgets (a click adds one back) when it has
+// widgets, Reset (the default navbar and widgets), Cancel (drop the changes), Done (save). A page without widgets shows
+// it from the frame (components/Layout) with no tray: its navbar is all there is to rearrange.
+export function CustomizeBar({ slots, names }: { slots?: Slot[]; names?: Record<string, string> }) {
   const { saving } = useCustomize();
   const finish = useFinishCustomize();
-  const hidden = hiddenSlots(slots);
+  const hidden = slots ? hiddenSlots(slots) : [];
+  // the look carousel, opened from the bar (its skins are read only then; a skin picked stays picked when it closes)
+  const [looks, setLooks] = useState(false);
   return (
     <section className="cz-bar" aria-label={t("customize.switch")}>
-      <p className="cz-hint">{t("customize.hint")}</p>
-      <div className="cz-tray">
-        <span className="cz-tray-label">{t("customize.hidden", { n: hidden.length })}</span>
-        {hidden.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className="cz-add"
-            aria-label={t("customize.add", { name: names[s.id]! })}
-            title={t("customize.add", { name: names[s.id]! })}
-            data-add={s.id}
-            onClick={() => {
-              // the widget is back in the grid: the focus goes onto it (its − button), never to the page
-              flushSync(() => editDraft((d) => setHidden(d, s.id, false)));
-              document.querySelector<HTMLElement>(`[data-widget="${s.id}"] .wg-hide`)?.focus();
-            }}
-          >
-            <span aria-hidden="true">+</span> {names[s.id]}
-          </button>
-        ))}
-      </div>
+      <p className="cz-hint">{slots ? t("customize.hint") : t("customize.hintNav")}</p>
+      <button
+        type="button"
+        className={`btn small cz-look${looks ? " on" : ""}`}
+        aria-expanded={looks}
+        aria-controls="sk-car"
+        onClick={() => setLooks((v) => !v)}
+      >
+        <span className="cz-look-dot" aria-hidden="true" /> {t("customize.look.title")}
+      </button>
+      {looks && <SkinCarousel />}
+      {slots && names && (
+        <div className="cz-tray">
+          <span className="cz-tray-label">{t("customize.hidden", { n: hidden.length })}</span>
+          {hidden.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="cz-add"
+              aria-label={t("customize.add", { name: names[s.id]! })}
+              title={t("customize.add", { name: names[s.id]! })}
+              data-add={s.id}
+              onClick={() => {
+                // the widget is back in the grid: the focus goes onto it (its − button), never to the page
+                flushSync(() => editDraft((d) => setHidden(d, s.id, false)));
+                document.querySelector<HTMLElement>(`[data-widget="${s.id}"] .wg-hide`)?.focus();
+              }}
+            >
+              <span aria-hidden="true">+</span> {names[s.id]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="cz-actions">
         <button type="button" className="btn small" disabled={saving} onClick={resetDraft}>
           {t("customize.reset")}
