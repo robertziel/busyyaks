@@ -63,7 +63,7 @@ class CiStagesTest < Minitest::Test
     assert_includes out, "ci: lint exit 0 · host exit 0"
     order = calls.grep(/\Alint: |\Arun .*ruby:3\.2\.3/).map { _1[/\Alint: \S+|ruby:3\.2\.3/] }
     assert_equal ["lint: rubocop", "lint: shellcheck", "ruby:3.2.3"], order
-    assert_equal 2, runs.size, "host: the Ruby tests + the Quickstart replay"
+    assert_equal 3, runs.size, "host: the Ruby tests + the Quickstart replay + install.sh against a local release"
   end
 
   # a red stage does not stop the next one; the run fails naming each red one
@@ -72,7 +72,7 @@ class CiStagesTest < Minitest::Test
     assert_equal 1, code
     assert_includes out, "ci: lint exit 1 · host exit 0"
     assert_includes err, "ci: failed: lint"
-    assert_equal 2, runs.size, "host ran after the red lint"
+    assert_equal 3, runs.size, "host ran after the red lint"
     code, out, err = ci("host", "lint", fail: "quickstart-test")
     assert_equal 1, code
     assert_includes out, "ci: host exit 1 · lint exit 0"

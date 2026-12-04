@@ -29,6 +29,28 @@ module Busyyaks
                      "(seconds bin/launcher waits for a started agent to come up; got #{value.inspect})"
     end
 
+    # config/busyyaks.yml `launch.tmux` (required): the tmux program bin/launcher and bin/collector run —
+    # `tmux` (looked up on PATH: a checkout install with the host's tmux) or the absolute path of the one the installer
+    # put beside the busyyaks binary (a static build; a tmux client attaches only to a server of its own version, so
+    # every command that reaches these sessions uses the same one). Never anything else: a word with a space, a
+    # relative path, a shell.
+    def tmux!(value)
+      return value if value == "tmux"
+      return value if value.is_a?(String) && value.start_with?("/") && !value.include?("\0") && File.basename(value) == "tmux"
+
+      raise Invalid, "launch.tmux must be `tmux` (found on PATH) or the absolute path of a program named tmux " \
+                     "(got #{value.inspect})"
+    end
+
+    # the absolute tmux of launch.tmux must be there and executable when a program starts (a bare `tmux` is resolved
+    # by the OS at each run, and its absence reported by that run)
+    def tmux_runnable!(value)
+      return value unless value.start_with?("/")
+      return value if File.file?(value) && File.executable?(value)
+
+      raise Invalid, "launch.tmux #{value} is not an executable file"
+    end
+
     # config/busyyaks.yml `launch.scopes` (required key): null = this host runs no systemd user manager, every
     # session stays in the scope tmux gives its pane; or {lead_oomd: avoid | none, session_memory_max: "<n>K|M|G" | null}
     # — each session runs in its own systemd user scope `busyyaks-<session>` (systemd-run --user --scope): a LEAD's

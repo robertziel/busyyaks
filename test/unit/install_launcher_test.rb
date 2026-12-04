@@ -5,17 +5,22 @@ require "fileutils"
 require "open3"
 require "tmpdir"
 require "etc"
+require "shellwords"
+require "rbconfig"
 
 # deploy/install-launcher.sh run for real against stub tools (systemctl, git, tmux, claude; ruby is the real one: the
 # script reads .env through bin/env) in a throwaway
 # checkout: a successful install exits 0 however long `systemctl status` is (`status | head -5` under
 # pipefail exited 141 from SIGPIPE), and a unit that is not active after the restart fails loudly with its status.
+# The launcher's own start checks are `bin/launcher --check` (its rules: test/integration/launcher_start_test.rb, the
+# run dir's: launcher_rules_test.rb): here a stub launcher records the call and refuses when told to. Two ways to run
+# it (deploy/host-program.sh, card 777): the checkout's Ruby, or install.sh's packaged binary (BUSYYAKS_BIN).
 class InstallLauncherTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   SCRIPT = File.join(ROOT, "deploy/install-launcher.sh")
   UNIT = File.join(ROOT, "deploy/busyyaks-launcher.service")
   # what the script runs from its own checkout: the one .env reader and the file it requires
-  ENV_READER = %w[bin/env lib/busyyaks/env_file.rb lib/busyyaks/launcher_rules.rb].freeze
+  ENV_READER = %w[bin/env lib/busyyaks/env_file.rb lib/busyyaks/home.rb deploy/host-program.sh].freeze
 
   def setup
     # under this user's home, never /tmp: the run dir's parents must not be writable by another user
@@ -38,6 +43,15 @@ class InstallLauncherTest < Minitest::Test
     write_env(@run)
     %w[busyyaks.yml kanban.yml].each { |f| File.write(File.join(@dir, "config", f), "{}\n") }
     %w[git tmux claude].each { |c| stub(c, "exit 0") }
+    @calls = File.join(@root, "launcher-calls")
+    # bin/launcher --check: records its argv and the Ruby / install variables it sees; @refuse holds a refusal
+    @refuse = File.join(@root, "refuse")
+    File.write(File.join(@dir, "bin/launcher"), <<~RUBY)
+      seen = %w[RUBYOPT BUSYYAKS_HOME TEBAKO_HOME].map { |k| "\#{k}=\#{ENV.fetch(k, '-')}" }
+      File.write(#{@calls.inspect}, "\#{ARGV.join(' ')} \#{seen.join(' ')}\n", mode: "a")
+      abort File.read(#{@refuse.inspect}) if File.exist?(#{@refuse.inspect})
+      puts "launcher: ok"
+    RUBY
     File.symlink(RbConfig.ruby, File.join(@bin, "ruby"))
     stub("sleep", "exit 0")
   end
@@ -50,7 +64,7 @@ class InstallLauncherTest < Minitest::Test
     systemctl(active: true)
     out, err, status = install
     assert_equal 0, status.exitstatus, err
-    assert_equal "busyyaks-launcher.service: active\n", out
+    assert_equal "launcher: ok\nbusyyaks-launcher.service: active\n", out
     refute_includes File.read(@log), "status", "an active unit's status is not printed"
     assert_includes File.read(@log), "restart busyyaks-launcher.service"
     assert File.exist?(File.join(@home, ".config/systemd/user/busyyaks-launcher.service"))
@@ -60,45 +74,62 @@ class InstallLauncherTest < Minitest::Test
     systemctl(active: false)
     out, err, status = install
     assert_equal 1, status.exitstatus
-    assert_empty out
+    assert_equal "launcher: ok\n", out
     assert_includes err, "status line 1999"
     assert_includes err, "(systemctl status exited 3)"
     assert_includes err, "busyyaks-launcher.service is not active after the restart"
   end
 
-  def test_the_unit_names_the_checkout_and_the_run_dir_is_private
+  def test_the_unit_runs_the_checkouts_ruby_after_the_launchers_check
     systemctl(active: true)
-    _out, err, status = install
+    # a caller under `bundle exec` (RUBYOPT + BUNDLER_SETUP, which RubyGems requires at boot): the check gets neither
+    _out, err, status = install("RUBYOPT" => "-rbundler/setup", "BUNDLER_SETUP" => "bundler/setup")
     assert_equal 0, status.exitstatus, err
     unit = File.read(File.join(@home, ".config/systemd/user/busyyaks-launcher.service"))
     assert_includes unit, "WorkingDirectory=#{@dir}\n"
-    assert_includes unit, "ExecStart=#{File.join(@bin, "ruby")} #{@dir}/bin/launcher"
-    assert_equal 0o700, File.stat(@run).mode & 0o777
+    assert_includes unit, "ExecStart=#{File.join(@bin, 'ruby')} #{@dir}/bin/launcher\n"
+    refute_includes unit, "__ENV__"
+    refute_includes unit, "BUSYYAKS_HOME"
+    assert_equal "--check RUBYOPT=- BUSYYAKS_HOME=- TEBAKO_HOME=-\n", File.read(@calls)
   end
 
-  def test_a_run_dir_under_data_is_refused
+  # install.sh's packaged binary: no Ruby on PATH; the unit runs `<binary> launcher` with the install and the runtime
+  # cache named, and a caller's Ruby variables never reach the binary
+  def test_with_the_packaged_binary_no_ruby_is_needed
     systemctl(active: true)
-    write_env(File.join(@dir, "data/run"))
-    _out, err, status = install
+    FileUtils.rm_f(File.join(@bin, "ruby"))
+    # `busyyaks env` = the real bin/env (the .env reader; absolute Ruby: none on PATH), anything else recorded
+    stub("busyyaks", <<~SH)
+      echo "$* RUBYOPT=${RUBYOPT:--} BUSYYAKS_HOME=$BUSYYAKS_HOME TEBAKO_HOME=$TEBAKO_HOME" >> #{@calls}
+      [ "$1" = env ] && { shift; exec #{RbConfig.ruby} #{File.join(@dir, 'bin/env').shellescape} "$@"; }
+      exit 0
+    SH
+    cache = File.join(@root, "tebako")
+    _out, err, status = install("BUSYYAKS_BIN" => File.join(@bin, "busyyaks"), "TEBAKO_HOME" => cache,
+                                "RUBYOPT" => "-rbundler/setup")
+    assert_equal 0, status.exitstatus, err
+    seen = "RUBYOPT=- BUSYYAKS_HOME=#{@dir} TEBAKO_HOME=#{cache}"
+    assert_equal ["env HOST_UID HOST_GID LAUNCHER_RUN_DIR PROJECTS_ROOT LAUNCHER_STATE_DIR CLAUDE_SESSIONS_DIR #{seen}",
+                  "launcher --check #{seen}",], File.readlines(@calls, chomp: true)
+    unit = File.read(File.join(@home, ".config/systemd/user/busyyaks-launcher.service"))
+    assert_includes unit, "ExecStart=#{File.join(@bin, 'busyyaks')} launcher\n"
+    assert_includes unit, "Environment=BUSYYAKS_HOME=#{@dir}\nEnvironment=TEBAKO_HOME=#{cache}\n"
+    _out, err, status = install("BUSYYAKS_BIN" => File.join(@bin, "busyyaks"))
     assert_equal 1, status.exitstatus
-    assert_includes err, "overlaps the busyyaks checkout"
-    refute File.exist?(File.join(@home, ".config/systemd/user/busyyaks-launcher.service"))
-  end
-
-  def test_a_relative_run_dir_is_refused
-    systemctl(active: true)
-    write_env("run")
-    _out, err, status = install
+    assert_includes err, "TEBAKO_HOME must be an absolute path with BUSYYAKS_BIN"
+    _out, err, status = install("BUSYYAKS_BIN" => "busyyaks", "TEBAKO_HOME" => cache)
     assert_equal 1, status.exitstatus
-    assert_includes err, "must be an absolute path"
+    assert_includes err, "BUSYYAKS_BIN must be an absolute path"
   end
 
-  def test_a_run_dir_under_projects_root_is_refused
+  # the launcher's check refuses (a bad run dir, a bad config): its reason, and nothing installed
+  def test_a_refused_launcher_check_installs_nothing
     systemctl(active: true)
-    write_env(File.join(@projects, "busyyaks/run"))
+    File.write(@refuse, ".env LAUNCHER_RUN_DIR /x overlaps PROJECTS_ROOT")
     _out, err, status = install
     assert_equal 1, status.exitstatus
     assert_includes err, "overlaps PROJECTS_ROOT"
+    refute File.exist?(File.join(@home, ".config/systemd/user/busyyaks-launcher.service"))
   end
 
   # the .env group 3 values the README says to fill before installing: each empty one named, nothing installed
@@ -147,8 +178,9 @@ class InstallLauncherTest < Minitest::Test
     SH
   end
 
-  def install
-    env = { "PATH" => "#{@bin}:/usr/bin:/bin", "HOME" => @home }
+  def install(more = {})
+    env = { "PATH" => "#{@bin}:/usr/bin:/bin", "HOME" => @home, "BUSYYAKS_BIN" => nil, "TEBAKO_HOME" => nil,
+            "RUBYOPT" => nil, }.merge(more)
     Open3.capture3(env, "bash", File.join(@dir, "deploy/install-launcher.sh"))
   end
 end

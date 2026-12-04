@@ -8,6 +8,7 @@ require "socket"
 require "json"
 require "etc"
 require "yaml"
+require_relative "host_program"
 
 # bin/collector + the real bin/launcher, run as processes in a sandbox checkout (card #479's contract;
 # test/integration/collector_test.rb and test/integration/session_isolation_test.rb): the REAL /proc (each agent is a
@@ -22,7 +23,7 @@ require "yaml"
 module CollectorSandbox
   ROOT = File.expand_path("../..", __dir__)
   BOOT_SECONDS = 60
-  COPY = %w[bin/launcher bin/collector lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
+  COPY = %w[docker-compose.yml bin/launcher bin/collector lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
             config/harnesses.yml skills config/agent_presets.yml].freeze
   INVOCATIONS = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__)).dig("launch", "commands")
   # the agent settings revision a launch carries (card #277): the suite's
@@ -85,7 +86,7 @@ module CollectorSandbox
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
-      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "scopes" => nil }
+      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil }
     ))
   end
 
@@ -169,7 +170,7 @@ module CollectorSandbox
 
   def spawn_up(prog, log, sock)
     path = File.join(@base, log)
-    pid = Process.spawn(@env, RbConfig.ruby, File.join(@co, prog), %i[out err] => [path, "w"])
+    pid = Process.spawn(*HostProgram.command(@env, @co, File.basename(prog), base: @base), %i[out err] => [path, "w"])
     Wait.for(-> { "#{prog}'s socket: #{File.read(path)}" }, seconds: BOOT_SECONDS, every: 0.1) do
       flunk "#{prog} exited: #{File.read(path)}" if Process.waitpid(pid, Process::WNOHANG)
       File.socket?(sock) && (UNIXSocket.open(sock) { true } rescue false)

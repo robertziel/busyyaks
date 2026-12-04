@@ -138,6 +138,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "lanes.copyRefused": "copie refusée",
   "lanes.openClaude": "Ouvrir dans l’app Claude",
   "lanes.noRemote": "pas de session Remote Control (non démarrée avec --remote-control, ou Hermes)",
+  "lanes.noLinks": "aucun lien de session pour l'instant : à définir dans Réglages → Terminal",
   "lanes.copyIterm": "Copier l’attach iTerm",
   "lanes.openExternal": "Ouvrir un terminal externe",
   "lanes.copyTmux": "Copier tmux attach",

@@ -5,8 +5,10 @@
 #   bin/setup          copies each example that is missing (.env, config/busyyaks.yml, config/kanban.yml — an existing
 #                      file is kept, never overwritten), writes the secrets that are EMPTY in .env (SESSION_SECRET 64
 #                      bytes, MCP_TOKEN, MCP_REPORT_TOKEN and MCP_BOARD_TOKEN 32 bytes, hex from /dev/urandom; a value already there is
-#                      kept), HOST_UID / HOST_GID = this user into a .env it just copied, makes .env 0600, then lists
-#                      every key compose requires that is still empty: fill those in .env.
+#                      kept), HOST_UID / HOST_GID = this user into a .env it just copied, makes .env 0600, the host
+#                      paths that are EMPTY (LAUNCHER_RUN_DIR, GIT_EXCLUDES_FILE; host_paths below), then lists every
+#                      key compose requires that is still empty: fill those in .env.
+#   bin/setup --projects-root DIR   the same, and PROJECTS_ROOT = DIR's real path when empty: nothing left to fill.
 #   bin/setup secrets  only the secrets of an existing .env: a missing line appended, an empty one written, a set one
 #                      kept; and ./custom made when missing (what `yaks update` runs: a version that adds a secret or
 #                      a dir never stops an update).
@@ -36,6 +38,9 @@ GIT_HOSTS_MOVED="GITHUB_LOGIN GITHUB_TOKEN"
 # the speech server moved to Settings → Dictation (lib/busyyaks/dictation_settings.rb; card 634): `check` refuses a .env
 # that still has one
 DICTATION_MOVED="DICTATION_URL DICTATION_TOKEN"
+# the two session links moved to Hello / Settings → Terminal (lib/busyyaks/terminal_settings.rb; card 777): `check`
+# refuses a .env that still has one, naming the one-time import
+TERMINAL_MOVED="TEAM_TERMINAL_URL SSH_ATTACH_TEMPLATE"
 RUNTIME_MOVED="SCAN_INTERVAL_SECONDS WRITER_SYNC_SECONDS GITHUB_INTERVAL_SECONDS GITHUB_CI_INTERVAL_SECONDS NOTIFIER_INTERVAL_SECONDS NOTIFIER_WATCH_SECONDS WATCHDOG_GRACE_SECONDS"
 
 dir=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -43,6 +48,12 @@ cd "$dir"
 env_file=.env
 
 say() { printf '%s\n' "$*"; }
+# a file's owner uid / octal permission bits: GNU stat (-c) on Linux, BSD stat (-f) on macOS and the BSDs — which has
+# no -c (card 777: `stat: illegal option -- c` on a Mac)
+case "$(uname -s)" in
+  Darwin | *BSD) file_uid() { stat -f %u "$1"; }; file_mode() { stat -f %Lp "$1"; } ;;
+  *) file_uid() { stat -c %u "$1"; }; file_mode() { stat -c %a "$1"; } ;;
+esac
 die() { printf 'bin/setup: %s\n' "$*" >&2; exit 1; }
 
 # .env's value of KEY: the last KEY= line, one pair of surrounding quotes dropped; nothing → empty
@@ -76,6 +87,15 @@ shape() {
     | sed 's/^\([0-9]*\):\([^=]*\)=.*/line \1: \2: an unclosed quote, a quote inside the value, or text after the closing quote/' || true
   grep -nE '^[A-Za-z_][A-Za-z0-9_]*="[^"]*[\\]' "$env_file" \
     | sed 's/^\([0-9]*\):\([^=]*\)=.*/line \1: \2: a backslash inside double quotes (escapes are not supported)/' || true
+}
+
+# config/busyyaks.yml has a `tmux:` key in its top-level `launch:` block (the example's block layout)
+launch_tmux_set() {
+  awk '
+    /^[^[:space:]#]/ { l = ($0 ~ /^launch:/); next }
+    l && /^[[:space:]]+tmux:[[:space:]]*[^[:space:]#]/ { found = 1; exit }
+    END { exit !found }
+  ' config/busyyaks.yml
 }
 
 # config/busyyaks.yml agents.collector as bin/setup reads it (the example's block layout): "none", or one
@@ -135,7 +155,7 @@ run_dir_rules() {
     if [ -L "$a" ]; then
       bad "LAUNCHER_RUN_DIR $r: $a is a symlink: write the real path"
     elif [ -e "$a" ]; then
-      u=$(stat -c %u "$a") m=$(stat -c %a "$a")
+      u=$(file_uid "$a") m=$(file_mode "$a")
       if [ "$u" != "$(id -u)" ] && [ "$u" != 0 ]; then
         bad "LAUNCHER_RUN_DIR $r: its parent $a is owned by uid $u, not $(id -u) or root"
       elif [ $((0$m & 18)) -ne 0 ]; then
@@ -176,6 +196,44 @@ custom_dir() {
   [ -d custom ] || { mkdir -p custom && say "made     ./custom (your own skins and CSS: docs/CUSTOMIZE.md)"; }
 }
 
+# the host paths an install needs, each written only where .env leaves it EMPTY (a value there is kept) — card 777:
+# nothing left to type by hand but the projects dir, and that one is an argument (--projects-root, the installer's
+# question). LAUNCHER_RUN_DIR = ~/.local/state/busyyaks/run (made 0700 by `check`); GIT_EXCLUDES_FILE = the file git
+# itself reads (core.excludesFile, else git's own default $XDG_CONFIG_HOME/git/ignore), created empty when missing.
+host_paths() {
+  case "${HOME:-}" in
+    /*) ;;
+    *) die "HOME is not an absolute path (got '${HOME:-}'): bin/setup writes the host paths under it" ;;
+  esac
+  home=${HOME%/}
+  if [ -n "$projects_root" ] && [ -z "$(value PROJECTS_ROOT)" ]; then
+    [ -d "$projects_root" ] || die "--projects-root $projects_root is not a directory: the directory that holds your git repos"
+    real=$(cd "$projects_root" && pwd -P)
+    # one .env line, a literal value (.env.example: no quotes, no $): a newline would write a second line
+    case "$real" in
+      *[[:cntrl:]]* | *[[:space:]\"\'\$\#\\]*) die "--projects-root $real may not hold a space, a quote, \$, #, a backslash or a control character (one literal .env value)" ;;
+    esac
+    put PROJECTS_ROOT "$real"
+    say "wrote    PROJECTS_ROOT=$real"
+  fi
+  if [ -z "$(value LAUNCHER_RUN_DIR)" ]; then
+    put LAUNCHER_RUN_DIR "$home/.local/state/busyyaks/run"
+    say "wrote    LAUNCHER_RUN_DIR=$home/.local/state/busyyaks/run"
+  fi
+  if [ -z "$(value GIT_EXCLUDES_FILE)" ]; then
+    excl=
+    command -v git >/dev/null 2>&1 && excl=$(HOME=$home git config --global --path core.excludesFile 2>/dev/null || true)
+    [ -n "$excl" ] || excl=${XDG_CONFIG_HOME:-$home/.config}/git/ignore
+    case "$excl" in /*) ;; *) die "core.excludesFile / XDG_CONFIG_HOME is not an absolute path (got $excl)" ;; esac
+    if [ ! -e "$excl" ]; then
+      mkdir -p "$(dirname "$excl")" && : > "$excl"
+      say "created  $excl (empty: git's global ignore file)"
+    fi
+    put GIT_EXCLUDES_FILE "$excl"
+    say "wrote    GIT_EXCLUDES_FILE=$excl"
+  fi
+}
+
 init() {
   fresh=
   for pair in .env.example:.env config/busyyaks.example.yml:config/busyyaks.yml config/kanban.example.yml:config/kanban.yml; do
@@ -194,7 +252,7 @@ init() {
   done
   bad_shape=$(shape)
   [ -z "$bad_shape" ] || die "$env_file: $(printf '%s' "$bad_shape" | paste -sd ';' | sed 's/;/; /g') — fix it, then run bin/setup again"
-  if [ "$(stat -c %a "$env_file")" != 600 ]; then
+  if [ "$(file_mode "$env_file")" != 600 ]; then
     chmod 600 "$env_file"
     say "chmod    .env 600 (it holds the secrets)"
   fi
@@ -204,6 +262,7 @@ init() {
     put HOST_GID "$(id -g)"
     say "wrote    HOST_UID=$(id -u) HOST_GID=$(id -g) (this user: the containers run as it)"
   fi
+  host_paths
   left=$(empty_required)
   if [ -n "$left" ]; then
     say ""
@@ -222,6 +281,12 @@ check() {
     [ -f "$f" ] || { bad "$f is missing: run bin/setup"; }
   done
   [ "$problems" -eq 0 ] || exit 1
+  # launch.tmux is required since card 777 (the launcher and the collector refuse without it): an older config is
+  # named with the one line to add
+  if ! launch_tmux_set; then
+    bad "config/busyyaks.yml launch.tmux is missing (required since card 777): add \`  tmux: tmux\` under launch:" \
+      "(or the absolute path of install.sh's libexec/tmux)"
+  fi
 
   bad_shape=$(shape)
   if [ -n "$bad_shape" ]; then
@@ -229,9 +294,9 @@ check() {
 $bad_shape
 SHAPE
   fi
-  case "$(stat -c %a .env)" in
+  case "$(file_mode .env)" in
     600 | 400) ;;
-    *) bad ".env has mode $(stat -c %a .env) and holds the secrets: chmod 600 .env" ;;
+    *) bad ".env has mode $(file_mode .env) and holds the secrets: chmod 600 .env" ;;
   esac
 
   for k in $(empty_required); do
@@ -282,6 +347,14 @@ SHAPE
       bad "$k moved to Settings → Git hosts: connect GitHub there, or import these lines once" \
         "(docker compose up -d --wait web github, then docker compose exec -T github bin/git-hosts import-env < .env)," \
         "then delete GITHUB_LOGIN and GITHUB_TOKEN from .env (docs/DEPLOY.md § Git hosts)"
+    fi
+  done
+
+  # the session links moved to Hello / Settings → Terminal (card 777): no service reads these lines any more
+  for k in $TERMINAL_MOVED; do
+    if grep -q "^[[:space:]]*$k=" .env; then
+      bad "$k moved to Settings → Terminal (card 777): docker compose exec -T web bin/terminal-settings import-env" \
+        "< .env, then delete TEAM_TERMINAL_URL and SSH_ATTACH_TEMPLATE from .env"
     fi
   done
 
@@ -352,12 +425,12 @@ SHAPE
         # is left as it is (bin/launcher refuses one open to others, never repairs)
         if [ ! -d "$run" ] && ! (umask 077 && mkdir -p "$(dirname "$run")" && mkdir "$run"); then
           bad "LAUNCHER_RUN_DIR $run cannot be created"
-        elif [ "$(stat -c %u "$(dirname "$run")")" != "$(id -u)" ]; then
-          bad "LAUNCHER_RUN_DIR $run: its parent $(dirname "$run") is owned by uid $(stat -c %u "$(dirname "$run")"), not $(id -u)"
-        elif [ "$(stat -c %u "$run")" != "$(id -u)" ]; then
-          bad "LAUNCHER_RUN_DIR $run is owned by uid $(stat -c %u "$run"), not $(id -u): chown it, or pick another dir"
-        elif [ $((0$(stat -c %a "$run") & 63)) -ne 0 ]; then
-          bad "LAUNCHER_RUN_DIR $run is mode $(stat -c %a "$run"): open to group / other; check what is in it, then chmod 700 $run"
+        elif [ "$(file_uid "$(dirname "$run")")" != "$(id -u)" ]; then
+          bad "LAUNCHER_RUN_DIR $run: its parent $(dirname "$run") is owned by uid $(file_uid "$(dirname "$run")"), not $(id -u)"
+        elif [ "$(file_uid "$run")" != "$(id -u)" ]; then
+          bad "LAUNCHER_RUN_DIR $run is owned by uid $(file_uid "$run"), not $(id -u): chown it, or pick another dir"
+        elif [ $((0$(file_mode "$run") & 63)) -ne 0 ]; then
+          bad "LAUNCHER_RUN_DIR $run is mode $(file_mode "$run"): open to group / other; check what is in it, then chmod 700 $run"
         fi
       fi
       ;;
@@ -369,11 +442,11 @@ SHAPE
     (umask 077 && mkdir -p data)
     # the compose postgres service's binds (docker-compose.yml postgres): this user's too, before its first start
     case ",$(value COMPOSE_PROFILES)," in *,postgres,*) (umask 077 && mkdir -p data/postgres data/postgres-run) ;; esac
-    [ "$(stat -c %u data)" = "$(id -u)" ] \
-      || bad "./data is owned by uid $(stat -c %u data), not $(id -u): sudo chown -R $(id -u):$(id -g) data"
+    [ "$(file_uid data)" = "$(id -u)" ] \
+      || bad "./data is owned by uid $(file_uid data), not $(id -u): sudo chown -R $(id -u):$(id -g) data"
     custom_dir
-    [ "$(stat -c %u custom)" = "$(id -u)" ] \
-      || bad "./custom is owned by uid $(stat -c %u custom), not $(id -u): sudo chown -R $(id -u):$(id -g) custom"
+    [ "$(file_uid custom)" = "$(id -u)" ] \
+      || bad "./custom is owned by uid $(file_uid custom), not $(id -u): sudo chown -R $(id -u):$(id -g) custom"
   fi
 
   if ! command -v docker > /dev/null; then
@@ -390,9 +463,14 @@ SHAPE
   say "Next: docker compose up -d --build --wait web mcp scanner github notifier writer"
 }
 
+projects_root=
 case "${1:-}" in
   '') init ;;
+  --projects-root)
+    if [ "$#" -ne 2 ] || [ -z "$2" ]; then say "usage: bin/setup [--projects-root DIR | check | secrets]" >&2; exit 2; fi
+    projects_root=$2
+    init ;;
   check) check ;;
   secrets) [ -f "$env_file" ] || die "$env_file is missing: run bin/setup"; secrets; custom_dir ;;
-  *) say "usage: bin/setup [check|secrets]" >&2; exit 2 ;;
+  *) say "usage: bin/setup [--projects-root DIR | check | secrets]" >&2; exit 2 ;;
 esac

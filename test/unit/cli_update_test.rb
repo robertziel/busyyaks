@@ -132,11 +132,11 @@ class CliUpdateTest < Minitest::Test
   def head = sh(@home, "git", "rev-parse", "HEAD")
   def record = JSON.parse(File.read(File.join(@state, "update.json")))
 
-  def yaks(*argv)
+  def yaks(*argv, env: {})
     out = StringIO.new
     err = StringIO.new
     sock = UNIXServer.new(File.join(@run, "launcher.sock"))
-    code = CLI.run(["update", *argv], home: @home, env: { "PATH" => "/usr/bin" }, out: out, err: err, os: "Linux",
+    code = CLI.run(["update", *argv], home: @home, env: { "PATH" => "/usr/bin" }.merge(env), out: out, err: err, os: "Linux",
                                       ruby: "3.4.1", runner: @runner, http: Http.new)
     [code, out.string, err.string]
   ensure
@@ -170,14 +170,17 @@ class CliUpdateTest < Minitest::Test
     built = "busyyaks:update-#{v11[0, 12]}"
     # the build under its own tag; the backup right before busyyaks:local is moved to it and compose starts it
     # the new version's secrets first (bin/setup secrets: a key it added is written before compose reads it)
+    # then the new checkout's config read by its own launcher, its secrets written (card 777: a key it now requires
+    # is refused here, a secret it added is not)
     assert_equal [File.join(@home, "bin", "setup"), "secrets"], systems[0]
-    assert_equal ["docker", "build", "-t", built, @home], systems[1]
-    backup = systems[2]
+    assert_equal [RbConfig.ruby, File.join(@home, "bin", "launcher"), "--check"], systems[1]
+    assert_equal ["docker", "build", "-t", built, @home], systems[2]
+    backup = systems[3]
     assert_equal compose("exec", "-T", "web", "sqlite3", "/data/busyyaks.sqlite3"), backup[0..-2]
     assert_match(%r{\AVACUUM INTO '/data/backups/busyyaks-update-\d{8}T\d{6}Z\.sqlite3'\z}, backup.last)
     assert_equal [["docker", "tag", built, "busyyaks:local"],
                   compose("up", "-d", "--wait", "--no-build", *CLI::SERVICES),
-                  [File.join(@home, "deploy", "install-launcher.sh")],], systems.drop(3)
+                  [File.join(@home, "deploy", "install-launcher.sh")],], systems.drop(4)
     assert_includes out, "updated to v1.1.0 #{v11[0, 7]}"
     r = record
     assert_equal ["done", nil, "tags", @v1, v11, "v1.1.0"], r.values_at("state", "step", "mode", "from", "to", "name")
@@ -201,6 +204,32 @@ class CliUpdateTest < Minitest::Test
     assert_includes err, "build: docker build failed — the checkout is back on #{@v1[0, 7]}, the stack unchanged"
     refute(systems.any? { |a| a.include?("up") })
     assert_equal %w[failed build], record.values_at("state", "step")
+  end
+
+  # card 777: the new version's config refused by its own launcher (e.g. launch.tmux missing) → the checkout goes back
+  # before anything is built or started — not at `up`, which has no undo
+  def test_a_config_the_new_launcher_refuses_puts_the_checkout_back
+    release("two", tag: "v1.1.0")
+    @runner = Runner.new(fail: [[RbConfig.ruby, "--check"]])
+    code, _, err = yaks
+    assert_equal 1, code
+    assert_equal @v1, head
+    assert_includes err, "config: bin/launcher --check failed — the checkout is back on #{@v1[0, 7]}, the stack unchanged"
+    assert_equal 2, systems.size, "setup secrets, then the check — nothing built"
+    assert_equal %w[failed config], record.values_at("state", "step")
+  end
+
+  # card 777: install.sh's packaged binary runs the host programs — the checkout alone never moves under it
+  def test_a_packaged_install_is_refused_and_pointed_at_install_sh
+    release("two", tag: "v1.1.0")
+    code, _, err = yaks(env: { "BUSYYAKS_BIN" => "/opt/busyyaks/libexec/busyyaks" })
+    assert_equal 1, code
+    assert_includes err, "a packaged install (BUSYYAKS_BIN): update with install.sh --version <tag>"
+    assert_equal @v1, head
+    assert_empty @runner.calls
+    code, out, = yaks("--check", env: { "BUSYYAKS_BIN" => "/opt/busyyaks/libexec/busyyaks" })
+    assert_equal 0, code, "the check still answers"
+    assert_match(/update available/, out)
   end
 
   def test_a_failed_backup_puts_the_checkout_back_and_leaves_the_live_image_alone

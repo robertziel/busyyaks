@@ -6,6 +6,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "step.skin": "スキン",
   "step.projects": "プロジェクト",
   "step.git": "Git ホスト",
+  "step.links": "リンク",
   "step.agents": "エージェント",
   "step.summary": "概要",
   "step.needsAttention": "要確認",
@@ -37,6 +38,8 @@ export const ja: Translation<typeof en, "ja"> = {
   "lang.note": "このブラウザに保存 · 選ぶとその言語でページを再読み込みします · 後から: 設定 (歯車)",
   "lang.unsavedAgents":
     "先にエージェントの手順の変更を保存または破棄してください。言語を変えるとページが再読み込みされます。",
+  "links.note":
+    "エージェントセッションの各行に表示されるターミナルリンクと iTerm コマンド · それぞれ自分のツールやホストを指します · 後から: 設定 (歯車) → ターミナル",
   "git.note": "任意 · スター、フォロー、フィード、マージ済み PR、PR / CI の読み取り · 後から: 設定 (歯車) → Git ホスト",
   "projects.dir": "プロジェクトフォルダ",
   "projects.repos": "リポジトリ",
@@ -211,6 +214,8 @@ export const ja: Translation<typeof en, "ja"> = {
   "facts.skin": "スキン",
   "facts.repos": "リポジトリ",
   "facts.gitHost": "Git ホスト",
+  "facts.links": "セッションリンク",
+  "facts.linksNone": "未設定 · セッション行にターミナル / iTerm のリンクは表示されません",
   "facts.harnesses": "ハーネス",
   "facts.launchers": "ランチャー",
   "facts.default": "デフォルト",

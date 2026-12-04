@@ -19,6 +19,8 @@ import { AgentRulesSettings } from "./routes/AgentRulesSettings";
 import { DailyReportSettings } from "./routes/DailyReportSettings";
 import { DictationSettings } from "./routes/DictationSettings";
 import { GitHostsSettings } from "./routes/GitHostsSettings";
+import { TerminalSettings } from "./routes/TerminalSettings";
+import { InstallSettings } from "./routes/InstallSettings";
 import { AppearanceSettings } from "./routes/AppearanceSettings";
 import { RuntimeSettings } from "./routes/RuntimeSettings";
 import { ShortcutsSettings } from "./routes/ShortcutsSettings";
@@ -67,6 +69,8 @@ export function App() {
           <Route path="settings/runtime" element={<RuntimeSettings />} />
           <Route path="settings/dictation" element={<DictationSettings />} />
           <Route path="settings/git-hosts" element={<GitHostsSettings />} />
+          <Route path="settings/terminal" element={<TerminalSettings />} />
+          <Route path="settings/install" element={<InstallSettings />} />
           <Route path="settings/shortcuts" element={<ShortcutsSettings />} />
           <Route path="settings/updates" element={<UpdateSettings />} />
           <Route path="*" element={<NotFound />} />

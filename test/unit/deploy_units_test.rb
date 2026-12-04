@@ -20,7 +20,7 @@ class DeployUnitsTest < Minitest::Test
     service = unit[/^\[Service\]\n(.*?)(?=^\[|\z)/m, 1]
     assert_equal ["process"], service.scan(/^KillMode=(\S+)/).flatten
     assert_includes unit, "Before=busyyaks-launcher.service\n"
-    assert_includes unit, "ExecStart=__RUBY__ __DIR__/bin/collector\n"
+    assert_includes unit, "__ENV__\nExecStart=__EXEC__\n"   # deploy/host-program.sh render_unit (card 777)
   end
 
   # A launcher that re-read config/kanban.yml per launch against the engine it loaded at start failed

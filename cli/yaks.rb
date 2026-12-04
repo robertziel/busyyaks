@@ -3,6 +3,7 @@
 require "etc"
 require "json"
 require "optparse"
+require "rbconfig"
 require "yaml"
 require_relative "../lib/busyyaks/ci_settings"
 require_relative "../lib/busyyaks/clock"

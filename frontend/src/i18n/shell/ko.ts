@@ -31,6 +31,8 @@ export const ko: Translation<typeof en, "ko"> = {
   "settings.appearance": "외관",
   "settings.runtime": "런타임",
   "settings.gitHosts": "Git 호스트",
+  "settings.terminal": "터미널",
+  "settings.install": "설치",
   "settings.dictation": "받아쓰기",
   "settings.shortcuts": "단축키",
   "settings.updates": "업데이트",

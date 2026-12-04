@@ -1,0 +1,94 @@
+/* Settings → Terminal + the /hello Links step (components/TerminalLinks.tsx, card 777): the session links form. Skin
+   tokens only (lib/terminalLinksCss.test.ts): Light, Dark and any skin file hold. One column; every track may shrink,
+   so a 390 px phone never scrolls sideways. */
+.tl {
+  max-width: 760px;
+  min-width: 0;
+}
+.tl-meta {
+  margin: -8px 0 14px;
+  font-size: 13px;
+}
+.tl-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.tl-form h2 {
+  margin: 0;
+}
+.tl-state {
+  margin: 0;
+  font-size: 13px;
+}
+.tl-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.tl-field > span {
+  font-weight: 600;
+}
+.tl-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.tl-field small {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* what a session row will show: the template filled for a sample session */
+.tl-preview {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl-sm);
+  background: var(--mat-fill-2);
+  font-size: 12px;
+}
+.tl-preview dt {
+  color: var(--ink-faint);
+}
+.tl-preview dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.tl-why {
+  font-size: 13px;
+}
+.tl-ok {
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* a refused / failed save, the server's words verbatim */
+.tl-fail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .tl-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

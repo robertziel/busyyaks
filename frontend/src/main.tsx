@@ -28,6 +28,8 @@ import "./styles/hello.css";
 import "./styles/runtime.css";
 import "./styles/dictation.css";
 import "./styles/git-hosts.css";
+import "./styles/terminal-links.css";
+import "./styles/install.css";
 import "./styles/project-rules.css";
 import "./styles/agent-rules.css";
 import "./styles/pr-preview.css";

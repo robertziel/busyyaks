@@ -339,6 +339,33 @@ drops the three columns.
   left there shows the dark base and the banner naming it. `./custom` must exist before `docker compose up` (a missing
   one stops web with "bind source path does not exist"): `bin/setup check` or `yaks update` makes it.
 
+## Install settings (every `.env` value)
+
+**Settings → Install** shows every key of `.env` grouped (paths, network, performance, attachments, database,
+reverse proxy, secrets) and changes it without an editor. The page never writes the file itself: bin/launcher, the
+host process that owns the checkout, answers it (`install_settings` over its socket):
+
+| step | what the launcher does |
+|---|---|
+| show | each key, its kind and value; a secret only as `set · 64 chars` (no character of it) |
+| Check | every changed value against its kind (port, range, path, host, …) and the cross-checks (the two host ports differ, min ≤ max threads, `GIT_READ_MEMORY_BYTES` below `SERVICE_MEM_LIMIT`, `PUBLIC_HOST` needs an auth provider, `GITHUB_WEBHOOK_SECRET` set exactly when `github_hook` is on); `TZ` must be a zone the host's tz database has; a control character in any value is refused; a plan writes nothing; → the plan and its id |
+| Apply | the same plan (an `.env` changed since → 409, check again): `.env` rewritten (0600, the old one kept as `env.bak-install-<stamp>` in `LAUNCHER_STATE_DIR`), `docker compose up -d --wait` for the six services, then the launcher restarts on the new file. Compose failing → the old `.env` back, compose again, the reason on the page |
+
+- Secrets (`SESSION_SECRET`, the three `MCP_*` tokens, `GITHUB_WEBHOOK_SECRET`) are only **rotated**: the launcher
+  generates the new value; it never appears in an answer, a record or a log. Rotating `SESSION_SECRET` signs everyone
+  out; a rotated MCP token must be given again to whatever calls the MCP server with it (`yaks env`, the daily timer).
+- Not changed here, each saying why: `PROJECTS_ROOT` (the Hello screen's Projects step, which moves the trusted
+  repos), `LAUNCHER_STATE_DIR`, `HOST_UID` / `HOST_GID`, the container ports, `MCP_HOST`, the database keys
+  (switching is a copy: § The database), and the host paths compose mounts or the launcher acts on
+  (`LAUNCHER_RUN_DIR`, `GIT_EXCLUDES_FILE`, `CLAUDE_SESSIONS_DIR`: written by `bin/setup`; a browser choosing them could
+  mount any file the user can read into the containers).
+- Who can: every signed-in user of the dashboard (the auth provider's allowed users) — the same people who launch
+  sessions. Rotating `MCP_BOARD_TOKEN` cuts off the sessions already running (restart them).
+- The old `.env` (with the old secrets, after a Rotate) is removed once compose ran on the new one; it is kept in
+  `LAUNCHER_STATE_DIR` only when the apply failed and was put back.
+- Changing `WEB_HOST_PORT` moves the dashboard: the page names the new address. Behind the proxy, re-render it
+  (`bin/render-deploy`) when `PROXY_UPSTREAM`, `PUBLIC_HOST`, the TLS paths or `ATTACHMENT_MAX_BYTES` change.
+
 ## Runtime settings (the services' timing)
 
 How often each service works is a revision in the database, edited on **Settings → Runtime**

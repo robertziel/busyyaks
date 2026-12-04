@@ -70,7 +70,7 @@ class EnvFileTest < Minitest::Test
   # bin/env on a temp copy (never the real .env): eval-able exports, or exit 1 naming what is wrong
   def bin_env(env_text, *keys)
     Dir.mktmpdir do |dir|
-      %w[bin/env lib/busyyaks/env_file.rb].each do |f|
+      %w[bin/env lib/busyyaks/env_file.rb lib/busyyaks/home.rb].each do |f|
         FileUtils.mkdir_p(File.join(dir, File.dirname(f)))
         FileUtils.cp(File.join(ROOT, f), File.join(dir, f))
       end

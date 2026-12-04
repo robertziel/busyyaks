@@ -96,7 +96,7 @@ class CollectorTest < Minitest::Test
 
   def procfs = C::Procfs.new(@proc, clk_tck: CLK)
   def families = C.families(claude_sessions_dir: @sessions)
-  def tmux(fake) = C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: 3)
+  def tmux(fake) = C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: 3, program: "tmux")
 
   # a box with: a Claude Code pane (bash → claude → its own bash → a subagent claude, never a second session), a Hermes
   # pane, a pane running only a shell, and a process named hermes without the bootstrap (not Hermes)
@@ -286,13 +286,14 @@ class CollectorTest < Minitest::Test
     assert_empty rows
     assert_equal "tmux default: permission denied; tmux work: permission denied", error
     assert(fake.calls.all? { |argv, _| argv[0, 2] == ["tmux", "-S"] && argv[2].start_with?("#{@tmuxdir}/") })
-    assert_equal [], C::Tmux.new(dir: File.join(@dir, "none"), uid: Process.uid, runner: fake, timeout: 3).labels
+    none = C::Tmux.new(dir: File.join(@dir, "none"), uid: Process.uid, runner: fake, timeout: 3, program: "tmux")
+    assert_equal [], none.labels
   end
 
   def test_tmux_not_installed_is_the_snapshots_error
     socket("default")
     missing = ->(_argv, _stdin, _seconds) { ["", "#{C::Tmux::NOT_RUNNABLE} (tmux: Errno::ENOENT)", false] }
-    t = C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: missing, timeout: 3)
+    t = C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: missing, timeout: 3, program: "tmux")
     rows, error = t.rows
     assert_equal [], rows
     assert_match(/\Atmux is not installed/, error)
@@ -623,8 +624,8 @@ class CollectorTest < Minitest::Test
     s = server(fake)
     assert_equal true, s.handle("op" => "screen", "session" => "by_app lead")[:ok]
     assert(fake.calls.all? { |_, _, seconds| seconds == 3 }, fake.calls.inspect)
-    assert_raises(ArgumentError) { C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: 0) }
-    assert_raises(ArgumentError) { C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: nil) }
+    assert_raises(ArgumentError) { C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: 0, program: "tmux") }
+    assert_raises(ArgumentError) { C::Tmux.new(dir: @tmuxdir, uid: Process.uid, runner: fake, timeout: nil, program: "tmux") }
 
     fake.fail["load-buffer"] = C::Tmux.timed_out(3)
     r = s.handle("op" => "send", "session" => "by_app lead", "text" => "x")

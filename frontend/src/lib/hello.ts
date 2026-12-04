@@ -127,8 +127,9 @@ export type HarnessesData = {
 };
 
 // the steps, in order; `?step=<key>` names one (any step reachable, deep-linkable); Git host is optional — nothing
-// connected never blocks Summary or Done
-export const STEP_KEYS = ["checks", "skin", "projects", "git", "agents", "summary"] as const;
+// connected never blocks Summary or Done;
+// Links after Git host: the Terminal / iTerm links every session row shows
+export const STEP_KEYS = ["checks", "skin", "projects", "git", "links", "agents", "summary"] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
 // a step's label in the current locale
 export const stepLabel = (k: StepKey): string => t(`step.${k}`);

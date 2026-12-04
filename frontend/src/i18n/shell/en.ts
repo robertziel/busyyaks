@@ -31,6 +31,8 @@ export const en = {
   "settings.appearance": "Appearance",
   "settings.runtime": "Runtime",
   "settings.gitHosts": "Git hosts",
+  "settings.terminal": "Terminal",
+  "settings.install": "Install",
   "settings.dictation": "Dictation",
   "settings.shortcuts": "Shortcuts",
   "settings.updates": "Updates",

@@ -202,6 +202,24 @@ API.harnesses(launcher: failed, commands: COMMANDS)
                  API.browse(path: "/", launcher: Root.new({ "ok" => false, "error" => "unknown op" }))
   end
 
+  # Settings → Install (card 777): the same relay — the launcher's answer and status, a launcher down is 503
+  Install = Struct.new(:answer) do
+    def install_settings(**req) = answer.merge("seen" => req)
+  end
+
+  def test_install_settings_relays_the_launchers_answer_and_status
+    ok = API.install_settings(step: "plan", changes: { "TZ" => "Europe/Warsaw" }, rotate: [], clear: [],
+                              launcher: Install.new({ "ok" => true, "plan" => 1 }))
+    assert_equal [200, { "plan" => 1, "seen" => { step: "plan", changes: { "TZ" => "Europe/Warsaw" }, rotate: [], clear: [],
+                                                  plan_id: nil, }, },], ok
+    why = "WEB_HOST_PORT and MCP_HOST_PORT must differ"
+    assert_equal [422, { error: why }],
+                 API.install_settings(step: "plan", launcher: Install.new({ "ok" => false, "status" => 422, "error" => why }))
+    down = Object.new
+    def down.install_settings(**) = raise(Busyyaks::LauncherClient::Unavailable, "launcher socket missing")
+    assert_equal [503, { error: "launcher socket missing" }], API.install_settings(step: "show", launcher: down)
+  end
+
   def test_the_projects_dir_with_the_launcher_down_is_503
     down = Object.new
     def down.projects_root(**) = raise(Busyyaks::LauncherClient::Unavailable, "launcher socket missing")

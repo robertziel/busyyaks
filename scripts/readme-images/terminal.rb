@@ -111,12 +111,11 @@ module ReadmeTerminal
     File.write("#{home}/fill", "#!/usr/bin/env ruby\n#{fill_source(home)}", perm: 0o755)
   end
 
-  # .env's values in the order a reader is asked for them: the quickstart's five, then (a second run) group 3
+  # .env's values in the order a reader is asked for them: the quickstart's three, then (a second run) group 3
   def env_values(home)
     state = "#{home}/.local/state/busyyaks"
     [{ "PROJECTS_ROOT" => "#{home}/projects", "GIT_EXCLUDES_FILE" => "#{home}/.gitignore_global",
-       "LAUNCHER_RUN_DIR" => "#{state}/run", "TEAM_TERMINAL_URL" => "http://127.0.0.1:8080/",
-       "SSH_ATTACH_TEMPLATE" => '"ssh -t devbox tmux attach -t {session}"', },
+       "LAUNCHER_RUN_DIR" => "#{state}/run", },
      { "LAUNCHER_STATE_DIR" => "#{state}/launcher", "CLAUDE_SESSIONS_DIR" => "#{home}/.claude/sessions" },]
   end
 

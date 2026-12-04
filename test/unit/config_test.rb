@@ -295,6 +295,32 @@ class ConfigTest < Minitest::Test
     end
   end
 
+  # launch.tmux (card #777): required — `tmux` (on PATH) or an absolute path to a program named tmux, nothing else
+  def test_launch_tmux_is_required_and_validated
+    assert_equal "tmux", Busyyaks::Config.new(OK).launch_tmux
+    assert_equal "/opt/by/bin/tmux",
+                 Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.merge("tmux" => "/opt/by/bin/tmux"))).launch_tmux
+    [nil, "", "tmux -L x", "bin/tmux", "/bin/sh", "screen", 5].each do |v|
+      launch = v.nil? ? LAUNCH_CLAUDE.except("tmux") : LAUNCH_CLAUDE.merge("tmux" => v)
+      e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("launch" => launch)) }
+      assert_match(/launch.tmux must be `tmux` \(found on PATH\) or the absolute path of a program named tmux/,
+                   e.message, v.inspect)
+    end
+  end
+
+  def test_an_absolute_launch_tmux_must_be_an_executable_file
+    Dir.mktmpdir do |d|
+      path = File.join(d, "tmux")
+      e = assert_raises(Busyyaks::LauncherRules::Invalid) { Busyyaks::LauncherRules.tmux_runnable!(path) }
+      assert_equal "launch.tmux #{path} is not an executable file", e.message
+      File.write(path, "#!/bin/sh\n")
+      assert_raises(Busyyaks::LauncherRules::Invalid) { Busyyaks::LauncherRules.tmux_runnable!(path) }
+      File.chmod(0o755, path)
+      assert_equal path, Busyyaks::LauncherRules.tmux_runnable!(path)
+    end
+    assert_equal "tmux", Busyyaks::LauncherRules.tmux_runnable!("tmux"), "a bare tmux is resolved by each run"
+  end
+
   # launch.start_seconds: required, an integer 1..600, no default
   def test_launch_start_seconds_is_required_and_validated
     assert_equal 30, Busyyaks::Config.new(OK).launch_start_seconds
@@ -325,7 +351,7 @@ class ConfigTest < Minitest::Test
   # launch.commands: the host allowlist of whole launcher invocations {kind, command, args, via_shell} —
   # required, non-empty, every key, unique; a bare command name is not an entry
   def test_launch_commands_are_required_and_validated
-    trusted = { "trusted_paths" => [], "start_seconds" => 30, "scopes" => nil }
+    trusted = { "trusted_paths" => [], "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil }
     claude = { "kind" => "claude_code", "command" => "claude", "args" => [], "via_shell" => false }
     bad = [nil, [], "claude", %w[claude], [claude, claude], [claude.except("args")], [claude.merge("kind" => "gemini")],
            [claude.merge("command" => "claude; rm")], [claude.merge("args" => "--yolo")], [claude.merge("via_shell" => "no")],

@@ -25,7 +25,7 @@ module Busyyaks
     OPTIONAL = %w[engines daily_report_runners].freeze
     attr_reader :roots, :search_depth, :owner_remotes, :author_emails, :window_days, :reap_protect, :engines,
                 :daily_report_runners, :auth, :agent_collector, :trusted_paths, :launch_commands,
-                :launch_start_seconds, :launch_scopes, :terminal, :github_hook, :ci, :skills, :updates
+                :launch_start_seconds, :launch_tmux, :launch_scopes, :terminal, :github_hook, :ci, :skills, :updates
 
     # mount: where compose mounts PROJECTS_ROOT (.env PROJECTS_MOUNT, the one place it is set): every root is under it.
     def self.load(path = ENV.fetch("BUSYYAKS_CONFIG"), mount: ENV.fetch("PROJECTS_MOUNT"))
@@ -97,6 +97,8 @@ module Busyyaks
       @launch_commands = part(AgentSettings::Error) { AgentSettings.commands!(hash["launch"]["commands"]) }
       # launch.start_seconds: how long bin/launcher waits for a started claude to come up (LauncherRules)
       @launch_start_seconds = part(LauncherRules::Invalid) { LauncherRules.start_seconds!(hash["launch"]["start_seconds"]) }
+      # launch.tmux: the tmux program the launcher and the collector run (LauncherRules)
+      @launch_tmux = part(LauncherRules::Invalid) { LauncherRules.tmux!(hash["launch"]["tmux"]) }
       # launch.scopes: each session in its own systemd user scope, the lead oomd's last pick (LauncherRules)
       raise Invalid, "launch.scopes is required (null = no systemd user manager on this host)" \
         unless hash["launch"].key?("scopes")

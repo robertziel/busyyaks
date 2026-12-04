@@ -1,0 +1,126 @@
+#!/bin/sh
+# install.sh (card 777) run for real against a local release (a git repo with two tags + --assets dirs) and stub
+# tools (uname, docker, systemctl, claude, curl), in a container WITHOUT Ruby: scripts/ci/test.sh host runs it in the
+# docker CLI image (busybox sh, git). What install.sh itself does is real: the clone at the tag, the SHA256SUMS check,
+# the binaries put in place, launch.tmux rewritten, the yaks shim, an update to the next tag; the steps it hands on
+# (bin/setup, compose, deploy/install-*.sh) are the fake release's recorders.
+#
+#   scripts/ci/install-sh-test <checkout>     the checkout is only read (its install.sh is copied)
+set -eu
+
+src=${1:?usage: scripts/ci/install-sh-test <checkout>}
+fail() { printf 'install-sh-test: %s\n' "$*" >&2; exit 1; }
+if command -v ruby > /dev/null; then fail "ruby is on PATH here: install.sh must run without Ruby"; fi
+work=$(mktemp -d "${HOME:?}/install-sh.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+export HOME="$work/home" XDG_DATA_HOME='' XDG_CACHE_HOME=''
+unset XDG_DATA_HOME XDG_CACHE_HOME
+mkdir -p "$HOME" "$work/projects" "$work/stub" "$work/log"
+log=$work/log
+
+# the stub tools: each records its argv
+stub() { printf '#!/bin/sh\n%s\n' "$2" > "$work/stub/$1"; chmod +x "$work/stub/$1"; }
+stub uname "case \"\$1\" in -s) echo \"\${STUB_OS:-Linux}\" ;; -m) echo \"\${STUB_ARCH:-x86_64}\" ;; esac"
+stub docker "echo \"\$*\" >> $log/docker"
+stub systemctl 'exit 0'
+stub claude 'exit 0'
+stub curl "echo \"curl \$*\" >> $log/curl; exit 22"
+
+# the fake release: what install.sh reads and runs from the checkout
+repo=$work/repo
+mkdir -p "$repo/bin" "$repo/deploy" "$repo/config"
+cp "$src/install.sh" "$repo/install.sh"
+cat > "$repo/bin/setup" <<EOF
+#!/bin/sh
+echo "setup \$* BIN=\$BUSYYAKS_BIN TEBAKO=\$TEBAKO_HOME" >> $log/setup
+[ "\${1:-}" = check ] && exit 0
+[ -f config/busyyaks.yml ] || printf 'roots: []\nlaunch:\n  trusted_paths: []\n  tmux: tmux\n  scopes: null\nagents:\n  collector: none\n' > config/busyyaks.yml
+[ -f .env ] || printf 'WEB_HOST_PORT=8080\n' > .env
+EOF
+for p in install-collector install-launcher; do
+  cat > "$repo/deploy/$p.sh" <<EOF
+#!/bin/sh
+echo "$p BIN=\$BUSYYAKS_BIN TEBAKO=\$TEBAKO_HOME" >> $log/deploy
+EOF
+done
+chmod +x "$repo/bin/setup" "$repo/deploy/"*.sh
+: > "$repo/config/.keep"
+printf '/libexec/\n/config/busyyaks.yml\n.env\n' > "$repo/.gitignore"
+git -C "$repo" init -q -b main
+git -C "$repo" -c user.name=ci -c user.email=ci@localhost add -A
+git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -q -m one
+git -C "$repo" tag v0.0.1
+echo two > "$repo/VERSION"
+git -C "$repo" -c user.name=ci -c user.email=ci@localhost add -A
+git -C "$repo" -c user.name=ci -c user.email=ci@localhost commit -q -m two
+git -C "$repo" tag v0.0.2
+
+# a release's files (what scripts/build-binary writes on each arch, the SHA256SUMS lines joined): $1 = the dir, $2 = a
+# word the binary prints (the arm64 one prints it with -arm64)
+assets() {
+  mkdir -p "$1"
+  for a in x86_64 arm64; do
+    w=$2; [ "$a" = x86_64 ] || w=$2-$a
+    printf '#!/bin/sh\necho "busyyaks %s $*"\n' "$w" > "$1/busyyaks-linux-$a"
+    printf '#!/bin/sh\necho "tmux 3.5a"\n' > "$1/tmux-linux-$a"
+  done
+  (cd "$1" && sha256sum busyyaks-linux-x86_64 tmux-linux-x86_64 busyyaks-linux-arm64 tmux-linux-arm64 > SHA256SUMS)
+}
+assets "$work/a1" one
+assets "$work/a2" two
+
+run() { (cd "$work" && PATH="$work/stub:$PATH" BUSYYAKS_REPO="$repo" sh "$src/install.sh" "$@") > "$work/out" 2>&1; }
+dir=$HOME/.local/share/busyyaks
+
+echo "== a first install"
+run --projects-root "$work/projects" --version v0.0.1 --assets "$work/a1" || { cat "$work/out"; fail "the install failed"; }
+[ "$(git -C "$dir" describe --tags)" = v0.0.1 ] || fail "the checkout is not at v0.0.1"
+[ "$("$dir/libexec/busyyaks" x)" = "busyyaks one x" ] || fail "libexec/busyyaks is not the release's binary"
+[ "$("$dir/libexec/tmux" -V)" = "tmux 3.5a" ] || fail "libexec/tmux is not the release's tmux"
+grep -qx "  tmux: $dir/libexec/tmux" "$dir/config/busyyaks.yml" || fail "launch.tmux is not the bundled tmux: $(cat "$dir/config/busyyaks.yml")"
+grep -qx "  trusted_paths: \[\]" "$dir/config/busyyaks.yml" || fail "the rest of launch: was not kept"
+grep -qx "setup --projects-root $work/projects BIN=$dir/libexec/busyyaks TEBAKO=$HOME/.cache/busyyaks/tebako" "$log/setup" \
+  || fail "bin/setup was not run with the projects dir and the binary: $(cat "$log/setup")"
+grep -qx "setup check BIN=.*" "$log/setup" || fail "bin/setup check was not run"
+grep -qx "compose up -d --build --wait web mcp scanner github notifier writer" "$log/docker" || fail "compose up did not run: $(cat "$log/docker")"
+[ "$(cat "$log/deploy")" = "install-collector BIN=$dir/libexec/busyyaks TEBAKO=$HOME/.cache/busyyaks/tebako
+install-launcher BIN=$dir/libexec/busyyaks TEBAKO=$HOME/.cache/busyyaks/tebako" ] || fail "the units: $(cat "$log/deploy")"
+[ "$(RUBYOPT=-rbundler/setup "$HOME/.local/bin/yaks" doctor)" = "busyyaks one yaks doctor" ] || fail "the yaks shim does not run the binary"
+grep -q "BUSYYAKS_HOME='$dir'" "$HOME/.local/bin/yaks" || fail "the shim does not name the install"
+grep -q "http://127.0.0.1:8080/" "$work/out" || fail "the URL was not printed"
+[ ! -e "$log/curl" ] || fail "--assets still downloaded: $(cat "$log/curl")"
+echo "ok: v0.0.1 installed, binary + tmux in place, launch.tmux set, units + shim"
+
+echo "== run again: the update to v0.0.2"
+run --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2" || { cat "$work/out"; fail "the update failed"; }
+[ "$(git -C "$dir" describe --tags)" = v0.0.2 ] || fail "the checkout is not at v0.0.2"
+[ "$("$dir/libexec/busyyaks" x)" = "busyyaks two x" ] || fail "the binary was not replaced"
+echo "ok: updated in place"
+
+echo "== refusals"
+refused() { # $1 = what must be said; the rest = install.sh's args
+  want=$1; shift
+  if run "$@"; then cat "$work/out"; fail "install.sh went on: $want"; fi
+  grep -qF "$want" "$work/out" || { cat "$work/out"; fail "install.sh did not say: $want"; }
+}
+assets "$work/bad" bad
+printf '#!/bin/sh\necho tampered\n' > "$work/bad/busyyaks-linux-x86_64"
+refused "a release file does not match SHA256SUMS: nothing was replaced" --projects-root "$work/projects" --version v0.0.2 --assets "$work/bad"
+[ "$("$dir/libexec/busyyaks" x)" = "busyyaks two x" ] || fail "a tampered binary replaced the installed one"
+STUB_OS=Linux STUB_ARCH=riscv64 refused "no busyyaks binary is built for Linux riscv64 yet" --projects-root "$work/projects"
+refused "is not a directory" --projects-root "$work/nope" --version v0.0.2 --assets "$work/a2"
+refused "may not hold a quote" --projects-root "$work/projects" --dir "$work/it's" --version v0.0.2 --assets "$work/a2"
+refused "may not hold a quote, a space, a backslash, \$ or %" --projects-root "$work/projects" --dir "$work/100%h" --version v0.0.2 --assets "$work/a2"
+echo local > "$dir/VERSION"
+refused "has local changes" --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2"
+git -C "$dir" checkout -q -- VERSION
+refused "has no release v9.9.9" --projects-root "$work/projects" --version v9.9.9 --assets "$work/a2"
+mkdir -p "$work/other"
+refused "exists and is not a busyyaks checkout" --projects-root "$work/projects" --dir "$work/other" --version v0.0.2 --assets "$work/a2"
+refused "usage: install.sh" --projects-root
+echo "ok: tampered file, platform, projects dir, quoted dir, % dir, local changes, unknown tag, foreign dir, usage refused"
+
+echo "== an arm64 host takes the arm64 files"
+STUB_ARCH=aarch64 run --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2" || { cat "$work/out"; fail "the arm64 install failed"; }
+[ "$("$dir/libexec/busyyaks" x)" = "busyyaks two-arm64 x" ] || fail "an aarch64 host did not get busyyaks-linux-arm64"
+echo "ok: aarch64 → linux-arm64"

@@ -6,6 +6,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "step.skin": "스킨",
   "step.projects": "프로젝트",
   "step.git": "Git 호스트",
+  "step.links": "링크",
   "step.agents": "에이전트",
   "step.summary": "요약",
   "step.needsAttention": "확인 필요",
@@ -37,6 +38,8 @@ export const ko: Translation<typeof en, "ko"> = {
   "lang.note": "이 브라우저에 저장 · 선택하면 해당 언어로 페이지를 다시 불러옵니다 · 나중에: 설정 톱니바퀴",
   "lang.unsavedAgents":
     "먼저 에이전트 단계의 변경 사항을 저장하거나 취소하십시오. 언어를 바꾸면 페이지가 다시 로드됩니다.",
+  "links.note":
+    "에이전트 세션 행마다 표시되는 터미널 링크와 iTerm 명령 · 각각 내 도구나 호스트를 가리킵니다 · 나중에: 설정 톱니바퀴 → 터미널",
   "git.note": "선택 사항 · 스타, 팔로우, 피드, 병합된 PR, PR / CI 조회 · 나중에: 설정 톱니바퀴 → Git 호스트",
   "projects.dir": "프로젝트 폴더",
   "projects.repos": "저장소",
@@ -210,6 +213,8 @@ export const ko: Translation<typeof en, "ko"> = {
   "facts.skin": "스킨",
   "facts.repos": "저장소",
   "facts.gitHost": "Git 호스트",
+  "facts.links": "세션 링크",
+  "facts.linksNone": "설정되지 않음 · 세션 행에 터미널 / iTerm 링크가 표시되지 않습니다",
   "facts.harnesses": "하네스",
   "facts.launchers": "런처",
   "facts.default": "기본",

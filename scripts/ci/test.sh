@@ -21,11 +21,16 @@
 #   scripts/ci/test.sh secrets    gitleaks over the full git history; any finding fails it, never allowlisted
 #   scripts/ci/test.sh host       the host-side programs' tests (bin/yaks, bin/env, bin/setup, the launcher's rules,
 #                                 the installers), then the README Quickstart replayed without Ruby
-#                                 (scripts/ci/quickstart-test, in the docker CLI image)
+#                                 (scripts/ci/quickstart-test, in the docker CLI image) and install.sh against a local
+#                                 release (scripts/ci/install-sh-test, the same image)
 #                                 on the OLDEST host Ruby they support (HOST_RUBY_IMAGE = Busyyaks::CLI::MIN_RUBY):
 #                                 a construct newer than that passes the suite's Ruby 4.0 and breaks on the host
 #   scripts/ci/test.sh distros    the host-side tests on Ubuntu 24.04 · Debian 13 · Fedora 42 · Alpine 3.22, each distro's
 #                                 own packaged Ruby and /bin/sh, no locale set (scripts/ci/host-distros)
+#   scripts/ci/test.sh binary     the host programs packed as an install ships them (scripts/build-binary: tebako + a
+#                                 static tmux), then every launcher and collector integration test run against that
+#                                 binary instead of the checkout's Ruby (BUSYYAKS_BIN). Needs network (tmux's tarball,
+#                                 the tebako gem) the first time; the tebako environment is kept in a docker volume
 #   scripts/ci/test.sh install    busyyaks installed FOR REAL on SQLite (install-pg: PostgreSQL) on a disposable machine
 #                                 made for the stage (scripts/ci/machine-run → scripts/ci/install-test install): the README
 #                                 Quickstart, the image built, the stack up, /up + MCP, the systemd --user units
@@ -75,7 +80,7 @@ SRC=$PWD
 
 # The stages, in `all`'s order. The arguments are checked here, before any Docker call: every one must be a stage
 # (`all` only alone) — a name that is not one never runs a subset quietly.
-STAGES=(lint ruby ruby-pg frontend flake audit secrets host distros)
+STAGES=(lint ruby ruby-pg frontend flake audit secrets host distros binary)
 # the install / update machines: by name only, never in `all` — each needs a ROOTLESS daemon (scripts/ci/machine-run)
 MACHINE_STAGES=(machine-image install install-pg update update-pg)
 usage() { echo "usage: $0 all | STAGE... (stages: ${STAGES[*]} ${MACHINE_STAGES[*]}; several run one after the other)" >&2; exit 2; }
@@ -237,6 +242,10 @@ ruby_compose() {
       "$name" "$CI_RUNNER_CPUS" "$CI_RUNNER_CPUS" "$CI_RUNNER_CPUS"
     case "$mode" in
       pg) printf '      DATABASE_ADAPTER: postgresql\n' ;;
+      # $1 = the built binary's dir on the daemon's host, mounted read-only (the image holds no tmp/)
+      binary) printf '      BUSYYAKS_BIN: /dist/%s\n' "$2"   # test/support/host_program.rb
+              printf '    volumes: ["%s:/dist:ro"]\n' "$1"
+              printf '    command: ["sh", "scripts/ci/binary-tests"]\n' ;;
       flake) printf '      TEST_REPEAT_TIMES: "%s"\n      TEST_REPEAT_WORKERS: "%s"\n      TEST_REPEAT_FILES: "%s"\n' \
                "$CI_FLAKE_REPEATS" "$CI_RUNNER_CPUS" "$*"   # at most one test process per runner CPU
              printf '    command: ["bundle", "exec", "rake", "test:repeat"]\n' ;;
@@ -262,6 +271,21 @@ ruby-pg_suite() {
   local status=0
   ruby_compose pg || status=$?
   [ "$status" -ne 0 ] || pg_compose_smoke || status=$?
+  return $status
+}
+
+# The host programs as an install runs them (card #777): scripts/build-binary packs bin/busyyaks + the launcher, the
+# collector and yaks (tebako) and a static tmux; then every launcher and collector integration test runs its program
+# from that binary (BUSYYAKS_BIN, test/support/host_program.rb) instead of the checkout's Ruby.
+binary_suite() {
+  local name="$PROJECT-binary" status=0
+  rm -rf "tmp/ci/$name-dist"
+  scripts/build-binary "tmp/ci/$name-dist" "$HOST_SRC/tmp/ci/$name-dist" || return
+  # the one binary this host built: busyyaks-linux-<arch>
+  local bin
+  bin=$(cd "tmp/ci/$name-dist" && ls busyyaks-linux-*)
+  ruby_compose binary "$HOST_SRC/tmp/ci/$name-dist" "$bin" || status=$?
+  rm -rf "tmp/ci/$name-dist"
   return $status
 }
 
@@ -472,7 +496,11 @@ host_suite() {
   echo "== scripts/ci/quickstart-test (no Ruby: $COMPOSE_IMAGE)"
   # HOME: a dir of that user's whose ancestors no one else can write (LAUNCHER_RUN_DIR goes under it; /tmp is refused)
   docker run --rm -u 1000:1000 --tmpfs /home/you:exec,uid=1000,gid=1000,mode=0755 -e HOME=/home/you -v "$HOST_SRC:/src:ro" \
-    "$COMPOSE_IMAGE" sh /src/scripts/ci/quickstart-test /src
+    "$COMPOSE_IMAGE" sh /src/scripts/ci/quickstart-test /src || return
+  # install.sh (card 777) against a local release, the same image (no Ruby; busybox sh, git)
+  echo "== scripts/ci/install-sh-test (no Ruby: $COMPOSE_IMAGE)"
+  docker run --rm -u 1000:1000 --tmpfs /home/you:exec,uid=1000,gid=1000,mode=0755 -e HOME=/home/you -v "$HOST_SRC:/src:ro" \
+    "$COMPOSE_IMAGE" sh /src/scripts/ci/install-sh-test /src
 }
 
 # The host-side tests on each distro's own packaged Ruby and /bin/sh, no locale set (scripts/ci/host-distros)

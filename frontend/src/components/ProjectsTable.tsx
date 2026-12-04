@@ -205,7 +205,8 @@ export function ProjectsTable({ rows, expanded, active, shown, onToggle, launche
                       {p.sessions.length > 0 && (
                         <a
                           className="badge live termbadge"
-                          href={[...p.sessions].sort((a, b) => b.created - a.created)[0]!.terminal_url}
+                          // no session links saved yet (Settings → Terminal): the badge counts, links nowhere
+                          href={[...p.sessions].sort((a, b) => b.created - a.created)[0]!.terminal_url ?? undefined}
                           target="_blank"
                           rel="noopener"
                           title={t("table.terminal", { names: p.sessions.map((s) => s.name).join(", ") })}

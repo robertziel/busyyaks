@@ -18,3 +18,5 @@ test/unit/ci_stages_test.rb
 test/unit/ci_settings_test.rb
 test/unit/skills_test.rb
 test/unit/no_global_skill_test.rb
+test/unit/home_test.rb
+test/unit/install_settings_test.rb

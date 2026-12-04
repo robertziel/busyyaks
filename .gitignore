@@ -14,3 +14,7 @@
 /.busyyaks/workflow.yml
 # a deployment's own additions (card #752): custom/skins/, custom/styles/*.css — never busyyaks's code
 /custom/
+# install.sh: the release binary + tmux beside the checkout (card 777)
+/libexec/
+# scripts/build-binary output for a release (CONTRIBUTING.md § Releases)
+/dist/

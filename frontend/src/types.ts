@@ -4,9 +4,9 @@ export type TmuxSession = {
   name: string;
   created: number;
   attached: boolean;
-  terminal_url: string;
+  terminal_url: string | null; // null: no session links saved yet (Hello / Settings → Terminal)
   claude_url: string | null;
-  ssh_attach: string;
+  ssh_attach: string | null;
 };
 
 export type Project = {
@@ -199,9 +199,9 @@ export type AgentSession = {
   key: string;
   name: string;
   socket: string;
-  terminal_url: string;
+  terminal_url: string | null; // null: no session links saved yet (Hello / Settings → Terminal)
   claude_url: string | null;
-  ssh_attach: string;
+  ssh_attach: string | null;
   attached: boolean;
   activity: number;
   state: AgentState;

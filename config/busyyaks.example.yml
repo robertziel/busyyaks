@@ -120,6 +120,10 @@ updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minute
 #                as a question for you.
 launch:
   trusted_paths: []
+  # the tmux program bin/launcher and bin/collector run (required): `tmux` = the one on PATH (a checkout install with
+  # the host's tmux), or the absolute path of the static tmux the installer put beside the busyyaks binary. Every
+  # session lives on this tmux's server; a tmux client of another version may refuse to attach to it.
+  tmux: tmux
   # each agent session in its own systemd user scope, or null when this host runs no systemd user manager
   # (required key). lead_oomd: avoid = a lead's scope is marked ManagedOOMPreference=avoid (per systemd docs oomd then
   # prefers other candidates; not verified under pressure), none = no preference; session_memory_max: every OTHER

@@ -6,6 +6,7 @@ export const de: Translation<typeof en, "de"> = {
   "step.skin": "Skin",
   "step.projects": "Projekte",
   "step.git": "Git-Host",
+  "step.links": "Links",
   "step.agents": "Agenten",
   "step.summary": "Übersicht",
   "step.needsAttention": "braucht Aufmerksamkeit",
@@ -38,6 +39,8 @@ export const de: Translation<typeof en, "de"> = {
   "lang.note": "in diesem Browser gespeichert · eine Auswahl lädt die Seite in ihr neu · später: Einstellungen",
   "lang.unsavedAgents":
     "Speichern oder verwerfen Sie zuerst die Änderungen im Schritt Agenten — eine neue Sprache lädt die Seite neu.",
+  "links.note":
+    "der Terminal-Link und der iTerm-Befehl, die jede Agenten-Sitzungszeile zeigt · jeder verweist auf dein eigenes Tool oder deinen Host · später: Zahnrad → Terminal",
   "git.note":
     "optional · Sterne, Follows, der Feed, gemergte PRs und PR-/CI-Abfragen · später: Einstellungen → Git-Hosts",
   "projects.dir": "Projektordner",
@@ -218,6 +221,8 @@ export const de: Translation<typeof en, "de"> = {
   "facts.skin": "Skin",
   "facts.repos": "Repos",
   "facts.gitHost": "Git-Host",
+  "facts.links": "Sitzungs-Links",
+  "facts.linksNone": "nicht gesetzt · Sitzungszeilen zeigen keinen Terminal- / iTerm-Link",
   "facts.harnesses": "Harnesses",
   "facts.launchers": "Launcher",
   "facts.default": "Standard",

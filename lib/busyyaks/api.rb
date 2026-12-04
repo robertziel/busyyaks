@@ -9,6 +9,8 @@ require_relative "heatmap"
 require_relative "daily_stats"
 require_relative "github_prs"
 require_relative "agents"
+require_relative "terminal_settings"
+require_relative "kanban"
 
 module Busyyaks
   # JSON shapes for the SPA (frontend/src/types.ts mirrors them). Rows come from Store; the launcher state
@@ -43,16 +45,21 @@ module Busyyaks
         claude_url: s["claude_url"], ssh_attach: ssh_attach(s["name"]), }
     end
 
-    # The command that attaches to a session from the operator's own machine (SSH_ATTACH_TEMPLATE). The name is
-    # shell-quoted: it is pasted into a terminal.
-    def ssh_attach(name) = ENV.fetch("SSH_ATTACH_TEMPLATE").gsub("{session}", Shellwords.escape(name.to_s))
+    # The two session links (card #777: Busyyaks::TerminalSettings, set on Hello / Settings → Terminal). None saved
+    # yet → nil: the row shows no link — never a guessed one.
+    def terminal_links = TerminalSettings.get(Kanban.db)
 
-    # The session in the team terminal view (TEAM_TERMINAL_URL, e.g. the chat Code section:
-    # https://host/code/#s={session}&sock={socket}). Required env: no template, no link — boot fails, not a guess.
-    def terminal_url(name, socket = "default")
-      ENV.fetch("TEAM_TERMINAL_URL")
-         .gsub("{session}", ERB::Util.url_encode(name.to_s))
-         .gsub("{socket}", ERB::Util.url_encode(socket.to_s))
+    # The command that attaches to a session from the operator's own machine. The name is shell-quoted: it is pasted
+    # into a terminal.
+    def ssh_attach(name, links = terminal_links)
+      links && links[:ssh_attach].gsub("{session}", Shellwords.escape(name.to_s))
+    end
+
+    # The session in the team terminal view (e.g. https://host/code/#s={session}&sock={socket}).
+    def terminal_url(name, socket = "default", links = terminal_links)
+      links && links[:terminal_url]
+               .gsub("{session}", ERB::Util.url_encode(name.to_s))
+               .gsub("{socket}", ERB::Util.url_encode(socket.to_s))
     end
 
     # Busyyaks::Tree nodes → nested JSON; folders carry totals, repos the project.

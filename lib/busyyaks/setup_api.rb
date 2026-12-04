@@ -37,6 +37,12 @@ module Busyyaks
       relay { launcher.projects_root(step: step, path: path, plan_id: plan_id) }
     end
 
+    # GET /api/settings/install → every .env key + the last apply · POST {step: plan|apply, changes, rotate, clear,
+    # plan_id} → the checked plan / the started apply (Settings → Install, card 777); statuses as projects_root's
+    def install_settings(step:, changes: nil, rotate: nil, clear: nil, plan_id: nil, launcher: LauncherClient)
+      relay { launcher.install_settings(step: step, changes: changes, rotate: rotate, clear: clear, plan_id: plan_id) }
+    end
+
     def relay
       res = yield
       return [200, res.except("ok")] if res["ok"]

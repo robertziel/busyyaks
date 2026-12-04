@@ -554,6 +554,12 @@ CREATE TABLE `layout_settings`(
   `author` varchar(255) NOT NULL,
   `created_at` integer NOT NULL
 );
+CREATE TABLE `terminal_settings`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `doc` text NOT NULL,
+  `author` varchar(255) NOT NULL,
+  `created_at` integer NOT NULL
+);
 INSERT INTO schema_migrations (filename) VALUES
 ('20261101000000_create_core.rb'),
 ('20261101230000_create_daily.rb'),
@@ -622,4 +628,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231752000_appearance_settings.rb'),
 ('20261231752100_layout_settings.rb'),
 ('20261231752200_daily_report_context_from_gateway.rb'),
-('20261231763000_appearance_aurora_default.rb');
+('20261231763000_appearance_aurora_default.rb'),
+('20261231777000_terminal_settings.rb');

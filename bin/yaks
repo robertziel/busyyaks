@@ -8,5 +8,11 @@ Encoding.default_external = Encoding::UTF_8
 # yaks: the busyyaks command line (cli/yaks.rb; `yaks help`). Reached through a symlink on PATH; __dir__ is
 # the REAL path of this file, so the checkout it runs is the one the symlink points into.
 require_relative "../cli/yaks"
+require_relative "../lib/busyyaks/home"
 
-exit Busyyaks::CLI.run(ARGV, home: File.expand_path("..", __dir__), env: ENV.to_h)
+home = begin
+  Busyyaks::Home.root(__dir__)
+rescue Busyyaks::Home::Missing => e
+  abort "yaks: #{e.message}"
+end
+exit Busyyaks::CLI.run(ARGV, home: home, env: ENV.to_h)

@@ -14,7 +14,7 @@ require "yaml"
 class InstallCollectorTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   COPY = %w[bin/collector lib/busyyaks vendor/agents_kanban/ruby/lib/agents_kanban/session_dialog.rb config/engines.yml
-            deploy/install-collector.sh deploy/busyyaks-collector.service].freeze
+            deploy/install-collector.sh deploy/host-program.sh deploy/busyyaks-collector.service].freeze
 
   def setup
     # under this user's home, never /tmp: the collector's dir's parents must not be writable by another user

@@ -32,6 +32,9 @@ module Busyyaks
     # the projects dir (card 532): the launcher's answers as is — {ok, ...} or {ok: false, error, status}
     def browse(path:) = raw(op: "browse", path: path)
     def projects_root(step:, path: nil, plan_id: nil) = raw(op: "projects_root", step: step, path: path, plan_id: plan_id)
+    # Settings → Install (card 777): show | plan | apply {changes, rotate, clear, plan_id} — the answer as is
+    def install_settings(step:, changes: nil, rotate: nil, clear: nil, plan_id: nil) =
+      raw(op: "install_settings", step: step, changes: changes, rotate: rotate, clear: clear, plan_id: plan_id)
     # updating this checkout (card 536): status | check | apply {mode, sha} — the launcher's answer as is
     def update(step:, mode: nil, sha: nil) = raw(op: "update", step: step, mode: mode, sha: sha)
     # what a launch in the repo does with its own .busyyaks/skills (the project page's Settings tab): the launcher's

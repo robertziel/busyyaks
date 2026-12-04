@@ -136,7 +136,10 @@ class CiGatesTest < Minitest::Test
   # everything `all` touches besides docker: the lint wrappers, the lint image, .env.example (the Ruby stage's compose env),
   # a test file (the flake stage repeats the whole suite for an unmapped change)
   def full_ci_repo
+    # scripts/build-binary: the binary stage packs the host programs (card 777); a stub writing the one file the real
+    # one names for the host's arch (docker is the stub)
     stubs = %w[scripts/lint/image scripts/lint/rubocop scripts/lint/shellcheck].to_h { [_1, STUB_OK] }
+    stubs["scripts/build-binary"] = "#!/bin/sh\nmkdir -p \"$1\" && : > \"$1/busyyaks-linux-x86_64\"\n"
     # cli/yaks.rb: the distros stage reads MIN_RUBY from it
     repo("full", ci_scripts.merge(stubs), ".env.example" => "SOME_KEY=\n", "test/unit/some_test.rb" => "x\n",
                                           "cli/yaks.rb" => "  MIN_RUBY = \"3.2\"\n")
