@@ -9,6 +9,7 @@ auth: { provider: test/fixtures/auth_stub, allowed_emails: [owner@example.com] }
 agents: { collector: none }
 terminal: { public_host: deny, max_open: 4 }
 github_hook: none
+github_bots: null
 ci: { max_pending_minutes: 60, required: { o/r: [jenkins/ci] } }
 skills: { max_bytes: 65536, max_start_bytes: 32768, project: allow, local_dir: null }
 updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minutes: 60 }

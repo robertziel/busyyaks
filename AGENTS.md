@@ -59,7 +59,7 @@ There are no design documents. The why lives in commit bodies, PR descriptions a
 
 Processes: six compose services (web · mcp · scanner · github · notifier · writer, one image `busyyaks:local`) and two
 host programs (`bin/launcher`: tmux, session starts, a Unix socket the services call; `bin/collector`: agent state off
-tmux + `/proc`). Only the writer mounts the projects read-write; only `github` holds the GitHub token; only the
+tmux + `/proc`). Only the writer mounts the projects read-write; only `github` holds the GitHub token, and only `bin/launcher` reads the GitHub Apps' keys (`github_bots`); only the
 launcher spawns sessions.
 
 ## Commands
@@ -172,6 +172,9 @@ Fail closed when one cannot be enforced:
 - Folder trust is answered only for configured repos or ones the launcher itself created — never a clone.
 - `launch.sandbox: coi` — a session runs in its own coi container; a launcher whose start checks cannot hold there is
   refused at launch, never started on the host instead.
+- A GitHub bot (`github_bots`) acts only on a listed repo, only when an owner / member / collaborator asks; its token is
+  minted per session for that one repo, goes into a coi box only (as files, the agent gets their paths), and the reviewer
+  never approves.
 - Secrets: never on a command line, in a log or in an answer. Tokens are write-only in every API (shown as a hint).
 - Remote URLs are stored without userinfo.
 

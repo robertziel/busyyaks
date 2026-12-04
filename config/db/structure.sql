@@ -560,6 +560,28 @@ CREATE TABLE `terminal_settings`(
   `author` varchar(255) NOT NULL,
   `created_at` integer NOT NULL
 );
+CREATE TABLE `github_bot_requests`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `delivery` varchar(255) NOT NULL UNIQUE,
+  `bot` varchar(255) NOT NULL,
+  `repo` varchar(255) NOT NULL,
+  `number` integer NOT NULL,
+  `actor` varchar(255) NOT NULL,
+  `project_slug` varchar(255) NOT NULL,
+  `card_id` integer NOT NULL,
+  `created_at` integer NOT NULL
+);
+CREATE INDEX `github_bot_requests_bot_repo_number_index` ON `github_bot_requests`(
+  `bot`,
+  `repo`,
+  `number`
+);
+CREATE UNIQUE INDEX `github_bot_requests_one_coder_card` ON `github_bot_requests`(
+  `repo`,
+  `number`
+) WHERE(
+  `bot` = 'coder'
+);
 INSERT INTO schema_migrations (filename) VALUES
 ('20261101000000_create_core.rb'),
 ('20261101230000_create_daily.rb'),
@@ -629,4 +651,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231752100_layout_settings.rb'),
 ('20261231752200_daily_report_context_from_gateway.rb'),
 ('20261231763000_appearance_aurora_default.rb'),
-('20261231777000_terminal_settings.rb');
+('20261231777000_terminal_settings.rb'),
+('20261231798000_github_bot_requests.rb');

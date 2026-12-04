@@ -119,6 +119,7 @@ $stdout.sync = true
 CHECK = ARGV == ["--check"]
 abort "usage: bin/launcher [--check]" unless ARGV.empty? || CHECK
 require_relative "../lib/busyyaks/home"
+require_relative "../lib/busyyaks/github_bot_box"
 ROOT = begin
   Busyyaks::Home.root(__dir__)
 rescue Busyyaks::Home::Missing => e
@@ -214,6 +215,23 @@ SANDBOX = begin
 rescue Busyyaks::Sandbox::Invalid => e
   abort "config/busyyaks.yml: #{e.message}"
 end
+# config/busyyaks.yml github_bots (required key, GithubBots.parse!): null = no GitHub bots. On: each bot's App key is
+# read here — bin/launcher is the only process that reads one — and launch.sandbox must be coi: a bot's token goes
+# into a session's box only, never a host session.
+BOTS = begin
+  doc = YAML.safe_load_file(File.join(ROOT, "config/busyyaks.yml"))
+  abort "config/busyyaks.yml: github_bots is required (null = no GitHub bots)" unless doc.is_a?(Hash) && doc.key?("github_bots")
+  Busyyaks::GithubBots.parse!(doc["github_bots"])
+rescue Busyyaks::GithubBots::Invalid => e
+  abort "config/busyyaks.yml: #{e.message}"
+end
+abort "config/busyyaks.yml: github_bots needs launch.sandbox (a bot's token goes into a coi box only)" if BOTS && SANDBOX.nil?
+BOT_CLIENTS = (BOTS ? { coder: BOTS.coder, reviewer: BOTS.reviewer }.compact : {}).to_h do |kind, app|
+  [kind, Busyyaks::GithubApp::Client.new(app_id: app.app_id, key: Busyyaks::GithubApp.key!(app.private_key))]
+rescue Busyyaks::GithubApp::Error => e
+  abort "config/busyyaks.yml github_bots.#{kind}: #{e.message}"
+end.freeze
+BOT_BOX = BOTS && Busyyaks::GithubBotBox.new(bots: BOTS, clients: BOT_CLIENTS)
 %w[AGENTS_SNAPSHOT AGENTS_READ_SOCKET].each do |k|
   abort "#{k} is in .env: the collector moved to config/busyyaks.yml agents.collector — remove it from .env" if ENV_FILE.key?(k)
 end
@@ -938,6 +956,11 @@ def launch(req)
   if SANDBOX && (why = SANDBOX.refusal(launcher.kind, via_shell: launcher.via_shell))
     raise ArgumentError, "launcher #{launcher.key}: #{why}"
   end
+  # the project's GitHub repo (owner/name, from its row: LaunchPort) — a bot session's token is for it alone
+  github_repo = req["github_repo"]
+  unless github_repo.nil? || Busyyaks::GithubApp.repo?(github_repo)
+    raise ArgumentError, "github_repo must be owner/name or null (got #{github_repo.inspect})"
+  end
   # lead-first: refused here, before anything is staged or started
   lead_key = lead_first!(cfg, t, req, dir)
   # the folder-trust decision first: a record it cannot read refuses the launch before anything starts. It also decides
@@ -994,7 +1017,7 @@ def launch(req)
   end
   begin
     launch_staged(StagedLaunch.new(cfg, dir, name, vars, t, launcher, host_kind, refusal, stage, delivery, receipt,
-                                   project_skills, lead_key, role))
+                                   project_skills, lead_key, role, github_repo))
   ensure
     STAGE_LOCK.synchronize { IN_FLIGHT.delete(name) }
   end
@@ -1002,29 +1025,35 @@ end
 
 # The rest of a launch once its skills are staged (IN_FLIGHT holds its name until it returns)
 StagedLaunch = Struct.new(:cfg, :dir, :name, :vars, :type, :launcher, :host_kind, :refusal, :stage, :delivery, :receipt,
-                          :project_skills, :lead_key, :role)
+                          :project_skills, :lead_key, :role, :github_repo)
 
 # launch.sandbox coi: the stage gets the session's coi config + plan, and the pane runs bin/sandbox-run on it (the agent
 # then runs in the box). An environment or a secret the launch hands the agent on the host (tmux -e, a shell prefix) is
 # refused: the box gets neither, and a value on coi's command line would be in /proc.
-def sandboxed(argv, name, dir, stage, env, shell_prefix)
+# github_bots: a session of a bot's type on a bot repo gets that bot's token for the repo as files in its stage (GithubBotBox),
+# the agent their paths — a mint GitHub refuses refuses the launch.
+def sandboxed(argv, name, dir, stage, env, shell_prefix, type:, github_repo:)
   unless env.empty? && shell_prefix.nil?
     raise Busyyaks::Sandbox::Invalid, "this launcher hands its agent an environment, which the coi sandbox does not carry"
   end
 
-  SANDBOX.stage!(stage, session: name, dir: dir, mcp: Busyyaks::BoardMcp.address!(ENV_FILE))
+  box_env = BOT_BOX ? BOT_BOX.issue!(stage: stage, type: type, repo: github_repo) : {}
+  SANDBOX.stage!(stage, session: name, dir: dir, mcp: Busyyaks::BoardMcp.address!(ENV_FILE), env: box_env)
   SANDBOX.wrap(argv, program: Busyyaks::Home.command(__dir__, ROOT, "sandbox-run"), stage: stage)
 end
 
 def launch_staged(job)
-  cfg, dir, name, vars, t, launcher, host_kind, refusal, stage, delivery, receipt, project_skills, lead_key, role = job.to_a
+  cfg, dir, name, vars, t, launcher, host_kind, refusal, stage, delivery, receipt, project_skills, lead_key, role, github_repo = job.to_a
   begin
     prompt = delivery.prompt(t.prompt && AgentsKanban::Launch.render(t.prompt, **vars))
     argv = AgentsKanban::Launch.argv(cfg, type: t.key, launcher: launcher.key, session: name, prompt: prompt,
                                           extra: delivery.extra(stage))
     kind_env = host_kind[:stage_env].call(stage, t.model_for(launcher.key), delivery)
-    argv = sandboxed(argv, name, dir, stage, delivery.env(stage).merge(kind_env), delivery.shell_prefix(stage)) if SANDBOX
-  rescue Busyyaks::Sandbox::Invalid,
+    if SANDBOX
+      argv = sandboxed(argv, name, dir, stage, delivery.env(stage).merge(kind_env), delivery.shell_prefix(stage),
+                       type: t.key, github_repo: github_repo)
+    end
+  rescue Busyyaks::Sandbox::Invalid, Busyyaks::GithubBotBox::Refused,
          AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::PiBoard::Invalid,
          Busyyaks::OpenCodeBoard::Invalid, Busyyaks::CodexBoard::Invalid, Busyyaks::BoardMcp::Invalid,
          SystemCallError => e
@@ -2266,6 +2295,42 @@ rescue Busyyaks::Skills::Invalid => e
   { ok: false, error: "skills: #{e.message}", status: 422 }
 end
 
+# github_bots: re-mints every live bot session's token before its hour ends (GithubBotBox#refresh!), every
+# REFRESH_SECONDS. A refused mint is said in the log; the session keeps the token it has until it expires.
+def refresh_bot_tokens
+  Dir.children(STAGES).sort.each do |name|
+    stage = File.join(STAGES, name)
+    done = BOT_BOX.refresh!(stage)
+    puts "#{Busyyaks::Clock.now.iso8601} github token for #{name}: re-minted (#{done})" if done
+  rescue Busyyaks::GithubBotBox::Refused, KeyError, ArgumentError, JSON::ParserError, SystemCallError => e
+    puts "#{Busyyaks::Clock.now.iso8601} github token for #{name}: refresh FAILED: #{e.message}"
+  end
+rescue Errno::ENOENT
+  nil
+end
+
+# POST from the web's webhook (GithubBots intake): the bot's reply on the issue / PR that asked it, as that bot, with
+# a token minted for that repo alone. The text is the bot's own (GithubBots::Bots#ack), never the caller's.
+def github_ack_op(req)
+  return { ok: false, error: "github_bots is off on this host", status: 422 } unless BOTS
+
+  kind = { "coder" => :coder, "reviewer" => :reviewer }.fetch(req["bot"]) { raise ArgumentError, "bot must be coder or reviewer" }
+  app = BOTS.app(kind) or return { ok: false, error: "the #{kind} is off on this host", status: 422 }
+  repo = req["repo"]
+  raise ArgumentError, "repo #{repo.inspect} is not one github_bots serves" unless repo.is_a?(String) && BOTS.repos.include?(repo.downcase)
+
+  number, card = req.values_at("number", "card_id")
+  raise ArgumentError, "number and card_id must be positive integers" unless [number, card].all? { _1.is_a?(Integer) && _1.positive? }
+
+  client = BOT_CLIENTS.fetch(kind)
+  token = client.repo_token(repo.downcase, permissions: Busyyaks::GithubBotBox::PERMISSIONS.fetch(kind))[:token]
+  ask = Busyyaks::GithubBots::Request.new(kind: kind, repo: repo, number: number)
+  client.comment(repo.downcase, number, BOTS.ack(ask, card_id: card), token: token)
+  { ok: true, as: app.login }
+rescue Busyyaks::GithubApp::Error => e
+  { ok: false, error: "#{app.login}: #{e.message}", status: 503 }
+end
+
 def handle(line)
   req = JSON.parse(line)
   # an op that reads the collector, on a box configured without one (AgentCollector::OPS): OFF, nothing else runs
@@ -2299,6 +2364,7 @@ def handle(line)
   when "projects_root" then projects_root_op(req)
   when "update" then update_op(req)
   when "install_settings" then install_settings_op(req)
+  when "github_ack" then github_ack_op(req)
   else { ok: false, error: "unknown op" }
   end
 rescue ArgumentError, KeyError, JSON::ParserError => e
@@ -2323,6 +2389,14 @@ server = Busyyaks::PrivateSocket.bind(SOCKET) # owner-only from the moment it ex
 puts "launcher listening on #{SOCKET}"
 puts COLLECTOR ? "agent-session collector: #{COLLECTOR.snapshot} · #{COLLECTOR.read_socket}" : Busyyaks::AgentCollector::OFF
 trap("TERM") { File.unlink(SOCKET) rescue nil; exit }
+if BOT_BOX
+  Thread.new do
+    loop do
+      Busyyaks::Clock.pause(Busyyaks::GithubBotBox::REFRESH_SECONDS)
+      refresh_bot_tokens
+    end
+  end
+end
 loop do
   client = server.accept
   Thread.new(client) do |c|

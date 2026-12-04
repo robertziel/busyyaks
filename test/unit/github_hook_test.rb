@@ -133,6 +133,33 @@ class GithubHookTest < Minitest::Test
     assert_match(/no check_run object/, deliver("check_run", { "repository" => { "full_name" => "o/r" } }).last["error"])
   end
 
+  # github_bots on: issues / issue_comment and a pull_request go to the bots' intake (GithubBotIntake) with GitHub's
+  # delivery id; its status is the answer's, the pollers' marks still made for a pull_request
+  def test_the_bots_events_go_to_the_intake_when_the_bots_are_on
+    asked = []
+    intake = lambda do |event, payload, delivery:, target:|
+      asked << [event, payload["action"], delivery, target]
+      [201, { bot: :coder, card: 4 }]
+    end
+    hook = H::Endpoint.new(secret: SECRET, settings: SETTINGS, wanted_for: -> { 600 }, db: -> { @db }, clock: -> { @now },
+                           intake: -> { intake })
+    # GitHub's headers: the delivery's id and the hook it came from (an App's: integration <app id>)
+    id = { "HTTP_X_GITHUB_DELIVERY" => "d-1", "HTTP_X_GITHUB_HOOK_INSTALLATION_TARGET_TYPE" => "integration",
+           "HTTP_X_GITHUB_HOOK_INSTALLATION_TARGET_ID" => "11", }
+    app = { type: "integration", id: "11" }
+    assert_equal [201, { "event" => "issues", "bot" => "coder", "card" => 4 }],
+                 deliver("issues", { "action" => "labeled" }, app: hook, extra: id)
+    assert_equal [201, { "event" => "pull_request", "marked" => 0, "bot" => "coder", "card" => 4 }],
+                 deliver("pull_request", pr_event(3), app: hook, extra: id)
+    assert_equal 201, deliver("issue_comment", { "action" => "created" }, app: hook, extra: id).first
+    assert_equal [["issues", "labeled", "d-1", app], ["pull_request", pr_event(3)["action"], "d-1", app],
+                  ["issue_comment", "created", "d-1", app],], asked
+    assert_equal [204, nil], deliver("push", {}, app: hook)
+    bad = ->(*, **) { raise Busyyaks::GithubBots::Invalid, "issue_comment payload has no comment" }
+    hook = H::Endpoint.new(secret: SECRET, settings: SETTINGS, wanted_for: -> { 600 }, db: -> { @db }, intake: -> { bad })
+    assert_equal [400, { "error" => "issue_comment payload has no comment" }], deliver("issue_comment", {}, app: hook)
+  end
+
   # GitHub sends the public Host and no Origin / Referer: HostGuard lets it through to the endpoint, and still refuses
   # a foreign Host before it runs
   def test_host_guard_still_applies

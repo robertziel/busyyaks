@@ -43,7 +43,8 @@ entry.index("## Agent type lead (project)\n\nRun make deploy.")
     agent_rule("fresh", "worker", "Workers only: screenshots on the card.\n")
     r = launch("fresh")
     assert r["ok"], r.inspect
-    assert_equal %w[core agents/lead agents/lead critic design qa reviewer security session], r["skills"].map { |k| k["name"] }
+    assert_equal %w[core agents/lead agents/lead critic design github-reviewer qa reviewer security session],
+                 r["skills"].map { |k| k["name"] }
     assert_equal "project", r["skills"][2]["source"]
     stage = File.join(@base, "state/skills/by_fresh_s")
     assert_includes File.read(File.join(@base, "command")), "--plugin-dir #{stage}"
@@ -118,7 +119,7 @@ entry.index("## Agent type lead (project)\n\nRun make deploy.")
     r = ask("op" => "skills_layers", "settings" => settings)
     assert r["ok"], r.inspect
     assert_equal %w[skills/busyyaks/core/SKILL.md skills/busyyaks/agents/lead.md], r.dig("types", "lead", "start")
-    assert_equal %w[critic design qa reviewer security], r.dig("types", "lead", "on_demand")
+    assert_equal %w[critic design github-reviewer qa reviewer security], r.dig("types", "lead", "on_demand")
     lead = r["files"].find { _1["path"] == "skills/busyyaks/agents/lead.md" }
     assert_equal [File.read(File.join(@co, "skills/busyyaks/agents/lead.md")), "busyyaks", "agent", "start"],
                  lead.values_at("text", "source", "kind", "load")

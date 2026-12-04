@@ -109,10 +109,13 @@ class ProjectModelsTest < Minitest::Test
     Busyyaks::LauncherClient.stub(:call, ->(req) { sent << req and { "ok" => true } }) do
       port.start(session: "s", project: { slug: "o-r", path: "/p" }, type: "lead", launcher: "fullclaude", argv: [],
                  prompt_template: nil, vars: {}, lead_key: nil, lead: nil)
-      port.start(session: "t", project: { slug: "o-s", path: "/q" }, type: "lead", launcher: "fullclaude", argv: [],
+      port.start(session: "t", project: { slug: "o-s", path: "/q", pr_remote: "git@github.com:acme/shop.git" }, type: "lead",
+                 launcher: "fullclaude", argv: [],
                  prompt_template: nil, vars: {}, lead_key: nil, lead: nil)
     end
     assert_equal({ "types" => {}, "subagents" => { "qa" => { "fullclaude" => "opus" } } }, sent[0][:models]["doc"])
     assert_equal({ "id" => nil, "doc" => { "types" => {}, "subagents" => {} } }, sent[1][:models])
+    # the repo a GitHub bot session's token is for (github_bots): where the work is pushed, nil when not on github.com
+    assert_equal [nil, "acme/shop"], sent.map { _1[:github_repo] }
   end
 end

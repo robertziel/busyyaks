@@ -62,8 +62,8 @@ class LauncherHermesTest < Minitest::Test
     assert_match(/\A---\nname: busyyaks-session-#{token}\n/, File.read(entry))
     assert File.file?(File.join(stage, "busyyaks-skills/busyyaks-reviewer-#{token}/SKILL.md"))
     assert_includes File.read(entry), "## Agent type lead (busyyaks)"
-    assert_equal %w[core agents/lead critic design qa reviewer security session], r["skills"].map { |k|
- k["name"] }, "lead: core + its part + the on-demand briefs + the entry skill"
+    assert_equal %w[core agents/lead critic design github-reviewer qa reviewer security session],
+                 r["skills"].map { |k| k["name"] }, "lead: core + its part + the on-demand briefs + the entry skill"
     refute_match(/--remote-control/, started)
     refute_match(/send-keys/, tmux_calls, "no trust prompt answered for hermes")
     # the overlay reached it through this session's env, its token only in the 0600 file

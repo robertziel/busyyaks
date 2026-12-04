@@ -3,13 +3,19 @@
 require "json"
 require "openssl"
 require_relative "clock"
+require_relative "github_bots"
 
 module Busyyaks
   # GitHub webhooks wake the PR / CI pollers (card #472). POST /api/github/hook takes GitHub's `pull_request`,
   # `status`, `check_run` and `check_suite` deliveries and only marks the matching gh_pr_states / gh_pr_checks rows
   # dirty (`dirty` = a counter); the github service (bin/github) looks for dirty rows every `wake_seconds` and polls just
   # those at once instead of at its next github_ci_interval_seconds tick. Polling stays the source of truth: a payload
-  # is never stored nor believed — it only names which rows to read again — and no row is ever created by a hook.
+  # is never stored nor believed — it only names which rows to read again — and no poller row is ever created by a hook.
+  #
+  # With config/busyyaks.yml `github_bots` on, the hook also takes `issues` and `issue_comment`, and a `pull_request`
+  # review request: GithubBotIntake turns a request an owner / member / collaborator made of busyyaks-coder or
+  # busyyaks-reviewer into a card (its own row in github_bot_requests). The card holds only the request's link, its
+  # number and title, and who asked — the issue's text stays on GitHub, read by the session as untrusted input.
   #
   # What it is lives in config/busyyaks.yml `github_hook` (required): `none` = off (no route: a POST is 404), or
   # {max_body_bytes, wake_seconds}. The secret is env, the web service only: GITHUB_WEBHOOK_SECRET, declared always,
@@ -27,6 +33,7 @@ module Busyyaks
     MIN_SECRET = 32
     KEYS = %w[max_body_bytes wake_seconds].freeze
     CHECK_EVENTS = %w[status check_run check_suite].freeze
+    BOT_EVENTS = %w[issues issue_comment].freeze # github_bots only (GithubBotIntake); pull_request also asks the reviewer
     REPO = %r{\A[\w.-]+/[\w.-]+\z}
     SHA = /\A\h{40}\z/
     # GitHub caps a delivery at 25 MB, but the events taken here are far smaller: a pull_request payload carries one PR
@@ -159,10 +166,11 @@ module Busyyaks
     end
 
     # POST /api/github/hook (mounted by config/routes.rb only when the hook is on). wanted_for: -> seconds, asked per
-    # delivery (the CI poll window of Settings → Runtime's github_ci_interval_seconds, card #523).
+    # delivery (the CI poll window of Settings → Runtime's github_ci_interval_seconds). intake: -> the
+    # GithubBotIntake (github_bots on) or nil — the bots' events (BOT_EVENTS, a pull_request's review request) go to it.
     class Endpoint
       def initialize(secret:, settings:, wanted_for:, db: -> { Hanami.app["db.gateway"].connection },
-                     clock: -> { Busyyaks::Clock.epoch })
+                     clock: -> { Busyyaks::Clock.epoch }, intake: nil)
         raise Invalid, "the webhook secret is empty" if secret.to_s.empty?
 
         @secret = secret
@@ -170,6 +178,7 @@ module Busyyaks
         @wanted_for = wanted_for
         @db = db
         @clock = clock
+        @intake = intake
       end
 
       def call(env)
@@ -185,7 +194,7 @@ module Busyyaks
         event = env["HTTP_X_GITHUB_EVENT"].to_s
         return answer(400, error: "no X-GitHub-Event header") if event.empty?
         return answer(200, ok: "pong") if event == "ping"
-        return [204, {}, []] unless event == "pull_request" || CHECK_EVENTS.include?(event)
+        return [204, {}, []] unless taken?(event)
         unless env["CONTENT_TYPE"].to_s.split(";").first&.strip == "application/json"
           return answer(415, error: "the webhook's content type must be application/json")
         end
@@ -193,8 +202,7 @@ module Busyyaks
         payload = JSON.parse(body)
         return answer(400, error: "payload is not a JSON object") unless payload.is_a?(Hash)
 
-        answer(200, event: event,
-                    marked: GithubHook.mark(@db.call, event, payload, now: @clock.call, wanted_for: @wanted_for.call))
+        delivered(event, payload, env)
       rescue JSON::ParserError
         answer(400, error: "payload is not JSON")
       rescue Invalid => e
@@ -202,6 +210,24 @@ module Busyyaks
       end
 
       private
+
+      def taken?(event) = event == "pull_request" || CHECK_EVENTS.include?(event) || (@intake && BOT_EVENTS.include?(event))
+
+      # the pollers' marks (pull_request + checks), then the bots' request (github_bots): its status when one was asked
+      def delivered(event, payload, env)
+        body = { event: event }
+        unless BOT_EVENTS.include?(event)
+          body[:marked] = GithubHook.mark(@db.call, event, payload, now: @clock.call, wanted_for: @wanted_for.call)
+        end
+        return answer(200, **body) unless @intake && (event == "pull_request" || BOT_EVENTS.include?(event))
+
+        target = { type: env["HTTP_X_GITHUB_HOOK_INSTALLATION_TARGET_TYPE"],
+                   id: env["HTTP_X_GITHUB_HOOK_INSTALLATION_TARGET_ID"], }
+        status, bot = @intake.call.call(event, payload, delivery: env["HTTP_X_GITHUB_DELIVERY"], target: target)
+        answer(status, **body, **bot)
+      rescue GithubBots::Invalid => e
+        answer(400, error: e.message)
+      end
 
       def answer(status, **body)
         [status, { "content-type" => "application/json", "cache-control" => "no-store" }, [JSON.dump(body)]]

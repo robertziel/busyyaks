@@ -11,6 +11,7 @@ require_relative "sandbox"
 require_relative "agent_settings"
 require_relative "terminal"
 require_relative "github_hook"
+require_relative "github_bots"
 require_relative "ci_settings"
 require_relative "skills"
 require_relative "updates"
@@ -22,12 +23,12 @@ module Busyyaks
     class Invalid < StandardError; end
 
     KEYS = %w[roots search_depth owner_remotes author_emails window_days reap_protect auth agents launch
-              terminal github_hook ci skills updates].freeze
+              terminal github_hook github_bots ci skills updates].freeze
     OPTIONAL = %w[engines daily_report_runners].freeze
     attr_reader :roots, :search_depth, :owner_remotes, :author_emails, :window_days, :reap_protect, :engines,
                 :daily_report_runners, :auth, :agent_collector, :trusted_paths, :launch_commands,
                 :launch_start_seconds, :launch_tmux, :launch_scopes, :launch_sandbox, :terminal, :github_hook, :ci, :skills,
-                :updates
+                :updates, :github_bots
 
     # mount: where compose mounts PROJECTS_ROOT (.env PROJECTS_MOUNT, the one place it is set): every root is under it.
     def self.load(path = ENV.fetch("BUSYYAKS_CONFIG"), mount: ENV.fetch("PROJECTS_MOUNT"))
@@ -39,6 +40,12 @@ module Busyyaks
       rescue LaunchTrust::Invalid => e
         raise Invalid, e.message
       end
+    end
+
+    def bots_need!
+      return if @github_bots.nil?
+      raise Invalid, "github_bots needs github_hook (the bots' requests arrive as webhooks)" if @github_hook.nil?
+      raise Invalid, "github_bots needs launch.sandbox (a bot's token goes into a coi box only)" if @launch_sandbox.nil?
     end
 
     def roots_under!(mount)
@@ -141,6 +148,10 @@ module Busyyaks
       @terminal = part(Terminal::Invalid) { Terminal.parse!(hash["terminal"]) }
       # GitHub webhooks wake the PR / CI pollers (GithubHook; card #472): none, or {max_body_bytes, wake_seconds}
       @github_hook = part(GithubHook::Invalid) { GithubHook.parse!(hash["github_hook"]) }
+      # busyyaks-coder / busyyaks-reviewer on GitHub (GithubBots): null, or {repos, coder, reviewer} — their requests
+      # arrive through the webhook, their tokens go into coi boxes: both must be on
+      @github_bots = part(GithubBots::Invalid) { GithubBots.parse!(hash["github_bots"]) }
+      bots_need!
       # how the github service reads a PR's CI (CiSettings; card #470): {max_pending_minutes, required}
       @ci = part(CiSettings::Invalid) { CiSettings.parse!(hash["ci"]) }
       # the skills bin/launcher hands each session it starts (Skills)

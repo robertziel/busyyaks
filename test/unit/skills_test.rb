@@ -62,7 +62,7 @@ class SkillsTest < Minitest::Test
     assert_equal "core", own.core.name
     # + the preset types' briefs (config/agent_presets.yml), staged once a deployment adds the type
     assert_equal %w[copywriter lead researcher team worker], own.agents.keys.sort
-    assert_equal %w[critic design qa reviewer security], own.skills.map(&:name)
+    assert_equal %w[critic design github-reviewer qa reviewer security], own.skills.map(&:name)
     TYPES.each { |t| S.check_selection!(S.select(layers, t), SET) }
     assert_empty S.select(layers, "plain").parts, "plain = core alone"
   end

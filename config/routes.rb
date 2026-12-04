@@ -4,6 +4,7 @@ require_relative "../lib/busyyaks/terminal_endpoint"
 require_relative "../lib/busyyaks/host_guard"
 require_relative "../lib/busyyaks/config"
 require_relative "../lib/busyyaks/github_hook"
+require_relative "../lib/busyyaks/github_bot_intake"
 require_relative "../lib/busyyaks/ci_checks"
 require_relative "../lib/busyyaks/kanban"
 
@@ -67,11 +68,14 @@ module Busyyaks
     )
     # GitHub webhooks wake the PR / CI pollers (card #472): only when config/busyyaks.yml github_hook is on (else no
     # route: 404); the HMAC signature is its only auth (no session, no CSRF), HostGuard still in front
-    hook = Busyyaks::Config.load.github_hook
+    config = Busyyaks::Config.load
+    hook = config.github_hook
     if hook
+      bots = config.github_bots # GitHub's requests of busyyaks-coder / busyyaks-reviewer (GithubBotIntake), or nil
       post Busyyaks::GithubHook::PATH, to: Busyyaks::GithubHook::Endpoint.new(
         secret: Busyyaks::GithubHook.boot!(hook, ENV), settings: hook,
-        wanted_for: -> { Busyyaks::Kanban.ci_window } # Settings → Runtime github_ci_interval_seconds, per delivery
+        wanted_for: -> { Busyyaks::Kanban.ci_window }, # Settings → Runtime github_ci_interval_seconds, per delivery
+        intake: bots && -> { Busyyaks::GithubBotIntake.wired(bots) }
       )
     end
     get "/api/boards", to: "api.board.index"

@@ -23,7 +23,7 @@ class ScannerTest < Minitest::Test
                          "owner_remotes" => owner_remotes, "author_emails" => ["me@x.io"], "window_days" => 7,
                          "reap_protect" => [], "auth" => { "provider" => "none" },
                          "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY,
-                         "github_hook" => "none", "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS,
+                         "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS,
                          "updates" => UPDATES_SETTINGS,
                          "launch" => LAUNCH_CLAUDE)
   end

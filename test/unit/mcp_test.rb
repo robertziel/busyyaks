@@ -140,7 +140,7 @@ class McpTest < Minitest::Test
            "runner" => { "type" => "hermes", "command" => "hermes", "home" => "/h", "max_children" => 2 }, }
     base = { "roots" => [{ "path" => "/p", "prefix" => "" }], "search_depth" => 1, "owner_remotes" => ["example.com/x/"],
              "author_emails" => ["a@x"], "window_days" => 1, "reap_protect" => [], "auth" => { "provider" => "none" },
-             "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY, "github_hook" => "none",
+             "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil,
              "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
              "launch" => LAUNCH_CLAUDE, }
     runners = [{ "type" => "hermes", "command" => "hermes", "home" => "/h" }]

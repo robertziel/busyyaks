@@ -34,7 +34,7 @@ The other 206 are build and test tools (`devDependencies` and theirs): 155 MIT, 
 
 | Package | License | Used for | Obligation |
 |---|---|---|---|
-| `minimatch` 11.0.9 and 11.0.10, `@isaacs/nonrecursive-glob-match` 1.1.0 | BlueOak-1.0.0 | glob matching inside the build and lint tools | none: permissive (keep the notice when redistributing the package); nothing of it reaches the bundle |
+| `minimatch` 11.0.10, `@isaacs/nonrecursive-glob-match` 1.1.0 | BlueOak-1.0.0 | glob matching inside the build and lint tools | none: permissive (keep the notice when redistributing the package); nothing of it reaches the bundle |
 | `lightningcss` 1.33.0 and its 11 per-platform binaries (one is installed) | MPL-2.0 | Vite 8's CSS transformer, at build time | none for busyyaks: MPL-2.0 is per file and applies to whoever modifies or distributes lightningcss's own files; busyyaks only runs it, and what it outputs is busyyaks's CSS, not lightningcss code |
 | `caniuse-lite` 1.0.30001829 | CC-BY-4.0 | browser-support data read by the build tools | none for busyyaks: data consulted at build time, not redistributed in the bundle |
 
