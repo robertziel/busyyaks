@@ -5,7 +5,7 @@
 // Connect = the typed server's models, Test = one second of silence through the form's server + model; nothing saved
 // by either. The server validates; its refusal is shown verbatim. Someone saved in between (409) → Load rev N.
 import { Select } from "../components/Select";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { ago, at } from "../lib/format";
@@ -59,12 +59,10 @@ export function DictationSettings() {
   const [connecting, setConnecting] = useState(false);
 
   // the first read becomes the form; a newer one replaces it only while nothing is edited (adopts)
-  useEffect(() => {
-    if (data && adopts(data, draft, loadedFrom)) {
-      setDraft(toDraft(data));
-      setLoadedFrom(data);
-    }
-  }, [data, draft, loadedFrom]);
+  if (data && adopts(data, draft, loadedFrom)) {
+    setDraft(toDraft(data));
+    setLoadedFrom(data);
+  }
 
   if (loading) return <Loading what={t("dictation.what")} />;
   if (error && !data) return <ErrorState error={error} what={t("dictation.what")} retry={reload} />;

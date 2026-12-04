@@ -384,15 +384,17 @@ export function WaitingWidget() {
   // asked again on the next poll
   const live = useLiveRev("/api/waiting/rev", refreshed(load), { every: 4000, whileHidden: true });
   useNewWaitingAlert(data);
-  useEffect(() => setAt(now()), [live.at, data]);
+  const [seenRead, setSeenRead] = useState({ at: live.at, data });
+  if (seenRead.at !== live.at || seenRead.data !== data) {
+    setSeenRead({ at: live.at, data }); // a new read: the ages are counted from now (state adjusted while rendering)
+    setAt(now());
+  }
 
   const error = fetchErr ?? live.error;
   // the sheet as shown: the listeners follow it, never the bare flag
   const mode = open ? sheetMode(data, error) : null;
   const shown = mode !== null;
-  useEffect(() => {
-    if (open && !shown) setOpen(false);
-  }, [open, shown]);
+  if (open && !shown) setOpen(false); // nothing to show: the sheet closes (state adjusted while rendering)
   useEffect(() => {
     if (!shown) return;
     return sheetListeners(

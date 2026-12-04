@@ -27,8 +27,13 @@ module Busyyaks
     extra = extra.merge(img_src: Array(extra[:img_src]) + [avatar]) if avatar
     Busyyaks::Auth.csp_sources(extra).each { |k, v| config.actions.content_security_policy[k] = v }
 
-    # A malformed JSON body (Hanami's body parser, before any action) is the client's fault: 400, not 500.
-    config.render_error_responses["Hanami::Middleware::BodyParser::BodyParsingError"] = :bad_request
+    # Hanami 3 parses a request body in the action, by its accepted formats: JSON bodies (the SPA's whole API, the
+    # sign-in POST) and form bodies need their formats named here. :all keeps every Content-Type / Accept answered as
+    # before: an <img> or <video> asks for image/* or video/* (a browser's Accept would be a 406 without it).
+    config.actions.formats.accept :html, :json, :all
+
+    # A malformed JSON body (Hanami::Action's body parser) is the client's fault: 400, not 500.
+    config.render_error_responses["Hanami::Action::BodyParsingError"] = :bad_request
 
     # The kanban engine's config file (KANBAN_CONFIG; its launchers / agent types are database revisions, checked on
     # use and on save: AgentSettings) and the attachments' env (ATTACHMENTS_DIR, the size cap, the type

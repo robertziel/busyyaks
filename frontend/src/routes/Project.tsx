@@ -1,6 +1,6 @@
 // One repo: stats, launch bar with live tmux sessions, contribution graph, commits, notes — and the Board tab.
 import { ProjectIcon } from "../components/ProjectIcon";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { apiPost, revalidate, useResource } from "../api";
 import { ProjectBoard } from "../components/Board";
@@ -42,12 +42,12 @@ export function Project() {
   const reloadLive = live.reload;
   // the list the launcher last gave for THIS page: a launcher hiccup answers no sessions, which must not empty the lanes
   // (card 275, heldSessions)
-  const lastGood = useRef<{ key: string; sessions: TmuxSession[] } | null>(null);
-  // written after the commit, never during render: a good answer is shown as is, so the ref is read only on a hiccup
-  useEffect(() => {
-    if (live.data && !live.data.launcher_error) lastGood.current = { key, sessions: live.data.sessions };
-  }, [key, live.data]);
-  const held = heldSessions(live.data, lastGood.current?.key === key ? lastGood.current.sessions : null);
+  const [lastGood, setLastGood] = useState<{ key: string; sessions: TmuxSession[] } | null>(null);
+  // a good answer is shown as is and remembered (state adjusted while rendering), read only on a hiccup
+  if (live.data && !live.data.launcher_error && lastGood?.sessions !== live.data.sessions) {
+    setLastGood({ key, sessions: live.data.sessions });
+  }
+  const held = heldSessions(live.data, lastGood?.key === key ? lastGood.sessions : null);
   const sessionsError = [live.error?.message, held.held].filter((x): x is string => !!x).join(" · ") || null;
   const { busy: stopping, stop } = useStopSessions(slug, () => void reloadLive());
   // the Settings tab's unsaved edits (ProjectRules and ProjectAgents report theirs): leaving the tab would drop them

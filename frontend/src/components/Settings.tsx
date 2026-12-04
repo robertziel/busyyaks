@@ -26,7 +26,11 @@ export function Settings() {
     every: 600_000,
   });
 
-  useEffect(() => setOpen(false), [location.pathname]);
+  const [shownPath, setShownPath] = useState(location.pathname);
+  if (shownPath !== location.pathname) {
+    setShownPath(location.pathname); // a new page closes the menu (state adjusted while rendering)
+    setOpen(false);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -69,8 +73,8 @@ type ViewProps = {
   signOut: string | null; // null: the auth provider has no session to end → no Sign out
   csrf: string;
   update?: string | null; // lib/updates notice: "v1.2.0 available" / "main +3", null = nothing newer known
-  wrap?: RefObject<HTMLDivElement>;
-  btn?: RefObject<HTMLButtonElement>;
+  wrap?: RefObject<HTMLDivElement | null>;
+  btn?: RefObject<HTMLButtonElement | null>;
 };
 
 export function SettingsView({ open, onToggle, email, signOut, csrf, update = null, wrap, btn }: ViewProps) {

@@ -128,10 +128,11 @@ export function ProjectRules({ slug, onUnsaved }: { slug: string; onUnsaved: (n:
   const [refName, setRefName] = useState<Record<string, string>>({});
 
   // the first read becomes the form; a newer one only while nothing is edited (never over the operator's typing)
-  useEffect(() => {
-    if (!data) return;
+  const [seen, setSeen] = useState<ProjectRulesData | null>(null);
+  if (data && data !== seen) {
+    setSeen(data);
     setForm((f) => nextForm(f, data));
-  }, [data]);
+  }
   const take = (d: ProjectRulesData) => setForm(formOf(d));
   const unsaved = form ? changedPaths(form.draft, form.loaded).length : 0;
   // told to the page (it guards the tab switch), and to the browser (a reload / close asks first); 0 again on unmount

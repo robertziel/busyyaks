@@ -34,7 +34,7 @@ async function parse<T>(r: Response): Promise<T> {
     throw new ApiError(401, "not signed in");
   }
   const text = await r.text();
-  let body: unknown = null;
+  let body: unknown;
   try {
     body = text ? JSON.parse(text) : null;
   } catch {

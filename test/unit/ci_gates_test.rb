@@ -61,7 +61,7 @@ class CiGatesTest < Minitest::Test
   def teardown = FileUtils.rm_rf(@dir)
 
   # what a pull prints on a fresh image cache
-  PULL_NOISE = "Unable to find image 'docker:28.5.2-cli' locally\n28.5.2-cli: Pulling from library/docker"
+  PULL_NOISE = "Unable to find image 'docker:29.10.1-cli' locally\n29.10.1-cli: Pulling from library/docker"
 
   def env(path: "#{@bin}:#{ENV.fetch('PATH')}", fail: nil, code: 1, mount: @dir, mount_source: mount, ncpu: 32,
           base: "HEAD~1", read_token: "ghs_#{'s' * 36}", pin: "400000 100000", pin_err: "", pull_fail: nil,
@@ -485,7 +485,7 @@ class CiGatesTest < Minitest::Test
     assert_includes one_run, "--cpus #{cpus} -e CI_RUNNER_CPUS=#{cpus} "
     assert_includes File.read(TEST_SH), %(npx vitest run --maxWorkers="$CI_RUNNER_CPUS"), "N workers, never the host nproc"
     refute_includes one_run, "cpuset", "a quota on no fixed cores (concurrent builds spread over the host)"
-    assert_equal ["run --rm --cpus #{cpus} docker:28.5.2-cli#{PROBE}"], pin_probes
+    assert_equal ["run --rm --cpus #{cpus} docker:29.10.1-cli#{PROBE}"], pin_probes
 
     %w[ruby ruby-pg].each do |stage|
       FileUtils.rm_f("#{@log}.yml")
@@ -524,10 +524,10 @@ class CiGatesTest < Minitest::Test
     dir = full_ci_repo
     _out, err, status = run_in(dir, "scripts/ci/test.sh", "frontend", pin_err: PULL_NOISE, image_missing: "1")
     assert_predicate status, :success?, err
-    assert_includes docker_calls, "pull -q docker:28.5.2-cli"
-    assert_operator docker_calls.index("pull -q docker:28.5.2-cli"), :<, docker_calls.index { _1.end_with?(PROBE) }
+    assert_includes docker_calls, "pull -q docker:29.10.1-cli"
+    assert_operator docker_calls.index("pull -q docker:29.10.1-cli"), :<, docker_calls.index { _1.end_with?(PROBE) }
 
-    ["Unable to find image 'docker:28.5.2-cli' locally", "", "400000"].each do |pin|
+    ["Unable to find image 'docker:29.10.1-cli' locally", "", "400000"].each do |pin|
       FileUtils.rm_f(@log)
       _out, err, status = run_in(dir, "scripts/ci/test.sh", "frontend", pin: pin)
       assert_equal 1, status.exitstatus, pin
@@ -539,7 +539,7 @@ class CiGatesTest < Minitest::Test
     FileUtils.rm_f(@log)
     _out, err, status = run_in(dir, "scripts/ci/test.sh", "frontend", pull_fail: "1", image_missing: "1")
     assert_equal 1, status.exitstatus
-    assert_match "ci: could not pull docker:28.5.2-cli for the CPU-quota probe: Unable to find image", err
+    assert_match "ci: could not pull docker:29.10.1-cli for the CPU-quota probe: Unable to find image", err
     assert_empty pin_probes, "no probe without its image"
     assert_empty docker_runs
   end
@@ -550,7 +550,7 @@ class CiGatesTest < Minitest::Test
     dir = full_ci_repo
     _out, err, status = run_in(dir, "scripts/ci/test.sh", "frontend")
     assert_predicate status, :success?, err
-    assert_includes docker_calls, "image inspect docker:28.5.2-cli"
+    assert_includes docker_calls, "image inspect docker:29.10.1-cli"
     refute(docker_calls.any? { _1.start_with?("pull") }, "no pull of an image already here: #{docker_calls}")
     refute_empty pin_probes
   end

@@ -30,12 +30,10 @@ export function ProjectModels({ slug, onUnsaved }: { slug: string; onUnsaved: (n
   const unsaved = form && loaded && !sameOverrides(form, loaded.overrides) ? 1 : 0;
 
   // the first read becomes the form; a newer one only while nothing is edited
-  useEffect(() => {
-    if (data && (!loaded || (!unsaved && data.revision?.id !== loaded.revision?.id))) {
-      setForm(data.overrides);
-      setLoaded(data);
-    }
-  }, [data, loaded, unsaved]);
+  if (data && (!loaded || (!unsaved && data.revision?.id !== loaded.revision?.id))) {
+    setForm(data.overrides);
+    setLoaded(data);
+  }
   useEffect(() => {
     onUnsaved(unsaved);
     return () => onUnsaved(0);

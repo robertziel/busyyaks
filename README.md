@@ -13,8 +13,8 @@
 [![coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/robertziel/f4d62c00382e99d2952e6185510eeb75/raw/coverage.json)](#tests-and-ci)
 [![branch coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/robertziel/f4d62c00382e99d2952e6185510eeb75/raw/branches.json)](#tests-and-ci)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Ruby 3.4 · Hanami 2.3](https://img.shields.io/badge/ruby%203.4-hanami%202.3-CC342D.svg)](#stack)
-[![React 18](https://img.shields.io/badge/react-18-61DAFB.svg)](#stack)
+[![Ruby 4.0 · Hanami 3.0](https://img.shields.io/badge/ruby%204.0-hanami%203.0-CC342D.svg)](#stack)
+[![React 19](https://img.shields.io/badge/react-19-61DAFB.svg)](#stack)
 [![MCP](https://img.shields.io/badge/MCP-streamable%20HTTP-8A2BE2.svg)](#mcp-tools)
 [![Agent friendly](https://img.shields.io/badge/agent-friendly-8A2BE2.svg)](#hand-it-to-a-coding-agent)
 
@@ -573,7 +573,7 @@ flowchart LR
 
 ### Stack
 
-Hanami 2.3 · Puma · Sequel on SQLite or PostgreSQL · `ruby:3.4.13-slim` · minitest · React 18 + TypeScript + Vite (built in the image's
+Hanami 3.0 · Puma · Sequel on SQLite or PostgreSQL · `ruby:4.0.10-slim` · minitest · React 19 + TypeScript + Vite (built in the image's
 node stage) · vitest.
 
 ### Two layers: the panel and the kanban module
@@ -737,7 +737,7 @@ A deployment is configuration, never code. One place per value; an unknown or mi
 | `DATABASE_ADAPTER` | Keys (`.env`) | What runs |
 |---|---|---|
 | `sqlite` | `SQLITE_BUSY_TIMEOUT_MS` | `data/busyyaks.sqlite3`, nothing else. WAL, every transaction `BEGIN IMMEDIATE` ([`docs/DEPLOY.md`](docs/DEPLOY.md#the-database)) |
-| `postgresql` | `POSTGRES_HOST` · `POSTGRES_PORT` · `POSTGRES_DB` · `POSTGRES_USER` · `POSTGRES_PASSWORD` (the password only in `.env`) · `POSTGRES_LOCK_TIMEOUT_MS` | your server, or the compose `postgres` service: `COMPOSE_PROFILES=postgres`, `POSTGRES_HOST=/data/postgres-run`, `POSTGRES_PORT=5432` (runs as `HOST_UID`, cluster in `data/postgres`, a Unix socket, no network) |
+| `postgresql` | `POSTGRES_HOST` · `POSTGRES_PORT` · `POSTGRES_DB` · `POSTGRES_USER` · `POSTGRES_PASSWORD` (the password only in `.env`) · `POSTGRES_LOCK_TIMEOUT_MS` | your server, or the compose `postgres` service: `COMPOSE_PROFILES=postgres`, `POSTGRES_HOST=/data/postgres-run`, `POSTGRES_PORT=5432` (PostgreSQL 19, runs as `HOST_UID`, cluster in `data/postgres/19/docker`, a Unix socket, no network) |
 
 Every key stays in `.env`; the chosen adapter's must be filled (a missing, empty or unknown value stops every service
 at boot). Switching starts on an empty database, unless you copy it: `bin/db-copy-sqlite-to-postgres` moves a SQLite

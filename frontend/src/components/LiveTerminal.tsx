@@ -27,6 +27,7 @@ type Status = "connecting" | "open" | "ended" | "failed";
 // these; a pane too big for MIN_FONT scrolls — the agent's window is never resized
 const MIN_FONT = 10;
 const MAX_FONT = 14;
+const REFIT = "lt-refit"; // the room changed: the screen is fitted again
 const MAX_FONT_FULL = 16;
 const px = (v: string) => parseFloat(v);
 
@@ -64,8 +65,7 @@ export function LiveTerminal({
   const anchor = useRef<HTMLSpanElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   // the room changed (the page, the dialog, inline ↔ full window) → the font is fitted again
-  const refit = useRef<() => void>(() => undefined);
-  const [room] = useState(() => new ResizeObserver(() => refit.current()));
+  const [room] = useState(() => new ResizeObserver(() => screen.dispatchEvent(new Event(REFIT))));
   useEffect(() => () => room.disconnect(), [room]);
   const slot = useCallback(
     (node: HTMLDivElement | null) => {
@@ -85,6 +85,17 @@ export function LiveTerminal({
   const [asked, setAsked] = useState(false); // a control change sent, the launcher's answer not back yet
   const [note, setNote] = useState<string | null>(null);
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null); // the pane's, once the server said
+  // a new connection (session, socket, retry) starts from nothing: state adjusted while rendering, not in an effect
+  const connection = `${session}\n${socket}\n${attempt}`;
+  const [shownConnection, setShownConnection] = useState(connection);
+  if (shownConnection !== connection) {
+    setShownConnection(connection);
+    setStatus("connecting");
+    setControl(false);
+    setAsked(false);
+    setNote(null);
+    setSize(null);
+  }
   const [fullState, setFull] = useState(false);
   const full = overlay || fullState;
   useLayoutEffect(() => {
@@ -152,19 +163,15 @@ export function LiveTerminal({
     const edge = () => {
       el.dataset.more = el.scrollLeft + el.clientWidth < el.scrollWidth - 1 ? "right" : "none";
     };
-    refit.current = () => {
+    const refit = () => {
       fit();
       edge();
     };
-    refit.current();
+    refit();
+    el.addEventListener(REFIT, refit);
     el.addEventListener("scroll", edge, { passive: true });
     let inControl = false;
     let hello = false;
-    setStatus("connecting");
-    setControl(false);
-    setAsked(false);
-    setNote(null);
-    setSize(null);
 
     const sock = new WebSocket(terminalUrl(window.location, session, socket));
     ws.current = sock;
@@ -178,7 +185,7 @@ export function LiveTerminal({
           term.write(f.screen);
           setSize({ cols: f.cols, rows: f.rows });
           setStatus("open");
-          refit.current();
+          refit();
           break;
         case "output":
           term.write(f.data);
@@ -186,7 +193,7 @@ export function LiveTerminal({
         case "size":
           term.resize(f.cols, f.rows);
           setSize({ cols: f.cols, rows: f.rows });
-          refit.current();
+          refit();
           break;
         case "control":
           inControl = f.on;
@@ -231,7 +238,7 @@ export function LiveTerminal({
       if (inControl && sock.readyState === WebSocket.OPEN) sock.send(inputFrame(keys));
     });
     return () => {
-      refit.current = () => undefined;
+      el.removeEventListener(REFIT, refit);
       el.removeEventListener("scroll", edge);
       typed.dispose();
       sock.onmessage = null;

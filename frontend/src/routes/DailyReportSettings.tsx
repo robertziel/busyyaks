@@ -3,7 +3,7 @@
 // allowlisted entries (config/busyyaks.yml daily_report_runners); the server validates and its refusal is shown
 // verbatim; Save is refused when someone saved in between (409: reload).
 import { Select } from "../components/Select";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { at } from "../lib/format";
@@ -39,15 +39,11 @@ export function DailyReportSettings() {
   );
 
   // a read of a NEWER revision becomes the form while nothing is edited; an edited form keeps its edits
-  useEffect(() => {
-    if (!data) return;
-    const id = data.revision?.id ?? null;
-    if (draft === null || base === undefined || (!dirty && (id ?? 0) > (base ?? 0))) {
-      setDraft(toDraft(data));
-      setBase(id);
-      setLoadedFrom(data);
-    }
-  }, [data, draft, base, dirty]);
+  if (data && (draft === null || base === undefined || (!dirty && (data.revision?.id ?? 0) > (base ?? 0)))) {
+    setDraft(toDraft(data));
+    setBase(data.revision?.id ?? null);
+    setLoadedFrom(data);
+  }
 
   if (loading) return <Loading what={t("daily.what")} />;
   if (error && !data) return <ErrorState error={error} what={t("daily.what")} retry={reload} />;

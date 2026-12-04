@@ -4,7 +4,7 @@
 // service (seconds + the duration in words + the .env name each replaced), Save / Discard with the reason Save is off,
 // the revisions kept. The server validates; its refusal is shown verbatim at the field it names, else beside Save.
 // Someone saved in between (409) → the newer revision is offered, the edits stay until it is loaded.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { ago, at } from "../lib/format";
@@ -115,20 +115,20 @@ export function RuntimeSettings() {
 
   // the first read becomes the form; a NEWER one becomes it while nothing is edited, or when Reload / a 409 asked —
   // an edited form nobody asked to move keeps its base, and Save stays off until it is rebased or discarded
-  useEffect(() => {
-    if (!data) return;
+  // (state adjusted while rendering)
+  if (data) {
     if (draft === null || !loadedFrom) {
       setDraft(toDraft(data));
       setLoadedFrom(data);
-      return;
+    } else {
+      const newer = data.revision.id > loadedFrom.revision.id;
+      const dirty = changedKeys(draft, toDraft(loadedFrom)).length > 0;
+      if (newer && (!dirty || wantRebase)) {
+        rebaseOnto(data, loadedFrom, draft);
+        setWantRebase(false);
+      } else if (wantRebase && !refreshing) setWantRebase(false);
     }
-    const newer = data.revision.id > loadedFrom.revision.id;
-    const dirty = changedKeys(draft, toDraft(loadedFrom)).length > 0;
-    if (newer && (!dirty || wantRebase)) {
-      rebaseOnto(data, loadedFrom, draft);
-      setWantRebase(false);
-    } else if (wantRebase && !refreshing) setWantRebase(false);
-  }, [data, draft, loadedFrom, wantRebase, refreshing, rebaseOnto]);
+  }
 
   if (loading) return <Loading what={t("runtime.what")} />;
   if (error && !data) return <ErrorState error={error} what={t("runtime.what")} retry={reload} />;

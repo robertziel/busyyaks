@@ -78,7 +78,7 @@ export type Keymap = Record<ActionId, Binding>;
 // the stored choices: {map} (nothing stored, or storage blocked: none), or {error} when what is stored is no JSON object
 type Raw = { map: Record<string, unknown>; error: string | null };
 function readRaw(s: Storage | null): Raw {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = s ? s.getItem(KEYMAP_KEY) : null;
   } catch {

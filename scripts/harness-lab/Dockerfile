@@ -1,8 +1,8 @@
 # The real agent CLIs, pinned, for the harness contract tests (card 585; OpenCode and Pi: card 747): each runs against
 # the scripted mock model in this same container, with no network at run time (docker run --network none).
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS node
 
-FROM ruby:3.4.13-slim
+FROM ruby:4.0.10-slim
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm

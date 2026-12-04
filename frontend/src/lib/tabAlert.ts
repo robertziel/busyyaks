@@ -74,8 +74,6 @@ function draw(fresh: number): void {
 
 // `data` = the widget's latest /api/waiting read (null = none yet or failed: the alert keeps its last state)
 export function useNewWaitingAlert(data: Waiting | null): void {
-  const latest = useRef<Waiting | null>(null);
-  latest.current = data;
   const shown = useRef(-1);
 
   // the widget leaving the page takes its alert with it
@@ -84,8 +82,7 @@ export function useNewWaitingAlert(data: Waiting | null): void {
   useEffect(() => {
     const env: AlertEnv = { read: () => get(SEEN_KEY), write: keep, looking, draw };
     const run = () => {
-      const w = latest.current;
-      if (w) shown.current = alertPass(w, env, shown.current);
+      if (data) shown.current = alertPass(data, env, shown.current);
     };
     run();
     const onStorage = (e: StorageEvent) => {

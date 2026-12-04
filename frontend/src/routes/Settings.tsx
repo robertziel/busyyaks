@@ -3,7 +3,7 @@
 // settings. The server validates (the engine + the allowlist) and its refusal is shown verbatim; Save is refused when
 // someone saved in between (409: reload).
 import { Select } from "../components/Select";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { at } from "../lib/format";
@@ -119,14 +119,11 @@ export function Settings() {
 
   // a read of a NEWER revision (first load, Reload, another tab's save) becomes the form while nothing is edited;
   // an edited form keeps its edits and shows the stale marker instead
-  useEffect(() => {
-    if (!data) return;
-    if (draft === null || base === null || (!dirty && data.revision.id > base)) {
-      setDraft(toDraft(data.doc));
-      setBase(data.revision.id);
-      setLoaded(data.doc);
-    }
-  }, [data, draft, base, dirty]);
+  if (data && (draft === null || base === null || (!dirty && data.revision.id > base))) {
+    setDraft(toDraft(data.doc));
+    setBase(data.revision.id);
+    setLoaded(data.doc);
+  }
 
   if (loading) return <Loading what={tr("agents.what")} />;
   if (error && !data) return <ErrorState error={error} what={tr("agents.what")} retry={reload} />;

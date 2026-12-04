@@ -302,11 +302,11 @@ services:
   # the test service's PostgreSQL: data on tmpfs, durability off (a test server), one database per parallel worker
   # (test/support/test_databases.rb creates and drops them; the superuser has CREATEDB)
   test-postgres:
-    image: postgres:16.10-alpine
+    image: postgres:19.0-alpine
     profiles: [test]
     network_mode: bridge
     restart: "no"
-    tmpfs: ["/var/lib/postgresql/data"]
+    tmpfs: ["/var/lib/postgresql"]
     environment: { POSTGRES_DB: busyyaks, POSTGRES_USER: postgres, POSTGRES_PASSWORD: test }
     command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500"]
     healthcheck: { test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"], interval: 1s, timeout: 5s, retries: 60 }
@@ -314,17 +314,28 @@ services:
   # DATABASE_ADAPTER=postgresql without a server of your own: .env COMPOSE_PROFILES=postgres (every `docker compose up`
   # then starts it first, the app services wait for it to be healthy), POSTGRES_HOST=/data/postgres-run,
   # POSTGRES_PORT=5432 and a POSTGRES_DB / USER / PASSWORD of your choice (the image creates them on its first start).
-  # It runs as HOST_UID like the app: ./data/postgres (the cluster) and ./data/postgres-run (its socket) are created by
-  # that user before the first start (`mkdir -p data/postgres data/postgres-run`). No network: the app services reach
-  # the socket through their ./data mount, and every login needs the password (--auth-local=scram-sha-256).
+  # It runs as HOST_UID like the app: ./data/postgres and ./data/postgres-run (its socket) are created by that user
+  # before the first start (`mkdir -p data/postgres data/postgres-run`). No network: the app services reach the socket
+  # through their ./data mount, and every login needs the password (--auth-local=scram-sha-256).
+  # The cluster is data/postgres/<major>/docker (the image's PGDATA since PostgreSQL 18; a major upgrade = a new empty
+  # cluster beside the old one, filled by pg_restore: docs/DEPLOY.md § Upgrading PostgreSQL). A cluster of the old
+  # layout (PG_VERSION directly in data/postgres, PostgreSQL 17 and older here) stops the start, named: the image would
+  # otherwise create an empty cluster beside it and the app would migrate a blank database.
   postgres:
-    image: postgres:16.10-alpine
+    image: postgres:19.0-alpine
     profiles: [postgres]
     user: "${HOST_UID:?}:${HOST_GID:?}"
     network_mode: none
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
-    command: ["postgres", "-c", "listen_addresses="]
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        if [ -f /var/lib/postgresql/PG_VERSION ]; then
+        echo "postgres: data/postgres holds a PostgreSQL $$(cat /var/lib/postgresql/PG_VERSION) cluster in the old layout;
+        this image is PostgreSQL $$PG_MAJOR. Dump it and restore into a new cluster: docs/DEPLOY.md § Upgrading PostgreSQL" >&2;
+        exit 1; fi; exec docker-entrypoint.sh postgres -c listen_addresses=
     environment:
       # `?`, not `:?`: compose reads this service on a SQLite deployment too, where these are empty (the image refuses
       # an empty password when the profile is started)
@@ -333,7 +344,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD?}
       POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      - ./data/postgres:/var/lib/postgresql
       - ./data/postgres-run:/var/run/postgresql
     healthcheck: { test: ["CMD", "pg_isready", "-q", "-h", "/var/run/postgresql", "-U", "${POSTGRES_USER?}"], interval: 10s, timeout: 5s, retries: 5 }
 

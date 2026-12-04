@@ -85,8 +85,13 @@ export function Layout() {
   // new page → top (back/forward keep the browser's position); drawer closes
   useEffect(() => {
     if (navType === NavigationType.Push && !location.hash) window.scrollTo(0, 0);
-    setDrawer(false);
   }, [location.pathname, location.hash, navType]);
+  const page = `${location.pathname}${location.hash}\n${navType}`;
+  const [shownPage, setShownPage] = useState(page);
+  if (shownPage !== page) {
+    setShownPage(page);
+    setDrawer(false);
+  }
 
   useEffect(() => {
     document.body.classList.toggle("agents-open", drawer);

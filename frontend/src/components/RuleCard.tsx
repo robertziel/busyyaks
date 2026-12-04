@@ -39,10 +39,17 @@ export function RuleCard(p: RuleCardProps) {
   // rendered by the server when Preview shows
   const own = !p.changed && !!p.html;
   const text = p.value;
+  const fetching = p.open && tab === "preview" && !own && !!text.trim();
+  const sig = `${p.open}\n${tab}\n${own}\n${text}`;
+  const [sigSeen, setSigSeen] = useState(sig);
+  if (sigSeen !== sig) {
+    // a new render is asked for: the last one is gone until the answer comes (state adjusted while rendering)
+    setSigSeen(sig);
+    if (fetching) setPreview(null);
+  }
   useEffect(() => {
-    if (!p.open || tab !== "preview" || own || !text.trim()) return;
+    if (!fetching) return;
     let live = true;
-    setPreview(null);
     apiPost<{ html: string }>("/api/markdown", { body: stripFront(text) }).then(
       (r) => live && setPreview(r),
       (err: unknown) => live && setPreview({ error: err instanceof Error ? err.message : String(err) }),
@@ -50,7 +57,7 @@ export function RuleCard(p: RuleCardProps) {
     return () => {
       live = false;
     };
-  }, [p.open, tab, own, text]);
+  }, [fetching, sig, text]);
   const body = `${p.id}-body`;
   const fill = p.size.max > 0 ? Math.min(1, p.size.n / p.size.max) : 1;
   return (

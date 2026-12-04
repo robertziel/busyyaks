@@ -119,7 +119,9 @@ function useBox(voice: Voice, id: string) {
     };
   }, [boxes, changed, id]);
   const now = useRef(voice.listening);
-  now.current = voice.listening;
+  useEffect(() => {
+    now.current = voice.listening;
+  }, [voice.listening]);
   const onDictating = useCallback(
     (on: boolean) => {
       if (on) for (const other of now.current) if (other !== id) boxes.get(other)?.current?.toggle();
@@ -134,16 +136,23 @@ type Edits = {
   put: (d: Draft) => void;
   drop: (d: Draft) => void;
   voice: Voice;
-  fresh: MutableRefObject<string | null>; // the editor just opened takes the focus; one kept from before does not
+  fresh: string | null; // the editor just opened takes the focus; one kept from before does not
+  setFresh: (id: string | null) => void;
 };
 
 function usePr(card: number, url: string) {
   const [pr, setPr] = useState<PrData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
+  // a new read (another PR, a retry) starts without the last error: state adjusted while rendering
+  const read = `${card}\n${url}\n${tries}`;
+  const [shownRead, setShownRead] = useState(read);
+  if (shownRead !== read) {
+    setShownRead(read);
+    setError(null);
+  }
   useEffect(() => {
     const stop = new AbortController();
-    setError(null);
     apiGet<PrData>(`/api/cards/${card}/pr?url=${encodeURIComponent(url)}`, stop.signal).then(setPr, (e: unknown) => {
       if (!stop.signal.aborted) setError(message(e));
     });
@@ -184,7 +193,7 @@ function PrPreview({ card, url, label, by, agent, typeOf, onClose }: PreviewProp
     // the dialog opens on its title, not on its first button (GitHub drew a focus ring as if pressed)
     heading.current?.focus();
   }, []);
-  const fresh = useRef<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const voice = useVoice();
   const { dictation } = useKanbanHost();
   const edits = useMemo<Edits>(
@@ -196,9 +205,10 @@ function PrPreview({ card, url, label, by, agent, typeOf, onClose }: PreviewProp
         })),
       drop: (d) => setReview((r) => ({ ...r, drafts: r.drafts.filter((x) => !same(x, d)) })),
       fresh,
+      setFresh,
       voice,
     }),
-    [setReview, voice],
+    [setReview, fresh, voice],
   );
   const busy = voice.listening.size > 0;
   return (
@@ -363,7 +373,7 @@ function FileDiff({ file, index, head, review, edits }: FileProps) {
   const start = useCallback(
     (side: Side, line: number, quote: string) => {
       const id = crypto.randomUUID();
-      edits.fresh.current = id;
+      edits.setFresh(id);
       edits.put({ id, path: file.path, side, line, quote, body: "", head, text: "" });
     },
     [edits, file.path, head],
@@ -439,10 +449,11 @@ function Editor({ draft, edits, onDone }: { draft: Draft; edits: Edits; onDone: 
   const { handle, onDictating } = useBox(edits.voice, draft.id);
   const listening = edits.voice.listening.has(draft.id);
   const text = draft.text ?? "";
-  const focus = useRef(edits.fresh.current === draft.id); // read once: the editor just opened takes the focus
+  const [focus] = useState(edits.fresh === draft.id); // read once: the editor just opened takes the focus
+  const { fresh, setFresh } = edits;
   useEffect(() => {
-    if (edits.fresh.current === draft.id) edits.fresh.current = null;
-  }, [edits, draft.id]);
+    if (fresh === draft.id) setFresh(null);
+  }, [fresh, setFresh, draft.id]);
   const save = () => {
     if (!text.trim()) return;
     edits.put({ ...draft, body: text.trim(), text: null });
@@ -467,7 +478,7 @@ function Editor({ draft, edits, onDone }: { draft: Draft; edits: Edits; onDone: 
         ariaLabel={t("prv.comment")}
         placeholder={t("prv.comment")}
         rows={3}
-        autoFocus={focus.current}
+        autoFocus={focus}
         dictate
         dictateToggle={handle}
         onDictatingChange={onDictating}
@@ -528,7 +539,7 @@ function DraftBox({ draft, edits, where = false }: { draft: Draft; edits: Edits;
               ref={edit}
               className="btn small"
               onClick={() => {
-                edits.fresh.current = draft.id;
+                edits.setFresh(draft.id);
                 edits.put({ ...draft, text: draft.body });
               }}
             >

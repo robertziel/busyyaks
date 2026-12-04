@@ -3,6 +3,7 @@
 ENV["HANAMI_ENV"] ||= "test"
 require "hanami/prepare"
 require "minitest/autorun"
+require "minitest/mock" # Object#stub: minitest 6 ships it in the minitest-mock gem
 require "busyyaks/store"
 require_relative "support/sign_in"
 require_relative "support/hanami_app"

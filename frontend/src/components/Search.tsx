@@ -162,16 +162,25 @@ export function Search() {
   }, [open]);
 
   // debounced fetch, the previous one aborted
-  useEffect(() => {
-    const s = q.trim();
-    if (!open || !s || s.startsWith(">")) {
+  const query = q.trim();
+  const idle = !open || !query || query.startsWith(">");
+  const asked = `${open}\n${q}`;
+  const [seenAsk, setSeenAsk] = useState(asked);
+  if (seenAsk !== asked) {
+    // a new ask: nothing to look up clears the answer, a lookup is busy until it comes (state adjusted while rendering)
+    setSeenAsk(asked);
+    if (idle) {
       setData(null);
       setErr(null);
       setBusy(false);
-      return;
+    } else {
+      setBusy(true);
     }
+  }
+  useEffect(() => {
+    if (idle) return;
+    const s = query;
     const ctl = new AbortController();
-    setBusy(true);
     const timer = window.setTimeout(() => {
       apiGet<SearchData>(`/api/search?q=${encodeURIComponent(s)}`, ctl.signal).then(
         (d) => {
@@ -190,7 +199,7 @@ export function Search() {
       ctl.abort();
       window.clearTimeout(timer);
     };
-  }, [q, open]);
+  }, [query, idle]);
 
   // groups shown: Top Hit, Pages, then the server's groups
   const recentItems = useMemo(() => (open ? recent() : []), [open]);
@@ -228,7 +237,11 @@ export function Search() {
     () => groups.flatMap((g) => g.items.map((item, i) => ({ group: g.key, item, id: `sr-${g.key}-${i}` }))),
     [groups],
   );
-  useEffect(() => setActive(0), [q, data]);
+  const [seenRows, setSeenRows] = useState({ q, data });
+  if (seenRows.q !== q || seenRows.data !== data) {
+    setSeenRows({ q, data });
+    setActive(0);
+  }
   const cur = rows[Math.min(active, rows.length - 1)];
 
   useEffect(() => {

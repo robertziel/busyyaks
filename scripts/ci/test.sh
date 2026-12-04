@@ -10,7 +10,7 @@
 #                                 then a smoke over the compose `postgres` profile (socket volume, scram, HOST_UID)
 #   scripts/ci/test.sh frontend   the SPA: npm ci → tsc --noEmit → eslint (0 warnings, src/vendor included) →
 #                                 prettier --check (every TS/TSX/JS/CSS/JSON file in the repo, the vendored engine
-#                                 included) → vitest run, in node:22-bookworm-slim
+#                                 included) → vitest run, in node:26-bookworm-slim
 #   scripts/ci/test.sh lint       RuboCop over the whole tree (scripts/lint/rubocop; .rubocop.yml = Cookpad's guide), then
 #                                 ShellCheck -S style over every shell script, found by shebang (scripts/lint/shellcheck)
 #   scripts/ci/test.sh audit      dependency advisories: bundle-audit check --update (Gemfile.lock, in the
@@ -23,7 +23,7 @@
 #                                 the installers), then the README Quickstart replayed without Ruby
 #                                 (scripts/ci/quickstart-test, in the docker CLI image)
 #                                 on the OLDEST host Ruby they support (HOST_RUBY_IMAGE = Busyyaks::CLI::MIN_RUBY):
-#                                 a construct newer than that passes the suite's Ruby 3.4 and breaks on the host
+#                                 a construct newer than that passes the suite's Ruby 4.0 and breaks on the host
 #   scripts/ci/test.sh distros    the host-side tests on Ubuntu 24.04 · Debian 13 · Fedora 42 · Alpine 3.22, each distro's
 #                                 own packaged Ruby and /bin/sh, no locale set (scripts/ci/host-distros)
 #   scripts/ci/test.sh install    busyyaks installed FOR REAL on SQLite (install-pg: PostgreSQL) on a disposable machine
@@ -104,8 +104,8 @@ for key in CI_RUNNER_CPUS CI_FLAKE_REPEATS; do
   [[ "${!key}" =~ ^[1-9][0-9]*$ ]] || { echo "ci: $RUNNER_ENV: $key must be a positive integer (is '${!key}')" >&2; exit 1; }
 done
 CPU_QUOTA="$((CI_RUNNER_CPUS * 100000)) 100000"   # what cgroup v2 cpu.max reads in a container given --cpus N
-COMPOSE_IMAGE=docker:28.5.2-cli      # carries the compose plugin (the Jenkins controller's docker CLI has none)
-NODE_IMAGE=node:22-bookworm-slim     # the Dockerfile's frontend stage
+COMPOSE_IMAGE=docker:29.10.1-cli      # carries the compose plugin (the Jenkins controller's docker CLI has none)
+NODE_IMAGE=node:26-bookworm-slim     # the Dockerfile's frontend stage
 GITLEAKS_IMAGE=zricethezav/gitleaks:v8.30.1
 HOST_RUBY_IMAGE=ruby:3.2.3-slim      # Busyyaks::CLI::MIN_RUBY's version (test/unit/cli_test.rb asserts they agree)
 # the standalone tests of what runs on the host (none requires test_helper: no app, no gems): scripts/ci/host-tests, the
@@ -281,7 +281,7 @@ pg_compose_smoke() {
   cat > "tmp/ci/$name/compose.ci.yml" <<YML
 services:
   postgres:
-    volumes: ["./tmp/ci/$name/data/postgres:/var/lib/postgresql/data", "./tmp/ci/$name/data/postgres-run:/var/run/postgresql"]
+    volumes: ["./tmp/ci/$name/data/postgres:/var/lib/postgresql", "./tmp/ci/$name/data/postgres-run:/var/run/postgresql"]
   test:
     image: busyyaks:$name
     user: "$(id -u):$(id -g)"

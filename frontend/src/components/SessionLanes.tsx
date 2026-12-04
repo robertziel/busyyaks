@@ -505,8 +505,9 @@ function Menu({ label, head, items }: { label: string; head?: string; items: Ite
   // the menu is a portal into <body>, fixed at its trigger (menuPosition) — inside the lanes' card (its
   // backdrop-filter = a stacking context) the board painted over it. Placed again on every scroll / resize.
   const [at, setAt] = useState<MenuPos | null>(null);
+  if (!open && at !== null) setAt(null); // closed: no place (state adjusted while rendering)
   useLayoutEffect(() => {
-    if (!open) return setAt(null);
+    if (!open) return;
     const place = () => {
       const b = btn.current?.getBoundingClientRect();
       const pop = list.current?.getBoundingClientRect();

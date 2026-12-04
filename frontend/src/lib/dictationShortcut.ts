@@ -22,7 +22,7 @@ const store = (): Storage | null => {
 };
 
 export function readShortcut(s: Storage | null = store()): ShortcutState {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = s ? s.getItem(STORE_KEY) : null;
   } catch {
@@ -30,7 +30,7 @@ export function readShortcut(s: Storage | null = store()): ShortcutState {
   }
   if (raw === null) return { combo: DEFAULT_SHORTCUT, stored: false, error: null };
   if (raw === "none") return { combo: null, stored: true, error: null };
-  let parsed: unknown = null;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {

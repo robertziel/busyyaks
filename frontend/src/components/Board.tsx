@@ -108,7 +108,7 @@ export function ProjectBoard({ slug }: { slug: string }) {
   const navigate = useNavigate();
   // the engine wants (path) => void; BrowserRouter's navigate returns nothing to await. Stable, so the engine's host memo holds.
   const go = useCallback((path: string) => void navigate(path), [navigate]);
-  const api = useMemo(busyyaksKanbanApi, []);
+  const [api] = useState(busyyaksKanbanApi);
   const [shortcut, setShortcut] = useState(() => readShortcut().combo);
   useEffect(() => {
     const on = () => setShortcut(readShortcut().combo);

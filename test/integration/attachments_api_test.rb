@@ -158,6 +158,19 @@ class AttachmentsApiTest < Minitest::Test
     end
   end
 
+  # Hanami 3 refuses (406) a request whose Accept names none of the action's formats: an <img> / <video> / download
+  # link sends what a browser sends, never application/json
+  def test_a_browser_fetches_an_attachment_with_its_own_accept
+    a = upload("shot.png", PNG)["attachment"]
+    ["image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8", "video/webm,video/*;q=0.9,*/*;q=0.5",
+     "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",].each do |accept|
+      [a["url"], a["download_url"]].each do |url|
+        get url, {}, "HTTP_ACCEPT" => accept
+        assert_equal 200, last_response.status, "#{url} with Accept: #{accept}"
+      end
+    end
+  end
+
   def test_a_webm_plays_inline_and_downloads
     w = upload("rec.webm", WEBM)["attachment"]
     assert_equal ["video/webm", true], w.values_at("content_type", "video")

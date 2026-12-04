@@ -126,7 +126,7 @@ chmod +x "$work/bin/fill"
 # the clone line is stood in for (the clone exists), EDITOR is the fill. The compose line runs for real.
 quickstart() {
   sed -n '/^<!-- quickstart:start/,/^<!-- quickstart:end -->/p' "$co/README.md" | sed '1,/^```bash$/d; /^```$/,$d' > "$work/block.sh"
-  head -n 1 "$work/block.sh" | grep -Eq '^git clone [^ ]+ && cd busyyaks$' \
+  grep -Eq '^git clone [^ ]+ && cd busyyaks$' <<<"$(head -n 1 "$work/block.sh")" \
     || fail "the Quickstart block's first line is not 'git clone <url> && cd busyyaks'"
   grep -q '^docker compose up ' "$work/block.sh" || fail "the Quickstart block has no 'docker compose up' line"
   { echo "cd '$co'"; sed 1d "$work/block.sh"; } > "$work/run.sh"
