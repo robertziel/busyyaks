@@ -11,6 +11,7 @@ require "json"
 require "etc"
 require "yaml"
 require "base64"
+require_relative "../support/host_program"
 
 # bin/launcher's `attach` op, the launcher itself run as a process in a sandbox checkout with a stub tmux:
 # the tmux CLIENT it spawns in a PTY is the stub's `attach-session`, which prints a screen and echoes each line typed
@@ -24,7 +25,8 @@ require "base64"
 class LauncherAttachTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   BOOT_SECONDS = 60
-  COPY = %w[bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml config/harnesses.yml].freeze
+  COPY = %w[docker-compose.yml bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
+            config/harnesses.yml].freeze
   INVOCATIONS = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__)).dig("launch", "commands")
 
   def setup
@@ -54,7 +56,7 @@ class LauncherAttachTest < Minitest::Test
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
-      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "scopes" => nil }
+      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil }
     ))
   end
 
@@ -159,8 +161,7 @@ class LauncherAttachTest < Minitest::Test
     @log = File.join(@base, "launcher.log")
     # started from inside a tmux pane (TMUX set), as a launcher run by hand is: no tmux call may act relative to it
     env = { "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "TMUX" => "/tmp/tmux-1/default,1,0", "TMUX_PANE" => "%0" }
-    @pid = Process.spawn(env, RbConfig.ruby, File.join(@co, "bin/launcher"),
-                         %i[out err] => [@log, "w"])
+    @pid = Process.spawn(*HostProgram.command(env, @co, "launcher", base: @base), %i[out err] => [@log, "w"])
     sock = File.join(@base, "run/launcher.sock")
     Wait.for(-> { "the launcher's socket: #{File.read(@log)}" }, seconds: BOOT_SECONDS, every: 0.1) do
       flunk "the launcher exited: #{File.read(@log)}" if Process.waitpid(@pid, Process::WNOHANG)

@@ -90,8 +90,6 @@ x-app: &app
     GIT_CONFIG_KEY_10: protocol.ftps.allow
     GIT_CONFIG_VALUE_10: never
     GIT_NO_LAZY_FETCH: "1"
-    TEAM_TERMINAL_URL: ${TEAM_TERMINAL_URL:?}
-    SSH_ATTACH_TEMPLATE: ${SSH_ATTACH_TEMPLATE:?}
     ATTACHMENTS_DIR: /data/attachments
     # the deployment's own additions (card #752), in ./custom of the checkout (git-ignored; mounted read-only into web
     # alone, the service that renders pages: x-custom below — in every other service the two dirs are absent = none):
@@ -275,8 +273,6 @@ services:
       PUBLIC_HOST: example.org   # rack-test's default Host (test/unit/host_guard_test.rb covers the refusals); each card's `url` in the kanban MCP tools (lib/busyyaks/dashboard_url.rb)
       PROJECTS_MOUNT: /projects
       PROJECTS_ROOT: /host/projects   # the host side of the mount a gitdir: line may name (test/unit/git_read_test.rb)
-      TEAM_TERMINAL_URL: "https://term.test/code/#s={session}&sock={socket}"
-      SSH_ATTACH_TEMPLATE: "ssh -t box tmux attach -t {session}"
       TZ: UTC
       BUSYYAKS_CONFIG: /app/test/fixtures/busyyaks.yml
       KANBAN_CONFIG: /app/test/fixtures/kanban.yml   # the suite's host (two launchers); no_kanban_code_test checks the example

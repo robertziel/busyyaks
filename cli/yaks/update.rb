@@ -41,6 +41,7 @@ module Busyyaks
         settings = load_settings(ctx)
         git = git_for(ctx)
         return checked(ctx, Updates.check(settings, git: git, now: Clock.now), json: json) if check_only
+        packaged!(ctx)
 
         state = ctx.dotenv_values("LAUNCHER_STATE_DIR").fetch("LAUNCHER_STATE_DIR")
         raise Refused,
@@ -53,6 +54,13 @@ module Busyyaks
           lock.close
         end
       rescue Updates::Refused => e
+        raise Refused, e.message
+      end
+
+      # Updates.packaged! as the CLI's refusal (exit 1, its words)
+      def packaged!(ctx)
+        Busyyaks::Updates.packaged!(ctx.env)
+      rescue Busyyaks::Updates::Refused => e
         raise Refused, e.message
       end
 
@@ -127,6 +135,11 @@ module Busyyaks
           # the new version's secrets in .env (one it added is written, nothing set is touched) — before the backup, whose
           # `docker compose` already reads the new compose file (a `${KEY:?}` it requires)
           step("setup", undo: back) { run!("bin/setup secrets", File.join(@ctx.home, "bin", "setup"), "secrets") }
+          # the new version's config/busyyaks.yml read by its own launcher, after its secrets are written (a key it now
+          # requires, e.g. launch.tmux): refused here, the checkout goes back — not at `up`, which has no undo
+          step("config", undo: back) do
+            run!("bin/launcher --check", RbConfig.ruby, File.join(@ctx.home, "bin", "launcher"), "--check")
+          end
           step("build", undo: back) { run!("docker build", "docker", "build", "-t", built, @ctx.home) }
           # the image the running stack started from, named before anything replaces it (and a failed inspect is undone
           # like the backup: the checkout back, nothing tagged)

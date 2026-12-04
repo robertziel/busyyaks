@@ -222,8 +222,9 @@ class LauncherRulesTest < Minitest::Test
     refute_includes src, "Open3.capture3(env, *git,"
     # the one other git on the host it starts: `bin/yaks update` (card 536) — git on busyyaks's OWN checkout, every
     # call with Updates::GIT_ENV and the preflight (updates_test); bin/yaks is spawned only as `update`
-    yaks = src.scan(/File\.join\(ROOT, "bin", "yaks"\), ("\w+")/).flatten
-    assert_equal ['"update"'], yaks.uniq
+    # (Home.command: the checkout's Ruby or the packaged binary, card 777)
+    yaks = src.scan(/Busyyaks::Home\.command\(__dir__, ROOT, "yaks"\), ("\w+")/).flatten
+    assert_equal ['"update"', '"update"'], yaks
     refute_match(/"bin\/yaks"/, src)
   end
 

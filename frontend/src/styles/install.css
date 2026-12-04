@@ -1,0 +1,156 @@
+/* Settings → Install (routes/InstallSettings.tsx, card 777): every .env value, grouped. Skin tokens only
+   (lib/installCss.test.ts): Light, Dark and any skin file hold. A row = the key + what it is | its value; a phone
+   stacks them. Every track may shrink, so a 390 px phone never scrolls sideways. */
+.inst {
+  max-width: 920px;
+  min-width: 0;
+}
+.inst-meta {
+  margin: -8px 0 14px;
+  font-size: 13px;
+}
+.inst-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.inst-group h2,
+.inst-plan h2 {
+  margin: 0;
+}
+.inst-rows {
+  display: grid;
+  min-width: 0;
+}
+.inst-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 14px;
+  align-items: start;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.inst-row:first-child {
+  border-top: 0;
+}
+.inst-key {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.inst-key code {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.inst-key small,
+.inst-val small {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.inst-val {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.inst-val input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.inst-row.fixed .inst-ro {
+  color: var(--ink-faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.inst-secret label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.inst-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+.inst-secret .mono {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+/* the footer: the checked plan, the refusal, Check / Apply — stays in view while the groups scroll, above the
+   fixed bottom strip (the repo label and the waiting widget: the page's --ww-clear + --ww-raise, waiting.css) */
+.inst-foot {
+  position: sticky;
+  bottom: calc(var(--ww-clear) + var(--ww-raise) + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.inst-plan dl {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-ctl-sm);
+  background: var(--mat-fill-2);
+  font-size: 12px;
+}
+.inst-plan dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.inst-plan dt {
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.inst-plan dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.inst-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inst-why,
+.inst-last,
+.inst-note {
+  margin: 0;
+  font-size: 13px;
+}
+.inst-warn {
+  margin: 0;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* a refused check / a failed apply, the launcher's words verbatim */
+.inst-fail {
+  margin: 0;
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  /* a phone: the footer is the page's last block, never a bar over the rows */
+  .inst-foot {
+    position: static;
+  }
+  .inst-row,
+  .inst-plan dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -674,8 +674,18 @@ export function sessionMenuItems(l: LaneSession, busy: string | null, stop: (n: 
       href: s.claude_url ?? undefined,
       off: s.claude_url ? undefined : t("lanes.noRemote"),
     },
-    { label: t("lanes.copyIterm"), icon: "⧉", copy: s.ssh_attach },
-    { label: t("lanes.openExternal"), icon: "↗", href: s.terminal_url },
+    {
+      label: t("lanes.copyIterm"),
+      icon: "⧉",
+      copy: s.ssh_attach ?? undefined,
+      off: s.ssh_attach ? undefined : t("lanes.noLinks"),
+    },
+    {
+      label: t("lanes.openExternal"),
+      icon: "↗",
+      href: s.terminal_url ?? undefined,
+      off: s.terminal_url ? undefined : t("lanes.noLinks"),
+    },
     { label: t("lanes.copyTmux"), icon: "⧉", copy: `tmux attach -t ${s.name}` },
     {
       label: busy === s.name ? t("lanes.stopping") : t("lanes.stop"),

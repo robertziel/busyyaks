@@ -6,7 +6,8 @@ Description=busyyaks host launcher (tmux sessions, new/clone repos)
 [Service]
 WorkingDirectory=__DIR__
 Environment=PATH=__PATH__
-ExecStart=__RUBY__ __DIR__/bin/launcher
+__ENV__
+ExecStart=__EXEC__
 Restart=always
 RestartSec=5
 # The first `tmux new-session` the launcher runs starts the box's tmux SERVER inside this unit's cgroup, so the

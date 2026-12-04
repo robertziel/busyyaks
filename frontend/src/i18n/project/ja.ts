@@ -138,6 +138,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "lanes.copyRefused": "コピーできません",
   "lanes.openClaude": "Claude アプリで開く",
   "lanes.noRemote": "Remote Control セッションなし (--remote-control なしで起動、または Hermes)",
+  "lanes.noLinks": "セッションリンクがまだありません: 設定 → ターミナル で設定してください",
   "lanes.copyIterm": "iTerm の attach をコピー",
   "lanes.openExternal": "外部ターミナルで開く",
   "lanes.copyTmux": "tmux attach をコピー",

@@ -13,6 +13,7 @@ class LaunchTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
   include HanamiApp
+  include HanamiDb
   include JsonApi
   include SignIn
 
@@ -409,6 +410,9 @@ class LaunchTest < Minitest::Test
 
   def test_agents_groups_by_project_and_shows_teams
     fake_launcher
+    Busyyaks::TerminalSettings.save!(db, doc: { "terminal_url" => "https://term.test/#s={session}",
+                                                "ssh_attach" => "ssh -t box tmux attach -t {session}", },
+                                     base: nil, author: "t")
     j = api(:get, "/api/agents")
     assert_equal 200, last_response.status
     assert_equal ["group/repo", nil], j["groups"].map { |g| g["slug"] }

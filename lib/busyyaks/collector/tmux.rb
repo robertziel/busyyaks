@@ -25,8 +25,11 @@ module Busyyaks
 
       # runner: (argv, stdin, seconds) → [out, err, ok]; a tmux that cannot be run → err starting with NOT_RUNNABLE; one
       # still running after `seconds` → killed, err = timed_out(seconds)
-      def initialize(dir:, uid:, runner:, timeout:)
+      # program: config/busyyaks.yml launch.tmux (LauncherRules.tmux!), the same tmux the launcher runs
+      def initialize(dir:, uid:, runner:, timeout:, program:)
         raise ArgumentError, "tmux timeout must be a positive Integer" unless timeout.is_a?(Integer) && timeout.positive?
+
+        @program = program
 
         @dir = dir
         @uid = uid
@@ -80,7 +83,7 @@ module Busyyaks
       def run(label, *args, stdin: nil)
         raise ArgumentError, "bad tmux socket #{label.inspect}" unless label.to_s.match?(LABEL)
 
-        @runner.call(["tmux", "-S", File.join(@dir, label), *args], stdin, @timeout)
+        @runner.call([@program, "-S", File.join(@dir, label), *args], stdin, @timeout)
       end
     end
   end

@@ -79,3 +79,21 @@ A pull request is reviewed once `scripts/ci/test.sh all` is green. Stages, paral
 - A pull request fills in the [template](.github/PULL_REQUEST_TEMPLATE.md): what, why (the real case behind it), what
   was verified and what was not, and a visual where it helps — the screenshots of any visible change (desktop and
   phone width, light and dark skin when the colours change), taken on a demo or test stack.
+
+## Releases
+
+`install.sh` installs a release tag and downloads its platform's two files + `SHA256SUMS` from that GitHub release.
+Each release carries both Linux platforms, each built from the tagged commit on a host of that CPU with Docker
+(`scripts/build-binary` builds for the CPU it runs on), and ONE `SHA256SUMS` holding all four lines (`install.sh`
+checks only its own platform's two):
+
+```bash
+git checkout vX.Y.Z && scripts/build-binary dist/x86_64   # on an x86_64 host
+git checkout vX.Y.Z && scripts/build-binary dist/arm64    # on an arm64 host
+# then, with both dirs in one place:
+cat dist/x86_64/SHA256SUMS dist/arm64/SHA256SUMS > dist/SHA256SUMS
+gh release upload vX.Y.Z dist/x86_64/busyyaks-linux-x86_64 dist/x86_64/tmux-linux-x86_64 \
+  dist/arm64/busyyaks-linux-arm64 dist/arm64/tmux-linux-arm64 dist/SHA256SUMS
+```
+
+A release without a platform's files cannot be installed there with `install.sh` (it stops naming the missing file).

@@ -9,6 +9,7 @@ class IconsApiTest < Minitest::Test
   include DBReset
   include Rack::Test::Methods
   include HanamiApp
+  include HanamiDb
   include SignIn
 
   def setup
@@ -45,13 +46,23 @@ class IconsApiTest < Minitest::Test
     assert_equal 404, last_response.status
   end
 
+  LINKS = { "terminal_url" => "https://term.test/code/#s={session}&sock={socket}",
+            "ssh_attach" => "ssh -t box tmux attach -t {session}", }.freeze
+
   def test_terminal_url_template
+    Busyyaks::TerminalSettings.save!(db, doc: LINKS, base: nil, author: "t")
     assert_equal "https://term.test/code/#s=widgets_13&sock=default", Busyyaks::API.terminal_url("widgets_13")
     assert_equal "https://term.test/code/#s=a%20b&sock=s2", Busyyaks::API.terminal_url("a b", "s2")
   end
 
   def test_ssh_attach_quotes_the_session_name
+    Busyyaks::TerminalSettings.save!(db, doc: LINKS, base: nil, author: "t")
     assert_equal "ssh -t box tmux attach -t a\\;\\ rm", Busyyaks::API.ssh_attach("a; rm")
+  end
+
+  def test_no_links_saved_is_nil_never_a_guess
+    assert_nil Busyyaks::API.terminal_url("widgets_13")
+    assert_nil Busyyaks::API.ssh_attach("widgets_13")
   end
 
   def test_requires_sign_in

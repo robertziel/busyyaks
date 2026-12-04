@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# busyyaks: the one host program of an install (card #777) — the entry point of the packaged binary (tebako: Ruby and
+# these files in one executable, scripts/build-binary), and the same from a checkout (`ruby bin/busyyaks …`).
+#
+#   busyyaks launcher [args]    bin/launcher   (tmux, session starts, the socket the services call)
+#   busyyaks collector [args]   bin/collector  (agent state off tmux + /proc)
+#   busyyaks yaks [args]        bin/yaks       (the command line; `busyyaks yaks help`)
+#   busyyaks env KEY...         bin/env        (the installers' .env reader: `export KEY='value'` lines)
+#
+# The binary needs BUSYYAKS_HOME (the install: .env, config/, docker-compose.yml) — lib/busyyaks/home.rb; from a
+# checkout the checkout is the install.
+PROGRAMS = %w[launcher collector yaks env].freeze
+
+program = ARGV.shift
+unless PROGRAMS.include?(program)
+  warn "usage: busyyaks #{PROGRAMS.join(' | ')} [args]"
+  exit 2
+end
+$PROGRAM_NAME = "busyyaks #{program}"
+load File.join(__dir__, program)

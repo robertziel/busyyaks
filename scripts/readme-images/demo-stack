@@ -182,6 +182,7 @@ ci:
 launch:
   trusted_paths: []
   start_seconds: 30
+  tmux: tmux
   scopes: null # the stage's launcher container runs no systemd user manager
   commands:
     # the stand-in agent (scripts/readme-images/agent, readme-agent on the launcher image's PATH): seed.js makes it
@@ -225,10 +226,8 @@ POSTGRES_USER=
 POSTGRES_PASSWORD=
 POSTGRES_LOCK_TIMEOUT_MS=
 GITHUB_WEBHOOK_SECRET=
-TEAM_TERMINAL_URL="https://terminal.example.com/#s={session}&sock={socket}"
 CLAUDE_SESSIONS_DIR=$w/session-records
 CLAUDE_SESSION_URL="https://claude.example.com/{id}"
-SSH_ATTACH_TEMPLATE="ssh -t box.example.com tmux attach -t {session}"
 ATTACHMENT_MAX_BYTES=26214400
 ATTACHMENT_TYPES=image/png,image/jpeg,image/webp
 GIT_READ_TIMEOUT_SECONDS=30
@@ -281,6 +280,9 @@ YML
   compose "$w" up -d --no-build web
   for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$README_DEMO_WEB_PORT/up" >/dev/null 2>&1 && break; sleep 1; done
   curl -fsS "http://127.0.0.1:$README_DEMO_WEB_PORT/up" >/dev/null || { compose "$w" logs web >&2; die "web never answered /up"; }
+  # the two session links every agent row shows (Settings → Terminal, card 777)
+  printf 'terminal_url: "https://terminal.example.com/#s={session}&sock={socket}"\nssh_attach: "ssh -t box.example.com tmux attach -t {session}"\n' \
+    | compose "$w" exec -T web bin/terminal-settings import >/dev/null || die "the session links were refused"
   # the notifier: pings, the watch pass, and the session dialogs it turns into questions on the cards
   # the writer: a board's shape is saved through it (seed.js gives a demo board the local-repo workflow)
   compose "$w" up -d --no-build mcp scanner notifier writer

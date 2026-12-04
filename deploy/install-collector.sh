@@ -8,20 +8,19 @@ dir=$(cd "$(dirname "$0")/.." && pwd)
 command -v systemctl >/dev/null || { echo "systemctl not on PATH: the collector is a systemd --user unit" >&2; exit 1; }
 systemctl --user show-environment >/dev/null 2>&1 \
   || { echo "no systemd user manager for $(id -un) (systemctl --user fails): log in through a session, or loginctl enable-linger" >&2; exit 1; }
-for c in ruby tmux; do
-  command -v "$c" >/dev/null || { echo "$c not on PATH: bin/collector needs ruby (3.x) and tmux" >&2; exit 1; }
-done
+# the checkout's Ruby, or install.sh's packaged binary (BUSYYAKS_BIN): prog, render_unit
+. "$dir/deploy/host-program.sh"
 [ -f "$dir/.env" ] || { echo "$dir/.env missing: cp .env.example .env and fill it (README Quickstart)" >&2; exit 1; }
 [ -f "$dir/config/busyyaks.yml" ] || { echo "$dir/config/busyyaks.yml missing: cp config/busyyaks.example.yml" >&2; exit 1; }
 # the collector's own start checks (agents.collector set, its dir private and outside every container mount): one definition
-ruby "$dir/bin/collector" --check || exit 1
-snapshot=$(ruby -ryaml -e 'puts YAML.safe_load_file(ARGV[0]).dig("agents", "collector", "snapshot")' "$dir/config/busyyaks.yml")
-ruby=$(command -v ruby); tmux=$(command -v tmux)
-path="$(dirname "$tmux"):$(dirname "$ruby"):/usr/local/bin:/usr/bin:/bin"
+# (its ok line: `bin/collector: ok · <snapshot> · <read socket> · families …` — the snapshot path read from it)
+check=$(prog collector --check) || exit 1
+snapshot=$(printf '%s\n' "$check" | awk -F ' · ' '/^bin\/collector: ok · / { print $2 }')
+[ -n "$snapshot" ] || { echo "bin/collector --check printed no snapshot path: $check" >&2; exit 1; }
+printf '%s\n' "$check"
+path=$(unit_path "")
 dest=~/.config/systemd/user; mkdir -p "$dest"
-sed_value() { printf '%s' "$1" | sed -e 's/[\\&#]/\\&/g'; }
-sed -e "s#__DIR__#$(sed_value "$dir")#g" -e "s#__RUBY__#$(sed_value "$ruby")#" -e "s#__PATH__#$(sed_value "$path")#" \
-  "$dir/deploy/busyyaks-collector.service" >"$dest/busyyaks-collector.service"
+render_unit "$dir/deploy/busyyaks-collector.service" collector "$path" >"$dest/busyyaks-collector.service"
 # the snapshot's mtime (ns) before this start: only a snapshot written AFTER it proves this collector runs
 mtime() { if [ -f "$snapshot" ]; then date -r "$snapshot" +%s%N; else echo 0; fi; }
 before=$(mtime)

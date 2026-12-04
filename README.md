@@ -189,9 +189,30 @@ deploy/install-launcher.sh       # the launcher reads the collector's paths at i
 
 ---
 
+## Install
+
+One command, on Linux (x86_64 or arm64) with Docker (+ compose), `git`, `curl`, systemd and the `claude` CLI — no Ruby, no tmux,
+no Node on the host:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/robertziel/busyyaks/main/install.sh | sh -s -- --projects-root ~/projects
+```
+
+| step | what `install.sh` does |
+|---|---|
+| 1 | the release's source → `~/.local/share/busyyaks` (`--dir`), at the latest release (`--version`) |
+| 2 | `libexec/busyyaks` (launcher, collector, `yaks`: one executable with its own Ruby) + `libexec/tmux` (static), checked against the release's `SHA256SUMS` |
+| 3 | `bin/setup --projects-root …`: secrets, host paths — nothing left to fill; `launch.tmux` = the bundled tmux |
+| 4 | `docker compose up` (the image builds here, a few minutes the first time) |
+| 5 | the collector + launcher as systemd user units, `~/.local/bin/yaks` |
+
+Run it again to update — `yaks update` refuses on such an install (the binary and the checkout move together). macOS:
+no binary built yet (it refuses, naming the platform) — use the Quickstart. The checksums come from the same
+release over https: they catch a broken download, not a tampered release (the releases are not signed yet).
+
 ## Quickstart
 
-Host Ruby is not needed for these steps ([Requirements](#requirements)). Each one stops with the reason and the fix
+From a checkout. Host Ruby is not needed for these steps ([Requirements](#requirements)). Each one stops with the reason and the fix
 when something is missing; run the next only once the previous succeeded.
 
 <!-- quickstart:start (scripts/ci/quickstart-test replays this block in a container without Ruby) -->
@@ -200,12 +221,15 @@ git clone https://github.com/robertziel/busyyaks && cd busyyaks
 
 # copies .env.example → .env, config/busyyaks.example.yml → config/busyyaks.yml and config/kanban.example.yml →
 # config/kanban.yml (an existing file is kept), writes the secrets that are empty (SESSION_SECRET, MCP_TOKEN,
-# MCP_REPORT_TOKEN) and HOST_UID / HOST_GID, then lists the values left to fill
+# MCP_REPORT_TOKEN), HOST_UID / HOST_GID and the host paths (LAUNCHER_RUN_DIR = ~/.local/state/busyyaks/run,
+# GIT_EXCLUDES_FILE = git's global ignore file), then lists the values left to fill — only PROJECTS_ROOT (or pass it:
+# bin/setup --projects-root ~/projects, and nothing is left)
 bin/setup
 
-# fill what bin/setup listed — PROJECTS_ROOT, GIT_EXCLUDES_FILE (your global git excludes; none → touch an empty
-# file), LAUNCHER_RUN_DIR, TEAM_TERMINAL_URL, SSH_ATTACH_TEMPLATE — each explained above its line (GitHub is optional:
-# Settings → Git hosts, after the start); groups 4-6 of .env work as shipped (SQLite, ports 8080 / 8081)
+# fill PROJECTS_ROOT (the directory that holds your git repos); every value is explained above its line (GitHub and
+# the session links are set after the start: Settings → Git hosts, Hello's Links step); groups 4-6 of .env work as
+# shipped (SQLite, ports 8080 / 8081); once it runs, Settings → Install changes any of them (checked, applied, rolled
+# back on failure) — no editor needed
 $EDITOR .env
 
 # every value compose requires set, HOST_UID = you, PROJECTS_ROOT a real directory; creates ./data and
@@ -731,7 +755,7 @@ A deployment is configuration, never code. One place per value; an unknown or mi
 
 | File | Holds |
 |---|---|
-| `.env` (from [`.env.example`](.env.example)) | wiring and secrets: ports, `PROJECTS_ROOT`, the host user the containers run as (`HOST_UID`/`HOST_GID`), timezone, session secret, `MCP_TOKEN`, GitHub login and token, attachment limits (the services' timing is Settings → Runtime, in the database). Compose uses `${VAR:?}`, so a missing value stops it. |
+| `.env` (from [`.env.example`](.env.example)) | edited on **Settings → Install** once the dashboard runs (the launcher checks, applies and rolls back; secrets only rotated). Wiring and secrets: ports, `PROJECTS_ROOT`, the host user the containers run as (`HOST_UID`/`HOST_GID`), timezone, session secret, `MCP_TOKEN`, GitHub login and token, attachment limits (the services' timing is Settings → Runtime, in the database). Compose uses `${VAR:?}`, so a missing value stops it. |
 | `config/busyyaks.yml` (from [`config/busyyaks.example.yml`](config/busyyaks.example.yml)) | repo roots and search depth, your remotes and author emails, the history window, `reap_protect` (sessions "Clear idle" never stops), `auth` ([Sign-in](#sign-in)), `agents` ([Agent sessions](#agent-sessions)), optional `engines:` and `daily_report_runners` (the runners Settings → Daily report may pick; a bad one stops the scanner and github services at boot and fails the `daily_report_config` tool). |
 | `config/engines.yml` (committed) | the coding-agent engine names a collector reports → sidebar label + behaviour family (`claude` · `hermes`); `engines:` in `config/busyyaks.yml` adds or relabels. |
 | `config/kanban.yml` (from [`config/kanban.example.yml`](config/kanban.example.yml); the file `KANBAN_CONFIG` names) | the kanban module's host settings: concurrency caps, theme, the handoff / approval gates, the review loop. Not the launchers and agent types: they are rows in the database, edited on **Settings → Agents & launchers** (the header's cog). |
@@ -755,8 +779,6 @@ Some `.env` values point at tools outside busyyaks; every one is required:
 
 | Key | What to put there |
 |---|---|
-| `TEAM_TERMINAL_URL` | a web terminal that opens a tmux session (`{session}`, `{socket}`); behind the board's **Terminal** links. Required, no example value: without such a tool, the dashboard's own URL (each session's live screen is the board session strip's **Open terminal** and a card's **Terminals**) |
-| `SSH_ATTACH_TEMPLATE` | the command the **iTerm** button copies, e.g. `ssh -t your-host tmux attach -t {session}` |
 | `CLAUDE_SESSIONS_DIR` · `CLAUDE_SESSION_URL` | where Claude Code keeps its live session records, and the Remote Control URL (`{id}`) behind the **Claude** links |
 
 Comments and answers are typed only into panes whose engine is in the `claude` family; for any other pane the
@@ -773,6 +795,9 @@ Sign-in is a pluggable **auth provider**, chosen in `config/busyyaks.yml` `auth`
 |---|---|
 | `{ provider: none, allow_unauthenticated: true }` (the shipped example) | no sign-in: every request is the operator (shown as `operator`); no sign-out. The opt-in key is required (`provider: none` alone stops the boot) and every boot logs `*** AUTH DISABLED … ***`. Keep the dashboard on localhost or behind your own SSH tunnel; never behind a public proxy ([`docs/DEPLOY.md`](docs/DEPLOY.md)) |
 | `{ provider: <dir>, <settings…> }` | a custom provider: `<dir>` (e.g. `auth/myidp`) holds `provider.rb`, a `Busyyaks::Auth::Provider` subclass; the block's other keys are its settings. How to write one: [`docs/AUTH.md`](docs/AUTH.md) |
+
+Every signed-in user is the operator: besides the board and the launches, that is Settings → Install (the install's
+`.env`: ports, cookie flags, `PUBLIC_HOST`, secret rotation — [`docs/DEPLOY.md`](docs/DEPLOY.md) § Install settings).
 
 
 The MCP endpoint does not use sign-in: it takes a bearer token (`MCP_TOKEN`), listens on `127.0.0.1` only, and should
@@ -917,13 +942,10 @@ The repo is built to be worked on by agents. A prompt to start from:
 ```text
 Set up busyyaks (this repo) on this machine and get its tests green.
 1. Read README.md, AGENTS.md (the repo's conventions) and .env.example.
-2. Run bin/setup (copies .env.example and the two config examples, writes the secrets and HOST_UID/HOST_GID, lists
-   what is left), then fill .env and the configs for this box (launch.commands: the invocations an agent launcher may
+2. Run bin/setup --projects-root <dir holding my repos> (copies .env.example and the two config examples, writes the
+   secrets, HOST_UID/HOST_GID and the host paths), then check .env and the configs for this box (launch.commands: the invocations an agent launcher may
    be, as in the example; the launchers themselves are set on Settings → Agents & launchers):
-   PROJECTS_ROOT = <dir holding my repos>,
-   TEAM_TERMINAL_URL + SSH_ATTACH_TEMPLATE (ask me: they point at my own tools / host name);
    keep `auth: { provider: none, allow_unauthenticated: true }` (localhost) and `agents: { collector: none }` unless I name a collector.
-   LAUNCHER_RUN_DIR = ~/.local/state/busyyaks/run written out (persistent; outside this checkout and PROJECTS_ROOT).
    Ask me for anything you cannot fill.
 3. Run scripts/ci/test.sh all (Docker only; install nothing on the host) and report pass/fail counts.
 4. bin/setup check && docker compose up -d --build --wait web mcp scanner github notifier writer;

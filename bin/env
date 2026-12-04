@@ -10,10 +10,12 @@ Encoding.default_external = Encoding::UTF_8
 # A malformed .env, or a KEY missing or empty → exit 1 naming it; nothing is printed.
 #   vars=$(bin/env MCP_HOST MCP_HOST_PORT MCP_TOKEN) && eval "$vars"
 require_relative "../lib/busyyaks/env_file"
+require_relative "../lib/busyyaks/home"
 
 abort "usage: bin/env KEY..." if ARGV.empty?
 begin
-  puts Busyyaks::EnvFile.shell_exports(Busyyaks::EnvFile.read(File.expand_path("../.env", __dir__)), ARGV)
-rescue Busyyaks::EnvFile::Invalid => e
+  # the install's .env: this checkout's, or BUSYYAKS_HOME's when packaged (`busyyaks env`, card 777)
+  puts Busyyaks::EnvFile.shell_exports(Busyyaks::EnvFile.read(File.join(Busyyaks::Home.root(__dir__), ".env")), ARGV)
+rescue Busyyaks::EnvFile::Invalid, Busyyaks::Home::Missing => e
   abort e.message
 end

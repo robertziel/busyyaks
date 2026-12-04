@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The host side of an install as two files (card #777), built in Docker only — no Ruby, no compiler on the host:
+#
+#   scripts/build-binary <out-dir> [<out-dir as the Docker daemon's host sees it>]
+#
+# The second path only when this script runs inside a container talking to the host's daemon (CI: scripts/ci/test.sh
+# binary passes host_path's answer); bind mounts are resolved by the daemon. The build's scratch dir is <out-dir>/.build.
+#
+#   <out-dir>/busyyaks-linux-<arch>   tebako: Ruby 3.3 + bin/busyyaks, bin/{launcher,collector,yaks}, cli/, lib/, the
+#                                     vendored engine's Ruby and config/*.yml in one static executable
+#                                     (`busyyaks launcher | collector | yaks`, BUSYYAKS_HOME = the install)
+#   <out-dir>/tmux-linux-<arch>       tmux, statically linked (musl, libevent, ncurses): config/busyyaks.yml launch.tmux
+#   <out-dir>/SHA256SUMS              those two files' lines (a release joins each platform's: install.sh checks its own two)
+#
+# <arch> = the host's CPU: x86_64, or arm64 (uname -m aarch64 / arm64). The images are multi-arch manifests pinned by
+# digest, so the same pins build on either.
+#
+# Everything it builds from is pinned here: the images by digest, tebako's gem version, the Ruby it packs, tmux's
+# release tarball by sha256. The packed files are this checkout's COMMITTED tree (git archive HEAD): an uncommitted
+# edit never ships. tebako's packaging environment (~8 min the first time) is kept in the docker volume
+# $TEBAKO_VOLUME; a run after that presses in under a minute.
+#
+# Linux only: tebako builds for the OS and CPU it runs on, so each arch is built on a host of that arch (CI: the binary
+# stage on an amd64 and an arm64 agent) and macOS on a Mac.
+set -euo pipefail
+
+TEBAKO_IMAGE=ghcr.io/tamatebako/tebako-ubuntu-20.04@sha256:9671219d4cc4cfade2948f533c1151ee38fe9d0084f7ec3ae3678c1b1a69bba2
+TEBAKO_GEM_VERSION=0.15.9
+TEBAKO_RUBY=3.3.7
+TEBAKO_VOLUME=busyyaks-tebako-$TEBAKO_GEM_VERSION-$TEBAKO_RUBY
+ALPINE_IMAGE=alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+TMUX_VERSION=3.5a
+TMUX_SHA256=16216bd0877170dfcc64157085ba9013610b12b082548c7c9542cc0103198951
+# what the binary holds, from the committed tree
+PACKED=(bin/busyyaks bin/launcher bin/collector bin/yaks bin/env cli lib vendor/agents_kanban/ruby/lib config)
+
+[ "$#" -eq 1 ] || [ "$#" -eq 2 ] || { echo "usage: $0 <out-dir> [<out-dir on the daemon's host>]" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+out=$(mkdir -p "$1" && cd "$1" && pwd)
+host_out=${2:-$out}
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) platform=linux-x86_64 ;;
+  Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
+  *) echo "build-binary: no Linux build for $(uname -s) $(uname -m) (x86_64, arm64)" >&2; exit 1 ;;
+esac
+
+work=$out/.build hwork=$host_out/.build
+[ ! -e "$work" ] || { echo "build-binary: $work exists (an earlier run's scratch): remove it first" >&2; exit 1; }
+# the containers write as root: their files go with a container, then the dir
+trap 'docker run --rm -v "$hwork":/w "$ALPINE_IMAGE" sh -c "rm -rf /w/* /w/.[!.]*" >/dev/null 2>&1; rm -rf "$work"' EXIT
+mkdir -p "$work/app" "$work/tmux"
+git archive --format=tar HEAD "${PACKED[@]}" | tar -x -C "$work/app"
+# config/*.yml only: what the programs read beside their code (engines, harnesses, presets, templates); never a
+# deployment's file (busyyaks.yml / kanban.yml are git-ignored, so not in the archive anyway)
+find "$work/app/config" -mindepth 1 ! -name '*.yml' -exec rm -rf {} +
+
+# tmux: the release tarball checked against its pin, built static in alpine, stripped
+docker run --rm -v "$hwork/tmux":/out "$ALPINE_IMAGE" sh -euc '
+  apk add -q build-base libevent-dev libevent-static ncurses-dev ncurses-static bison curl >/dev/null
+  cd /tmp && curl -fsSL -o t.tgz "https://github.com/tmux/tmux/releases/download/'"$TMUX_VERSION"'/tmux-'"$TMUX_VERSION"'.tar.gz"
+  echo "'"$TMUX_SHA256"'  t.tgz" | sha256sum -c - >/dev/null
+  tar xzf t.tgz && cd "tmux-'"$TMUX_VERSION"'"
+  ./configure --enable-static >/dev/null && make -j"$(nproc)" >/dev/null && strip tmux
+  ./tmux -V | grep -qx "tmux '"$TMUX_VERSION"'"
+  cp tmux /out/tmux'
+
+# busyyaks: tebako press (the packaging environment set up once per volume)
+docker volume create "$TEBAKO_VOLUME" >/dev/null
+docker run --rm -v "$TEBAKO_VOLUME":/root/.tebako -v "$hwork":/w -w /w "$TEBAKO_IMAGE" bash -euc '
+  gem install -q --no-document tebako -v '"$TEBAKO_GEM_VERSION"' >/dev/null
+  tebako=$(gem contents tebako -v '"$TEBAKO_GEM_VERSION"' | grep "/exe/tebako$")
+  [ -d /root/.tebako/deps/stash_'"$TEBAKO_RUBY"' ] || "$tebako" setup -R '"$TEBAKO_RUBY"' >/w/setup.log 2>&1 \
+    || { tail -40 /w/setup.log >&2; exit 1; }
+  "$tebako" press -R '"$TEBAKO_RUBY"' -m fat -r app -e bin/busyyaks -o busyyaks >/w/press.log 2>&1 \
+    || { tail -40 /w/press.log >&2; exit 1; }'
+
+install -m 0755 "$work/busyyaks" "$out/busyyaks-$platform"
+install -m 0755 "$work/tmux/tmux" "$out/tmux-$platform"
+(cd "$out" && sha256sum "busyyaks-$platform" "tmux-$platform" > SHA256SUMS)
+cat "$out/SHA256SUMS"

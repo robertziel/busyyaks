@@ -136,8 +136,12 @@ module Busyyaks
     # secret in it would be one `git add -A` away. → the backup's path.
     def write_env!(env_path, root, stamp:, backup_dir:)
       text = File.read(env_path)
-      out = rewrite_env(text, root, path: env_path)
-      backup = File.join(backup_dir, "env.bak-projects-root-#{stamp}")
+      replace_with_backup!(env_path, text, rewrite_env(text, root, path: env_path),
+                           File.join(backup_dir, "env.bak-projects-root-#{stamp}"))
+    end
+
+    # .env replaced by out, text (what it held) kept at backup first → backup
+    def replace_with_backup!(env_path, text, out, backup)
       File.open(backup, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |f| f.write(text) }
       begin
         replace!(env_path, out)
@@ -169,8 +173,8 @@ module Busyyaks
       ["docker", "compose", "--project-directory", checkout, "up", "-d", "--wait", "--no-build", *SERVICES]
 
     # the last apply, as recorded in the launcher's state dir: nil = never applied
-    def state(dir)
-      file = File.join(dir, STATE_FILE)
+    def state(dir, name: STATE_FILE)
+      file = File.join(dir, name)
       File.exist?(file) ? JSON.parse(File.read(file)) : nil
     end
 
@@ -187,13 +191,14 @@ module Busyyaks
                  "note" => "the record was not finished: the launcher #{done ? 'runs on' : 'does not run on'} #{last['to']}")
     end
 
-    def record!(dir, data)
-      f = Tempfile.create(["projects-root", ".json.tmp"], dir)
+    # name: the record's file (STATE_FILE; Settings → Install's apply keeps its own, InstallSettings::STATE_FILE)
+    def record!(dir, data, name: STATE_FILE)
+      f = Tempfile.create(["env-apply", ".json.tmp"], dir)
       begin
         f.write(JSON.generate(data))
         f.close
         File.chmod(0o600, f.path)
-        File.rename(f.path, File.join(dir, STATE_FILE))
+        File.rename(f.path, File.join(dir, name))
       ensure
         f.close unless f.closed?
         FileUtils.rm_f(f.path)

@@ -120,6 +120,12 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         <Link className="settings-link" to="/settings/git-hosts">
           {t("settings.gitHosts")}
         </Link>
+        <Link className="settings-link" to="/settings/terminal">
+          {t("settings.terminal")}
+        </Link>
+        <Link className="settings-link" to="/settings/install">
+          {t("settings.install")}
+        </Link>
         <Link className="settings-link" to="/settings/dictation">
           {t("settings.dictation")}
         </Link>

@@ -219,7 +219,7 @@ r.values_at("ok", "unsupported", "error")
   # one collector per dir: a second one is refused before it touches the live socket, which still answers
   def test_a_second_collector_is_refused
     log = File.join(@base, "second.log")
-    pid = Process.spawn(@env, RbConfig.ruby, File.join(@co, "bin/collector"), %i[out err] => [log, "w"])
+    pid = Process.spawn(*HostProgram.command(@env, @co, "collector", base: @base), %i[out err] => [log, "w"])
     _, st = Process.wait2(pid)
     refute st.success?
     assert_match(/another collector runs at #{Regexp.escape(@coll)} \(.*collector.lock is locked\): stop it first/,

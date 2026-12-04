@@ -14,6 +14,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, apiGet, apiPost, invalidate, useResource } from "../api";
 import { CopyChip } from "../components/Copy";
 import { GitHosts } from "../components/GitHosts";
+import { TerminalLinks } from "../components/TerminalLinks";
 import { SkinSwitch, skinName } from "../components/Skin";
 import { LangSwitch } from "../components/Lang";
 import { ErrorState } from "../components/States";
@@ -52,6 +53,7 @@ import {
   type StepKey,
 } from "../lib/hello";
 import { GIT_HOSTS_KEY, summaryLine, type GitHostsData } from "../lib/gitHosts";
+import { TERMINAL_KEY, type TerminalSettingsData } from "../lib/terminalLinks";
 import { markSetupDone } from "../lib/setupGate";
 import { useTitle } from "../lib/title";
 import { t, tx } from "../i18n/hello";
@@ -246,6 +248,18 @@ export function Language({ unsaved }: { unsaved: boolean }) {
         <span className="muted">{t("lang.note")}</span>
       </div>
       <LangSwitch refusal={unsaved ? t("lang.unsavedAgents") : null} />
+    </section>
+  );
+}
+
+// the session links (card 777): each points at the operator's own tool / host, so nothing is shipped — until saved a
+// session row shows no Terminal / iTerm link (the Summary says so)
+function Links() {
+  return (
+    <section className="hello-step">
+      <StepHeading>{stepLabel("links")}</StepHeading>
+      <p className="muted">{t("links.note")}</p>
+      <TerminalLinks flat />
     </section>
   );
 }
@@ -1242,6 +1256,7 @@ export function ReadyFacts({
   summary,
   harnesses,
   gitHost,
+  links,
   checks = data.checks,
   firstRun = false,
   onEdit = null,
@@ -1250,6 +1265,7 @@ export function ReadyFacts({
   summary: Summary;
   harnesses?: { data?: HarnessesData; error?: ApiError } | null;
   gitHost?: { data?: GitHostsData; error?: ApiError };
+  links?: { data?: TerminalSettingsData; error?: ApiError };
   checks?: Check[];
   firstRun?: boolean;
   onEdit?: ((s: StepKey) => void) | null;
@@ -1288,6 +1304,25 @@ export function ReadyFacts({
               t("facts.checking")
             )}
             {edit("git")}
+          </dd>
+        </>
+      )}
+      {links !== undefined && (
+        <>
+          <dt>{t("facts.links")}</dt>
+          <dd>
+            {links.data ? (
+              links.data.doc ? (
+                <code>{links.data.doc.ssh_attach}</code>
+              ) : (
+                <span className="hello-warn">{t("facts.linksNone")}</span>
+              )
+            ) : links.error ? (
+              <span className="hello-bad">{t("facts.unavailable", { error: links.error.message })}</span>
+            ) : (
+              t("facts.checking")
+            )}
+            {edit("links")}
           </dd>
         </>
       )}
@@ -1370,6 +1405,7 @@ export function Hello() {
   const { data, error, reload, refreshing } = useResource<SetupData>(KEY);
   const hr = useResource<HarnessesData>(HARNESSES);
   const gh = useResource<GitHostsData>(GIT_HOSTS_KEY);
+  const tl = useResource<TerminalSettingsData>(TERMINAL_KEY);
   const [saved, setSaved] = useState<AgentSettingsData | null>(null);
   const [draft, setDraftState] = useState<(Draft & { rev: number }) | null>(null);
   const [saveState, setSaveState] = useState<SaveState>({
@@ -1625,6 +1661,7 @@ export function Hello() {
             )}
             {step === "projects" && <Projects data={data} />}
             {step === "git" && <GitHost />}
+            {step === "links" && <Links />}
             {step === "agents" && (
               <Agents
                 agents={agents}
@@ -1662,6 +1699,7 @@ export function Hello() {
                   summary={summary}
                   harnesses={{ data: detect.data, error: detect.error }}
                   gitHost={{ data: gh.data, error: gh.error }}
+                  links={{ data: tl.data, error: tl.error }}
                   checks={checks}
                   firstRun={firstRun}
                   onEdit={go}

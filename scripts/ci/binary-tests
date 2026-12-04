@@ -1,0 +1,16 @@
+#!/bin/sh
+# scripts/ci/test.sh binary, inside the test container: every test file that starts a host program
+# (test/support/host_program.rb) — run with BUSYYAKS_BIN = the packaged binary. One rake run per file (TEST takes one
+# file or a plain glob); every file runs, and the run fails naming each red one.
+set -u
+[ -x "${BUSYYAKS_BIN:?scripts/ci/binary-tests: BUSYYAKS_BIN is not set}" ] || { echo "binary-tests: $BUSYYAKS_BIN is not an executable" >&2; exit 1; }
+bundle exec hanami db migrate > /dev/null || exit 1
+files=$(grep -l 'HostProgram\|launcher_case\|collector_sandbox' test/integration/*_test.rb)
+[ -n "$files" ] || { echo "binary-tests: no test file starts a host program" >&2; exit 1; }
+red=
+for f in $files; do
+  echo "== $f"
+  bundle exec rake test TEST="$f" || red="$red $f"
+done
+[ -z "$red" ] || { echo "binary-tests: red:$red" >&2; exit 1; }
+echo "binary-tests: $(echo "$files" | wc -l) files green against $BUSYYAKS_BIN"

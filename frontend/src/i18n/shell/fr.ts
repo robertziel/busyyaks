@@ -31,6 +31,8 @@ export const fr: Translation<typeof en, "fr"> = {
   "settings.appearance": "Apparence",
   "settings.runtime": "Exécution",
   "settings.gitHosts": "Hôtes Git",
+  "settings.terminal": "Terminal",
+  "settings.install": "Installation",
   "settings.dictation": "Dictée",
   "settings.shortcuts": "Raccourcis",
   "settings.updates": "Mises à jour",

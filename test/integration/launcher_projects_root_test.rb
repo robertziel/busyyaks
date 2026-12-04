@@ -9,6 +9,7 @@ require "socket"
 require "json"
 require "etc"
 require "yaml"
+require_relative "../support/host_program"
 
 # bin/launcher's projects dir ops (card 532), the launcher itself run as a process in a sandbox checkout with a stub
 # `docker`: browse lists a host dir, plan checks a new PROJECTS_ROOT, apply rewrites .env, runs compose and exits so
@@ -16,7 +17,8 @@ require "yaml"
 class LauncherProjectsRootTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   BOOT_SECONDS = 60
-  COPY = %w[bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml config/harnesses.yml].freeze
+  COPY = %w[docker-compose.yml bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
+            config/harnesses.yml].freeze
   INVOCATIONS = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__)).dig("launch", "commands")
 
   def setup
@@ -69,7 +71,8 @@ class LauncherProjectsRootTest < Minitest::Test
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
-      "launch" => { "trusted_paths" => trusted, "commands" => INVOCATIONS, "start_seconds" => 30, "scopes" => nil }
+      "launch" => { "trusted_paths" => trusted, "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux",
+                    "scopes" => nil, }
     ))
   end
 
@@ -91,7 +94,7 @@ class LauncherProjectsRootTest < Minitest::Test
   def start
     @log = File.join(@base, "launcher.log")
     env = { "PATH" => "#{@bin}:/usr/local/bin:/usr/bin:/bin", "HOME" => @base }
-    @pid = Process.spawn(env, RbConfig.ruby, File.join(@co, "bin/launcher"), %i[out err] => [@log, "w"])
+    @pid = Process.spawn(*HostProgram.command(env, @co, "launcher", base: @base), %i[out err] => [@log, "w"])
     sock = File.join(@base, "run/launcher.sock")
     Wait.for(-> { "the launcher's socket: #{File.read(@log)}" }, seconds: BOOT_SECONDS, every: 0.1) do
       flunk "the launcher exited: #{File.read(@log)}" if Process.waitpid(@pid, Process::WNOHANG)

@@ -40,6 +40,8 @@ const pages = (): SearchItem[] => [
       ["settings.dailyReport", "/settings/daily-report"],
       ["settings.runtime", "/settings/runtime"],
       ["settings.gitHosts", "/settings/git-hosts"],
+      ["settings.terminal", "/settings/terminal"],
+      ["settings.install", "/settings/install"],
       ["settings.dictation", "/settings/dictation"],
       ["settings.shortcuts", "/settings/shortcuts"],
       ["settings.updates", "/settings/updates"],

@@ -13,7 +13,8 @@ require_relative "../support/auto_loaded"
 # bin/setup in a copy of the checkout's files it reads: what it copies, writes, lists, creates and refuses.
 class SetupTest < Minitest::Test
   # the required .env keys .env.example leaves empty
-  EMPTY_KEYS = %w[GIT_EXCLUDES_FILE LAUNCHER_RUN_DIR PROJECTS_ROOT SSH_ATTACH_TEMPLATE TEAM_TERMINAL_URL].freeze
+  # what a first run leaves to fill: only the projects dir (card 777: the host paths are written; --projects-root fills it)
+  EMPTY_KEYS = %w[PROJECTS_ROOT].freeze
 
   ROOT = File.expand_path("../..", __dir__)
   FILES = %w[bin/setup .env.example docker-compose.yml config/busyyaks.example.yml config/kanban.example.yml].freeze
@@ -42,7 +43,8 @@ class SetupTest < Minitest::Test
 
   def setup!(*args, docker: true, exit_code: 0, umask: "022")
     path = [(@bin if docker), "/usr/local/bin", "/usr/bin", "/bin"].compact.join(":")
-    out, err, st = Open3.capture3({ "PATH" => path, "DOCKER_EXIT" => exit_code.to_s, "HOME" => @home },
+    out, err, st = Open3.capture3({ "PATH" => path, "DOCKER_EXIT" => exit_code.to_s, "HOME" => @home,
+                                    "XDG_CONFIG_HOME" => nil, "GIT_CONFIG_GLOBAL" => nil, },
                                   "/bin/sh", "-c", "umask #{umask}; exec \"$0\" \"$@\"",
                                   File.join(@dir, "bin/setup"), *args, chdir: @tmp)
     [st.exitstatus, out, err]
@@ -59,9 +61,7 @@ class SetupTest < Minitest::Test
   def filled
     FileUtils.mkdir_p(projects = File.join(@tmp, "projects"))
     File.write(excludes = File.join(@tmp, "git-ignore"), "*.swp\n")
-    { "PROJECTS_ROOT" => projects, "GIT_EXCLUDES_FILE" => excludes, "LAUNCHER_RUN_DIR" => File.join(@tmp, "state/run"),
-      "TEAM_TERMINAL_URL" => "http://127.0.0.1:8080/",
-      "SSH_ATTACH_TEMPLATE" => '"ssh -t devbox tmux attach -t {session}"', }
+    { "PROJECTS_ROOT" => projects, "GIT_EXCLUDES_FILE" => excludes, "LAUNCHER_RUN_DIR" => File.join(@tmp, "state/run") }
   end
 
   def test_first_run_copies_writes_the_secrets_and_lists_exactly_the_empty_required_keys
@@ -79,6 +79,47 @@ class SetupTest < Minitest::Test
     empty = E.compose_required(File.read(File.join(@dir, "docker-compose.yml"))).select { e[_1].to_s.empty? }
     assert_equal EMPTY_KEYS, empty
     assert_equal empty, out[/Fill in .env.*\z/m].lines.drop(1).map(&:strip)
+  end
+
+  # card 777: the host paths are written, never asked — the run dir under ~/.local/state, the git ignore file git itself
+  # reads (none → git's own default, created empty)
+  def test_first_run_writes_the_host_paths
+    _, out, = setup!
+    e = env
+    assert_equal File.join(@home, ".local/state/busyyaks/run"), e["LAUNCHER_RUN_DIR"]
+    assert_equal File.join(@home, ".config/git/ignore"), e["GIT_EXCLUDES_FILE"]
+    assert_equal "", File.read(File.join(@home, ".config/git/ignore"))
+    assert_includes out, "created  #{File.join(@home, '.config/git/ignore')} (empty: git's global ignore file)"
+  end
+
+  # git's core.excludesFile, when set, is the file named — an existing file, never rewritten
+  def test_the_git_ignore_file_is_the_one_git_names
+    File.write(mine = File.join(@tmp, "my-ignore"), "*.swp\n")
+    File.write(File.join(@bin, "git"), "#!/bin/sh\n[ \"$*\" = \"config --global --path core.excludesFile\" ] && echo #{mine}\n")
+    File.chmod(0o755, File.join(@bin, "git"))
+    setup!
+    assert_equal mine, env["GIT_EXCLUDES_FILE"]
+    assert_equal "*.swp\n", File.read(mine)
+    refute File.exist?(File.join(@home, ".config/git/ignore"))
+  end
+
+  # --projects-root (the installer's one question): its real path, then nothing is left to fill; a value already in .env
+  # is kept, a missing dir refused
+  def test_projects_root_is_an_argument
+    FileUtils.mkdir_p(projects = File.join(@tmp, "projects"))
+    File.symlink(projects, link = File.join(@tmp, "link"))
+    code, out, err = setup!("--projects-root", link)
+    assert_equal [0, ""], [code, err]
+    assert_equal projects, env["PROJECTS_ROOT"]
+    assert_includes out, "Every value compose requires is set. Next: bin/setup check"
+    fill("LAUNCHER_RUN_DIR" => "/srv/run")
+    setup!("--projects-root", @tmp)
+    assert_equal [projects, "/srv/run"], env.values_at("PROJECTS_ROOT", "LAUNCHER_RUN_DIR")
+    FileUtils.rm_f(File.join(@dir, ".env"))
+    code, _, err = setup!("--projects-root", File.join(@tmp, "nope"))
+    assert_equal 1, code
+    assert_includes err, "--projects-root #{File.join(@tmp, 'nope')} is not a directory"
+    assert_equal 2, setup!("--projects-root").first
   end
 
   # a second run keeps every file and every value already there; a set secret is never replaced
@@ -100,7 +141,7 @@ class SetupTest < Minitest::Test
     EMPTY_KEYS.each do |k|
       assert_includes err, "FAIL  #{k} is empty in .env"
     end
-    assert_includes err, "5 problem(s)"
+    assert_includes err, "1 problem(s)"
     refute File.exist?(File.join(@dir, "data"))
     refute File.exist?(File.join(@dir, "custom"))
     refute File.exist?(File.join(@tmp, "docker.log")), "compose is not asked while .env is incomplete"
@@ -164,6 +205,28 @@ class SetupTest < Minitest::Test
     fill(v.merge("PROJECTS_ROOT" => File.join(@tmp, "nope")))
     _, _, err = setup!("check")
     assert_includes err, "PROJECTS_ROOT #{@tmp}/nope is not a directory"
+  end
+
+  # one literal .env line: a projects dir whose real path holds a space or a newline is refused, nothing written
+  def test_a_projects_root_that_cannot_be_one_env_line_is_refused
+    bad = File.join(@tmp, "my\nrepos")
+    FileUtils.mkdir_p(bad)
+    code, _, err = setup!("--projects-root", bad)
+    assert_equal 1, code
+    assert_includes err, "may not hold a space, a quote, $, #, a backslash or a control character"
+    assert_match(/^PROJECTS_ROOT=$/, File.read(File.join(@dir, ".env")), "nothing written")
+  end
+
+  # card 777: launch.tmux became required — a config from before it is named with the line to add
+  def test_check_names_a_missing_launch_tmux
+    setup!
+    fill(filled)
+    cfg = File.join(@dir, "config/busyyaks.yml")
+    File.write(cfg, File.read(cfg).sub(/^  tmux: .*\n/, ""))
+    code, _, err = setup!("check")
+    assert_equal 1, code
+    assert_includes err,
+"config/busyyaks.yml launch.tmux is missing (required since card 777): add `  tmux: tmux` under launch:"
   end
 
   # card #280: the global git excludes compose mounts into every service — an absolute path of a plain file
@@ -248,6 +311,48 @@ class SetupTest < Minitest::Test
                            "there, then delete DICTATION_URL and DICTATION_TOKEN from .env (docs/DEPLOY.md § Dictation)"
     end
     refute File.exist?(File.join(@tmp, "docker.log")), "refused before compose"
+  end
+
+  # card 777: the session links are Hello / Settings → Terminal; a .env line left over is refused naming the import
+  def test_the_moved_terminal_keys_are_refused
+    moved = File.read(File.join(ROOT, "bin/setup"))[/^TERMINAL_MOVED="([A-Z_ ]+)"$/, 1].split
+    assert_equal %w[TEAM_TERMINAL_URL SSH_ATTACH_TEMPLATE], moved
+    moved.each { |k| refute_match(/^#{k}=/, File.read(File.join(ROOT, ".env.example")), k) }
+    setup!
+    fill(filled)
+    File.write(File.join(@dir, ".env"), "#{File.read(File.join(@dir, '.env'))}TEAM_TERMINAL_URL=http://t/\n")
+    code, _, err = setup!("check")
+    assert_equal 1, code
+    assert_includes err, "FAIL  TEAM_TERMINAL_URL moved to Settings → Terminal (card 777): docker compose exec -T web " \
+                         "bin/terminal-settings import-env < .env, then delete TEAM_TERMINAL_URL and SSH_ATTACH_TEMPLATE " \
+                         "from .env"
+    refute File.exist?(File.join(@tmp, "docker.log")), "refused before compose"
+  end
+
+  # card 777: on macOS (BSD stat: no -c) the first run used to print `stat: illegal option -- c`; it reads owner and
+  # mode with stat -f there
+  def test_a_bsd_stat_reads_owner_and_mode_like_gnu_stat
+    File.write(File.join(@bin, "uname"), "#!/bin/sh\necho Darwin\n")
+    real = %w[/usr/bin/stat /bin/stat].find { File.executable?(_1) } or flunk "no stat on this host"
+    File.write(File.join(@bin, "stat"), <<~SH)
+      #!/bin/sh
+      # BSD stat: -f FORMAT only (%u, %Lp), translated to the real GNU stat; -c is refused as macOS refuses it
+      echo "$*" >> #{File.join(@tmp, 'stat.log')}
+      [ "$1" = -f ] || { echo "stat: illegal option -- ${1#-}" >&2; exit 1; }
+      case "$2" in %u) f=%u ;; %Lp) f=%a ;; *) echo "stat: bad format $2" >&2; exit 1 ;; esac
+      exec #{real} -c "$f" "$3"
+    SH
+    FileUtils.chmod(0o755, [File.join(@bin, "uname"), File.join(@bin, "stat")])
+    code, out, err = setup!
+    assert_equal 0, code, err
+    refute_match(/illegal option/, err)
+    assert_includes out, "Fill in .env"
+    fill(filled)
+    code, _, err = setup!("check")
+    assert_equal 0, code, err
+    calls = File.readlines(File.join(@tmp, "stat.log"), chomp: true)
+    assert calls.any?, "bin/setup asked stat for an owner / a mode"
+    assert(calls.all? { _1.start_with?("-f %u ", "-f %Lp ") }, calls.inspect)
   end
 
   # the git host is Settings → Git hosts (its token in the github service's own volume); a .env line left

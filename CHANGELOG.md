@@ -8,9 +8,37 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - The README opens with an animated hero drawn like the board: live agent sessions with their faces, and cards — each with its agent's face, label bars and a pill — moving to Merged, pausing in Human Check for the operator (wide eyes, a hop, "needs you") and closing their eyes once merged; a light and a dark version, and a stacked one that stays legible on a phone; it holds still for readers who ask for reduced motion.
+- Settings → Install: every `.env` value on one page, checked (each value and the cross-checks), applied (the stack
+  recreated, rolled back if compose fails) by the launcher; secrets shown only as "set · N chars" and rotated, never
+  typed; host paths stay fixed. `yaks update` refuses on an install.sh install (`install.sh --version` updates it) and
+  checks the new version's config before building.
+- `install.sh`: busyyaks in one command on Linux (x86_64, arm64) — the release's source, its packaged host programs and
+  tmux (checked against `SHA256SUMS`), `bin/setup`, compose, the systemd user units and a `yaks` command; run it
+  again to update. Needs Docker, git, curl, systemd and `claude`; no Ruby, tmux or Node.
+- `scripts/build-binary` packs the host programs (launcher, collector, `yaks`) into one executable with its own Ruby
+  (tebako) plus a static tmux; CI stage `binary` runs every launcher and collector integration test against it.
+- `deploy/install-launcher.sh` / `install-collector.sh` run the packaged binary when `BUSYYAKS_BIN` is set: no Ruby
+  on the host. `bin/launcher --check` runs every start check and exits without binding the socket.
+
+### Fixed
+
+- `bin/setup` runs on macOS: it read owners and modes with GNU `stat -c`, which a Mac refuses (`stat: illegal
+  option -- c`); it now uses `stat -f` there.
 
 ### Changed
 
+- `bin/setup` writes the host paths itself — `LAUNCHER_RUN_DIR` (`~/.local/state/busyyaks/run`) and
+  `GIT_EXCLUDES_FILE` (git's own global ignore file, created empty when missing) — where `.env` leaves them empty;
+  `bin/setup --projects-root DIR` fills `PROJECTS_ROOT` too, so a first run leaves nothing to type.
+- The Terminal link and the iTerm command every agent session row shows are set on the Hello screen and on Settings →
+  Terminal, no longer in `.env` (`TEAM_TERMINAL_URL`, `SSH_ATTACH_TEMPLATE` are gone; move yours with
+  `docker compose exec -T web bin/terminal-settings import-env < .env`, then delete the two lines). Until they are
+  set a session row shows neither link. The iTerm command is one command: `; | & $ ( ) < >` and the like outside
+  `{session}` are refused, as are control and text-direction characters.
+- `config/busyyaks.yml` needs `launch.tmux`: `tmux` (the one on PATH, as before) or the absolute path of a tmux of
+  your own; the launcher and the collector run that one. A config without it stops them, naming the key.
+- `bin/busyyaks launcher | collector | yaks` runs each host program; packaged as one binary it reads the install from
+  `BUSYYAKS_HOME`.
 - A card shows one tag per subagent its owner session runs, under the owner's tag and drawn like it: what the subagent
   was sent to do and for how long, beside its face coloured by its role (hover: its name and tokens).
 - Agents hand a card to a review gate that waits for green CI as soon as review ends, while its PR's CI still runs: the card waits there marked "waiting for CI", the Approve still waits for green, and the board says "ready for your approval" on green or pings the owner on red. Unread, red or stuck CI is refused as before, and a gate after the merge still waits for the merge commit's green CI; a fix made in the gate is handed off again in place.

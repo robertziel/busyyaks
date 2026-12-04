@@ -10,6 +10,8 @@ require "json"
 require "etc"
 require "open3"
 require "yaml"
+require_relative "../support/host_program"
+require_relative "../../lib/busyyaks/updates"
 
 # bin/launcher's `update` op (card 536), the launcher itself run as a process in a sandbox checkout that is a real git
 # clone of a bare "remote": status checks in the background, apply starts the real `bin/yaks update` detached, which
@@ -18,7 +20,7 @@ require "yaml"
 class LauncherUpdateTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   BOOT_SECONDS = 60
-  COPY = %w[bin/launcher bin/yaks bin/setup cli lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
+  COPY = %w[docker-compose.yml bin/launcher bin/yaks bin/setup cli lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
             config/harnesses.yml].freeze
   FIXTURE = YAML.safe_load_file(File.expand_path("../fixtures/busyyaks.yml", __dir__))
   GIT_ENV = { "GIT_AUTHOR_NAME" => "t", "GIT_AUTHOR_EMAIL" => "t@example.test", "GIT_COMMITTER_NAME" => "t",
@@ -136,7 +138,7 @@ class LauncherUpdateTest < Minitest::Test
     @log = File.join(@base, "launcher.log")
     env = { "PATH" => "#{@bin}:/usr/local/bin:/usr/bin:/bin", "HOME" => @base }
     env.merge!(GIT_ENV)
-    @pid = Process.spawn(env, RbConfig.ruby, File.join(@co, "bin/launcher"), %i[out err] => [@log, "w"])
+    @pid = Process.spawn(*HostProgram.command(env, @co, "launcher", base: @base), %i[out err] => [@log, "w"])
     sock = File.join(@base, "run/launcher.sock")
     Wait.for(-> { "the launcher's socket: #{File.read(@log)}" }, seconds: BOOT_SECONDS, every: 0.1) do
       flunk "the launcher exited: #{File.read(@log)}" if Process.waitpid(@pid, Process::WNOHANG)
@@ -183,11 +185,14 @@ class LauncherUpdateTest < Minitest::Test
     assert_nil s["last"]
   end
 
+  # run by the checkout's Ruby: the update runs; run by install.sh's packaged binary (scripts/ci/test.sh binary, card
+  # 777): refused up front naming install.sh — no child, no record, the checkout where it was
   def test_apply_runs_bin_yaks_update_detached_to_the_end
     v11 = commit("release2")
     sh(@work, "git", "tag", "v1.1.0")
     sh(@work, "git", "push", "-q", "origin", "main", "v1.1.0")
     res = ask(op: "update", step: "apply", mode: "tags", sha: v11)
+    return assert_packaged_refused(res) if HostProgram.binary
     assert res["ok"], res.inspect
     assert_match(%r{state/update-\d{8}T\d{6}Z\.log\z}, res.dig("started", "log"))
     Wait.for(-> { "the update: #{status['last'].inspect} #{File.read(res.dig('started', 'log'))}" }, seconds: 60,
@@ -205,6 +210,13 @@ class LauncherUpdateTest < Minitest::Test
     assert_includes log, "install-launcher"
     # the record's HEAD moved: the next status checks again and finds nothing newer
     assert_equal "current", checked.dig("check", "tag", "state")
+  end
+
+  def assert_packaged_refused(res)
+    assert_equal [false, 422, Busyyaks::Updates::PACKAGED], res.values_at("ok", "status", "error")
+    assert_equal @v1, head
+    refute_equal "starting", status.dig("last", "state"), "no record written: nothing started"
+    assert_empty docker_log
   end
 
   def test_apply_refusals
@@ -236,7 +248,8 @@ class LauncherUpdateTest < Minitest::Test
     v11 = commit("release2")
     sh(@work, "git", "tag", "v1.1.0")
     sh(@work, "git", "push", "-q", "origin", "main", "v1.1.0")
-    assert ask(op: "update", step: "apply", mode: "tags", sha: v11)["ok"]
+    res = ask(op: "update", step: "apply", mode: "tags", sha: v11)
+    HostProgram.binary ? assert_packaged_refused(res) : assert(res["ok"], res.inspect)
   end
 
   # a failed check is not fetched again on every status poll: the next one waits check_minutes (or a "Check now")

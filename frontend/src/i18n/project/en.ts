@@ -143,6 +143,7 @@ export const en = {
   "lanes.copyRefused": "copy refused",
   "lanes.openClaude": "Open in Claude app",
   "lanes.noRemote": "no Remote Control session (not started with --remote-control, or Hermes)",
+  "lanes.noLinks": "no session links yet: set them on Settings → Terminal",
   "lanes.copyIterm": "Copy iTerm attach",
   "lanes.openExternal": "Open external terminal",
   "lanes.copyTmux": "Copy tmux attach",

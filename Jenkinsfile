@@ -92,7 +92,7 @@ pipeline {
           echo "Building ${env.GH_REPO}@${env.GIT_SHA} (${env.BRANCH_NAME}; default branch ${env.DEFAULT_BRANCH})"
           sh 'rm -rf "$WORKSPACE_TMP/ci-logs" "$WORKSPACE_TMP/badges"'
         }
-        notifyGitHub('pending', 'Lint + Ruby suite (SQLite + PostgreSQL) + frontend + flake + audit + secrets + host Ruby + distros, then install running')
+        notifyGitHub('pending', 'Lint + Ruby suite (SQLite + PostgreSQL) + frontend + flake + audit + secrets + host Ruby + distros + binary, then install running')
       }
     }
 
@@ -108,6 +108,9 @@ pipeline {
         stage('Secrets')    { steps { gate('secrets') } }
         stage('Host Ruby')  { steps { gate('host') } }
         stage('Distros')    { steps { gate('distros') } }
+        // the host programs packed as an install ships them (card 777) for the CPU of the agent this build runs on:
+        // tebako builds for its host's arch, x86_64 or arm64, so the agent's arch decides which is checked
+        stage('Binary')     { steps { gate('binary') } }
       }
       post { success { script { env.GATES_PASSED = 'true' } } }
     }
@@ -153,7 +156,7 @@ pipeline {
 
   post {
     always   { archiveArtifacts artifacts: 'ci-artifacts/**', allowEmptyArchive: true }
-    success  { notifyGitHub('success', 'Gates (lint · ruby · ruby-pg · frontend · flake · audit · secrets · host · distros) + install passed') }
+    success  { notifyGitHub('success', 'Gates (lint · ruby · ruby-pg · frontend · flake · audit · secrets · host · distros · binary) + install passed') }
     failure  {
       notifyGitHub('failure', env.MACHINES_PASSED ? 'Gates + install passed; README badge update failed — see the build log' : env.GATES_PASSED ? 'Gates passed; machine image / install failed — see the build log' : 'CI failed — see the build log')
       script { if (dailyBuild()) { alertGitHub("Daily CI red on ${env.BRANCH_NAME}", 'The daily build of this branch failed; the build log says which stage and why.') } }

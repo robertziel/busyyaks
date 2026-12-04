@@ -42,7 +42,8 @@ export function CopyChip({
 }
 
 // Copies the ssh + tmux attach command for your own terminal (iTerm): paste and you are in the session.
-export function ItermCopy({ command }: { command: string }) {
+export function ItermCopy({ command }: { command: string | null }) {
+  if (!command) return null; // no session links saved yet (Settings → Terminal)
   return (
     <CopyChip text={command} className="itermcopy" title={t("copy.iterm", { command })}>
       <span className="termlink">{t("copy.itermLink")}</span>
@@ -65,7 +66,8 @@ export function ClaudeLink({ url, name }: { url: string | null; name: string }) 
   );
 }
 
-export function TerminalLink({ url, name }: { url: string; name: string }) {
+export function TerminalLink({ url, name }: { url: string | null; name: string }) {
+  if (!url) return null; // no session links saved yet (Settings → Terminal)
   return (
     <a className="termlink" href={url} target="_blank" rel="noopener" title={t("copy.terminalTitle", { name })}>
       {t("copy.terminalLink")}

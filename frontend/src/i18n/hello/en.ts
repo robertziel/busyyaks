@@ -5,6 +5,7 @@ export const en = {
   "step.skin": "Skin",
   "step.projects": "Projects",
   "step.git": "Git host",
+  "step.links": "Links",
   "step.agents": "Agents",
   "step.summary": "Summary",
   "step.needsAttention": "needs attention",
@@ -39,6 +40,8 @@ export const en = {
   "lang.note": "stored in this browser · choosing one reloads the page in it · later: settings cog",
   "lang.unsavedAgents": "Save or discard the Agents step's changes first — a new language reloads the page.",
   // Git host
+  "links.note":
+    "the Terminal link and the iTerm command every agent session row shows · each points at your own tool or host · later: settings cog → Terminal",
   "git.note": "optional · stars, follows, the feed, merged PRs and PR / CI reads · later: settings cog → Git hosts",
   // Projects
   "projects.dir": "projects dir",
@@ -229,6 +232,8 @@ export const en = {
   "facts.skin": "skin",
   "facts.repos": "repos",
   "facts.gitHost": "git host",
+  "facts.links": "session links",
+  "facts.linksNone": "not set · session rows show no Terminal / iTerm link",
   "facts.harnesses": "harnesses",
   "facts.launchers": "launchers",
   "facts.default": "default",

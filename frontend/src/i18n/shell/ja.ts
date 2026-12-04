@@ -31,6 +31,8 @@ export const ja: Translation<typeof en, "ja"> = {
   "settings.appearance": "外観",
   "settings.runtime": "ランタイム",
   "settings.gitHosts": "Git ホスト",
+  "settings.terminal": "ターミナル",
+  "settings.install": "インストール",
   "settings.dictation": "音声入力",
   "settings.shortcuts": "ショートカット",
   "settings.updates": "アップデート",

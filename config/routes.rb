@@ -125,6 +125,10 @@ module Busyyaks
     post "/api/settings/layout", to: "api.layout_settings.save"
     get "/api/settings/runtime", to: "api.runtime_settings.show"   # Settings → Runtime: the services' timing
     post "/api/settings/runtime", to: "api.runtime_settings.save"
+    get "/api/settings/terminal", to: "api.terminal_settings.show"   # Settings → Terminal + Hello: session links (#777)
+    post "/api/settings/terminal", to: "api.terminal_settings.save"
+    get "/api/settings/install", to: "api.install_settings.show" # Settings → Install: every .env key, via the launcher (#777)
+    post "/api/settings/install", to: "api.install_settings.change"
     get "/api/settings/dictation", to: "api.dictation_settings.show"   # Settings → Dictation: what the mic runs (card 634)
     post "/api/settings/dictation", to: "api.dictation_settings.save"
     post "/api/settings/dictation/test", to: "api.dictation_settings.test"

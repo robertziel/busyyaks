@@ -138,6 +138,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "lanes.copyRefused": "복사 거부됨",
   "lanes.openClaude": "Claude 앱에서 열기",
   "lanes.noRemote": "Remote Control 세션 없음(--remote-control 없이 시작되었거나 Hermes)",
+  "lanes.noLinks": "세션 링크가 아직 없습니다: 설정 → 터미널에서 지정하세요",
   "lanes.copyIterm": "iTerm attach 복사",
   "lanes.openExternal": "외부 터미널 열기",
   "lanes.copyTmux": "tmux attach 복사",

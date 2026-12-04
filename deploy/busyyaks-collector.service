@@ -8,7 +8,8 @@ Before=busyyaks-launcher.service
 [Service]
 WorkingDirectory=__DIR__
 Environment=PATH=__PATH__
-ExecStart=__RUBY__ __DIR__/bin/collector
+__ENV__
+ExecStart=__EXEC__
 Restart=always
 RestartSec=5
 # it starts no tmux server (list-panes / capture-pane on a server that runs), but a stop must never take one down

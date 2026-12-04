@@ -27,9 +27,15 @@ require_relative "../lib/busyyaks/collector"
 require_relative "../lib/busyyaks/collector/transcripts"
 require_relative "../vendor/agents_kanban/ruby/lib/agents_kanban/session_dialog"
 require_relative "../lib/busyyaks/trust_dialog"
+require_relative "../lib/busyyaks/launcher_rules"
 
 $stdout.sync = true
-ROOT = File.expand_path("..", __dir__)
+require_relative "../lib/busyyaks/home"
+ROOT = begin
+  Busyyaks::Home.root(__dir__)
+rescue Busyyaks::Home::Missing => e
+  abort e.message
+end
 ONCE = ARGV == ["--once"]
 CHECK = ARGV == ["--check"]
 abort "usage: bin/collector [--once | --check]" unless ARGV.empty? || ONCE || CHECK
@@ -118,8 +124,14 @@ RUN_TMUX = lambda do |argv, stdin, seconds|
 rescue SystemCallError => e
   ["", "#{Busyyaks::Collector::Tmux::NOT_RUNNABLE} (#{argv.first}: #{e.class})", false]
 end
+# config/busyyaks.yml launch.tmux (card #777): the tmux the launcher runs — the collector reads the same servers
+TMUX_PROGRAM = begin
+  Busyyaks::LauncherRules.tmux_runnable!(Busyyaks::LauncherRules.tmux!(CONFIG.dig("launch", "tmux")))
+rescue Busyyaks::LauncherRules::Invalid => e
+  abort "config/busyyaks.yml: #{e.message}"
+end
 TMUX = Busyyaks::Collector::Tmux.new(dir: Busyyaks::Collector::Tmux.dir_for(ENV, Process.uid), uid: Process.uid,
-                                     runner: RUN_TMUX, timeout: PATHS.tmux_timeout_seconds)
+                                     runner: RUN_TMUX, timeout: PATHS.tmux_timeout_seconds, program: TMUX_PROGRAM)
 
 # each agent comment's run, read off the transcripts agents.collector.transcripts names → the snapshot's
 # comment_metrics {comment id → metrics}; a read that fails is null + comment_metrics_error (never the last good kept)

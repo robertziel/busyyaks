@@ -80,6 +80,16 @@ module Busyyaks
 
     module_function
 
+    # install.sh's packaged binary runs the host programs (BUSYYAKS_BIN): moving the checkout alone would leave the old
+    # binary on the new code (card 777) — the binary and the checkout move together, by install.sh. `yaks update` and
+    # the launcher's Settings → Update both refuse with this.
+    PACKAGED = "a packaged install (BUSYYAKS_BIN): update with install.sh --version <tag>, which replaces the binary " \
+               "and the checkout together"
+
+    def packaged!(env)
+      raise Refused, PACKAGED unless env["BUSYYAKS_BIN"].to_s.empty?
+    end
+
     def parse!(value)
       unless value.is_a?(Hash) && value.keys.sort == KEYS
         raise Invalid, "updates must be a mapping with exactly #{KEYS.sort.join(', ')} (config/busyyaks.example.yml)"

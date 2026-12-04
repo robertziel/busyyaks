@@ -11,6 +11,7 @@ require "json"
 require "etc"
 require "yaml"
 require "shellwords"
+require_relative "host_program"
 
 # bin/launcher itself, run as a process in a sandbox checkout (its own .env and config, a stub tmux that only records
 # its calls, a git wrapper that fakes `clone`). What the launcher tests on this sandbox include; stdlib only.
@@ -29,8 +30,8 @@ module LauncherCase
   # launch.start_seconds of the sandbox: far above the 13 s a slow wrapper below takes, so a refusal "at
   # once" is told from one on the clock by its reason and its distance from this, never by the machine's speed
   START_SECONDS = 120
-  COPY = %w[bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml config/harnesses.yml skills
-            config/agent_presets.yml].freeze
+  COPY = %w[docker-compose.yml bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
+            config/harnesses.yml skills config/agent_presets.yml].freeze
 
   def setup
     make_dirs
@@ -221,7 +222,8 @@ module LauncherCase
 
   # scopes: nil = no systemd user manager in the sandbox (card 463); a test of the scope sweep gives its own
   def write_config(start_seconds, scopes: nil)
-    launch = { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => start_seconds }.compact
+    launch = { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => start_seconds,
+               "tmux" => "tmux", }.compact
     launch["scopes"] = scopes
     File.write(File.join(@co, "config/busyyaks.yml"), YAML.dump(
       "roots" => [{ "path" => "/projects", "prefix" => "" }], "search_depth" => 2,
@@ -252,7 +254,7 @@ module LauncherCase
     env = { "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "HERMES_HOME" => @hermes_home, "HOME" => @home,
             "GIT_SSH_COMMAND" => "false", "GIT_TEMPLATE_DIR" => "/nowhere",
             "GIT_CONFIG_COUNT" => "1", "GIT_CONFIG_KEY_0" => "protocol.file.allow", "GIT_CONFIG_VALUE_0" => "always", }
-    @pid = Process.spawn(env, RbConfig.ruby, File.join(@co, "bin/launcher"), %i[out err] => [@log, "w"])
+    @pid = Process.spawn(*HostProgram.command(env, @co, "launcher", base: @base), %i[out err] => [@log, "w"])
     sock = File.join(@base, "run/launcher.sock")
     # its boot (ruby + the engine) took > 10 s on the CI host under load (66 test workers, load 60 on 20 CPUs): wait
     # for the socket to accept a connection, or the process's exit, up to BOOT_SECONDS. The file alone is not enough:

@@ -103,8 +103,11 @@ awk '
     # has no such line — GitHub is Settings → Git hosts, left unconnected here
     v["GITHUB_LOGIN"] = "octocat"; v["GITHUB_TOKEN"] = "install-test-holds-no-github-token"
     opt["GITHUB_LOGIN"] = 1; opt["GITHUB_TOKEN"] = 1
-    v["TEAM_TERMINAL_URL"] = "http://127.0.0.1:" ENVIRON["WEB_PORT"] "/"  # no team terminal UI: the dashboard (.env.example)
+    # a base from before card 777 still asks .env for the two session links (the `update` stage installs it); the own
+    # .env of the change has no such line — they are Settings → Terminal
+    v["TEAM_TERMINAL_URL"] = "http://127.0.0.1:" ENVIRON["WEB_PORT"] "/"
     v["SSH_ATTACH_TEMPLATE"] = "\"ssh -t devbox tmux attach -t {session}\""
+    opt["TEAM_TERMINAL_URL"] = 1; opt["SSH_ATTACH_TEMPLATE"] = 1
     if (ENVIRON["ADAPTER"] == "postgresql") {
       v["COMPOSE_PROFILES"] = "postgres"; v["DATABASE_ADAPTER"] = "postgresql"; v["POSTGRES_HOST"] = "/data/postgres-run"
       v["POSTGRES_PORT"] = "5432"; v["POSTGRES_DB"] = "busyyaks"; v["POSTGRES_USER"] = "busyyaks"

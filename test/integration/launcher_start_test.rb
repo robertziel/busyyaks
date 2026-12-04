@@ -238,11 +238,33 @@ r["error"])
     @pid = nil
     [nil, 0, 601, "30"].each do |v|
       write_config(v)
-      pid = Process.spawn(RbConfig.ruby, File.join(@co, "bin/launcher"), %i[out err] => [@log, "w"])
+      pid = Process.spawn(*HostProgram.command({}, @co, "launcher", base: @base), %i[out err] => [@log, "w"])
       _p, st = Process.wait2(pid)
       refute st.success?, v.inspect
       assert_match(/launch.start_seconds must be an integer 1..600/, File.read(@log), v.inspect)
     end
+  end
+
+  # --check (card 777, what the installers run): every start check, then exit 0 without binding the socket; a refused
+  # config fails it as it fails a start
+  def test_check_reads_the_config_and_binds_nothing
+    Process.kill("TERM", @pid)
+    Process.wait(@pid)
+    @pid = nil
+    sock = File.join(@base, "run/launcher.sock")
+    refute File.exist?(sock)
+    pid = Process.spawn(*HostProgram.command({}, @co, "launcher", "--check", base: @base), %i[out err] => [@log, "w"])
+    _p, st = Process.wait2(pid)
+    assert st.success?, File.read(@log)
+    assert_match(%r{\Alauncher: ok · socket #{Regexp.escape(sock)} · tmux tmux$}, File.read(@log))
+    refute File.exist?(sock), "--check binds no socket"
+    write_config(0)
+    pid = Process.spawn(*HostProgram.command({}, @co, "launcher", "--check", base: @base), %i[out err] => [@log, "w"])
+    refute Process.wait2(pid).last.success?
+    assert_match(/launch.start_seconds must be an integer 1..600/, File.read(@log))
+    pid = Process.spawn(*HostProgram.command({}, @co, "launcher", "--nope", base: @base), %i[out err] => [@log, "w"])
+    refute Process.wait2(pid).last.success?
+    assert_includes File.read(@log), "usage: bin/launcher [--check]"
   end
 
   # a TRUSTED repo (the launcher's git init): the trust wait shares the start clock — an instant exit is refused as
