@@ -1,0 +1,17 @@
+● Monitor event: CI on PR 12 finished
+
+  Running timeout 900 scripts/ci/test.sh 2>&1 | tail -40 · 32s
+  ⎿  $ timeout 900 scripts/ci/test.sh 2>&1 | tail -40 (32s · 41 lines)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+✽ Waddling… (45s · ↓ 670 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · PR #12 · 2 background tasks · esc to interrupt · ↓ to manage
+
+  ● main
+  ◯ reviewer-12  Reviewer for card 12 PR 12                                                                                  idle
+  ◯ qa-12        QA agent for card 12 PR 12                                                                 4m 50s · ↓ 77.4k tokens
+  ◯ general-purpose  Waiting on flake test results                                                      1h 2m 3s · ↓ 57.8k tokens

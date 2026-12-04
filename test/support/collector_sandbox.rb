@@ -147,7 +147,9 @@ module CollectorSandbox
         ls) case "$*" in *"$(printf '\\t')"*)
               printf 'by_app_lead\\t#{b}/projects/app\\t1\\t0\\nby_desk\\t#{b}/projects/app\\t1\\t0\\nhand\\t#{b}/projects/app\\t1\\t0\\n' ;;
             *) printf 'by_app_lead\\nby_desk\\nhand\\n' ;; esac; exit 0 ;;
-        capture-pane) [ "$1" = -S ] && [ -f #{b}/hang-capture ] && exec sleep 3001; printf '❯ \\n'; exit 0 ;;
+        # the pane's screen: the test's #{b}/screen when it wrote one, else an idle prompt
+        capture-pane) [ "$1" = -S ] && [ -f #{b}/hang-capture ] && exec sleep 3001
+                      [ -f #{b}/screen ] && { cat #{b}/screen; exit 0; }; printf '❯ \\n'; exit 0 ;;
         display-message) echo "✳ app-7"; exit 0 ;;
         load-buffer) cat > #{b}/pasted; echo "load $*" >> #{b}/inputs; exit 0 ;;
         paste-buffer) [ -f #{b}/hang-paste ] && exec sleep 3001; echo "$cmd $*" >> #{b}/inputs; exit 0 ;;

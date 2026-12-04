@@ -10,8 +10,11 @@ module Busyyaks
   # background subagents) · background (the turn ended, work it started in the background still runs — the
   # prompt box's footer counts it) · nil (none of these is shown: "working", never a guess) — plus the elapsed time,
   # the token count, the running tool's name, for a comment-writing kanban tool the card it writes on, and the
-  # background work the footer counts ("1 monitor", "3 shells", "3 background tasks"; nil = none shown). Only this
-  # verdict leaves the host, never the screen text. A screen with neither a status line nor a subagent row → nil.
+  # background work the footer counts ("1 monitor", "3 shells", "3 background tasks"; nil = none shown), and its running
+  # subagents off the panel under the prompt box (each one's name, description, time and tokens; [] = none
+  # runs, nil = no prompt box to read it under). Only this verdict leaves the host, never the screen text — with one
+  # exception: a subagent's description, the line the session wrote to name its task, cut at DESCRIPTION_MAX (shown in
+  # the card's subagent tags). A screen with neither a status line nor a subagent row → nil.
   # Pure Ruby, no dependencies: bin/launcher (host) requires this file and agent_screen.rb (the footer's one definition).
   module AgentActivity
     PHASES = %w[thinking tool writing subagents background].freeze
@@ -20,9 +23,13 @@ module Busyyaks
     SPINNER = /\A\s*[*·✢✳✶✻✽]\s+\S[^(]*…\s*(?:\((?<meta>[^()]*)\))?\s*\z/
     # the turn ended, its background agents still run (AgentScreen's background_agents_working)
     BACKGROUND = /\A\s*[*·✢✳✶✻✽]\s+Waiting for [1-9]\d* background agents? to finish/
-    # a row of the subagent panel under the prompt box: "◯ general-purpose  <description>  7s · ↓ 71.7k tokens"
-    # (the `main` row is the session itself)
-    PANEL_ROW = /\A\s*[◯◉●]\s+(?!main\s*\z)[\w.-]+\s{2,}\S.*\s(?:\d+[hms]\s*)+·\s*[↓↑]\s*\d+(?:\.\d+)?k?\s+tokens?\s*\z/
+    # a running row of the subagent panel under the prompt box: "◯ qa-12  QA agent for card 12  4m 50s · ↓ 77.4k
+    # tokens" — the name the session gave it (or its type: "general-purpose"), its description, its timer, its tokens
+    # (the `main` row is the session itself; a row whose subagent finished its turn ends in "idle": not running). One
+    # rule for both the phase and the list; the timer is single-spaced, so a description ending in a number stays whole
+    AGENT_ROW = /\A\s*[◯◉●]\s+(?<name>(?!main\s*\z)[\w.-]+)\s{2,}(?<desc>\S.*?)\s+(?<time>(?:\d+[hms]\x20)*\d+[hms])\s*·\s*
+                 (?<tok>[↓↑]\s*\d+(?:\.\d+)?k?)\s+tokens?\s*\z/x
+    DESCRIPTION_MAX = 80 # what a tooltip line has room for
     SUBAGENTS = { phase: "subagents", elapsed_s: nil, tokens: nil, tool: nil, card: nil, background: nil }.freeze
     ELAPSED = /\A(?:(?<h>\d+)h\s*)?(?:(?<m>\d+)m\s*)?(?:(?<s>\d+)s)?\z/
     TOKENS = /\A(?<dir>[↓↑])\s*(?<n>\d+(?:\.\d+)?k?)\s+tokens?\z/
@@ -52,13 +59,32 @@ module Busyyaks
 
     # screen: the pane's text (tmux capture-pane); now: the reading's wall-clock time (Clock.now, the host's zone — the
     # pane's clock), for how long a background wait has lasted (nil = not computed).
-    # → {phase, elapsed_s, tokens, tool, card, background} or nil
+    # → {phase, elapsed_s, tokens, tool, card, background, agents} or nil
     def claude(screen, now = nil)
       lines = screen.to_s.delete("\r").lines.map(&:chomp)
+      verdict = claude_turn(lines, screen, now)
+      verdict&.merge(agents: agents(lines))
+    end
+
+    # the panel's running rows, below the prompt box's bottom border → [{name, description, elapsed_s, tokens}]; nil = no
+    # prompt box on screen (nothing to read the panel under: unknown, never "none")
+    def agents(lines)
+      top = AgentScreen.prompt_box_top(lines) or return nil
+      rest = lines[(top + 1)..]
+      bottom = rest.index { |l| AgentScreen.rule?(l) } or return nil
+      rest[(bottom + 1)..].filter_map do |l|
+        m = l.match(AGENT_ROW) or next
+        t = m[:time].match(ELAPSED)
+        { name: m[:name], description: m[:desc].strip[0, DESCRIPTION_MAX],
+          elapsed_s: (t[:h].to_i * 3600) + (t[:m].to_i * 60) + t[:s].to_i, tokens: m[:tok].sub(/\s+/, " "), }
+      end
+    end
+
+    def claude_turn(lines, screen, now)
       bg = AgentScreen.background_work(screen) # the footer, read as AgentScreen's background_tasks_working reads it
       at = lines.rindex { |l| l.match?(SPINNER) || l.match?(BACKGROUND) }
       unless at
-        return SUBAGENTS.merge(background: bg) if lines.any? { |l| l.match?(PANEL_ROW) }
+        return SUBAGENTS.merge(background: bg) if lines.any? { |l| l.match?(AGENT_ROW) }
 
         return bg && SUBAGENTS.merge(phase: "background", background: bg, elapsed_s: waited(lines, now))
       end
