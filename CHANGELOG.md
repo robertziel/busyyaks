@@ -39,6 +39,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   your own; the launcher and the collector run that one. A config without it stops them, naming the key.
 - `bin/busyyaks launcher | collector | yaks` runs each host program; packaged as one binary it reads the install from
   `BUSYYAKS_HOME`.
+- A card's picture or video opened large now steps to the card's next or previous one: ‹ / › beside it, ← / →, or a swipe on a phone; the caption shows which one of how many.
 - A card shows one tag per subagent its owner session runs, under the owner's tag and drawn like it: what the subagent
   was sent to do and for how long, beside its face coloured by its role (hover: its name and tokens).
 - Agents hand a card to a review gate that waits for green CI as soon as review ends, while its PR's CI still runs: the card waits there marked "waiting for CI", the Approve still waits for green, and the board says "ready for your approval" on green or pings the owner on red. Unread, red or stuck CI is refused as before, and a gate after the merge still waits for the merge commit's green CI; a fix made in the gate is handed off again in place.
