@@ -45,6 +45,28 @@ describe("customize.css colours", () => {
 });
 
 describe("customize.css layout", () => {
+  it("switching the mode morphs the navbar and the bar as boxes of their own, the motion only under no-preference (#776)", () => {
+    expect(rules(".top nav")).toMatch(/view-transition-name:\s*by-nav;/);
+    expect(rules(".cz-bar")).toMatch(/view-transition-name:\s*by-cz-bar;/);
+    const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(motion).toMatch(/::view-transition-group\(\*\)[\s\S]*?animation-duration:\s*0\.28s;/);
+    expect(css.indexOf("::view-transition-group")).toBeGreaterThan(
+      css.indexOf("@media (prefers-reduced-motion: no-preference)"),
+    );
+  });
+  it("the skin carousel scrolls inside itself, snapping to a card, never pushing the page sideways (#776)", () => {
+    expect(rules(".sk-car-track")).toMatch(/overflow-x:\s*auto;/);
+    expect(rules(".sk-car-track")).toMatch(/scroll-snap-type:\s*x mandatory;/);
+    expect(rules(".sk-car-track")).toMatch(/min-width:\s*0;/);
+    expect(rules(".sk-car")).toMatch(/min-width:\s*0;/);
+    expect(rules(".sk-card")).toMatch(/scroll-snap-align:\s*center;/);
+  });
+  it("the navbar's chips share rows on a phone: their tools fold, still focusable, and open with the focus (#776)", () => {
+    expect(rules(".nv-tools")).toMatch(/max-width:\s*0;/);
+    expect(rules(".nv-tools")).not.toMatch(/display:\s*none/);
+    expect(rules(".nv-item:focus-within .nv-tools")).toMatch(/max-width:\s*10rem;/);
+    expect(rules(".top nav.nv-on")).toMatch(/flex-wrap:\s*wrap;/);
+  });
   it("rows that wrap, whose widgets may shrink: the page never scrolls sideways", () => {
     expect(rules(".wg")).toMatch(/display:\s*flex;/);
     expect(rules(".wg")).toMatch(/flex-wrap:\s*wrap;/);
@@ -97,11 +119,12 @@ describe("customize.css layout", () => {
   });
   it("nothing moves under prefers-reduced-motion", () => {
     const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?\})\s*\}/)?.[1] ?? "";
-    for (const sel of [".cz-track", ".cz-thumb", ".wg-on .wg-item"]) expect(reduced).toContain(sel);
+    for (const sel of [".cz-track", ".cz-thumb", ".wg-on .wg-item", ".sk-card", ".sk-car-nav"])
+      expect(reduced).toContain(sel);
     expect(reduced).toMatch(/transition:\s*none;/);
-    // every transition in the sheet belongs to one of those three
+    // every transition in the sheet belongs to one of those
     const moving = [...css.matchAll(/([^{}]+)\{[^{}]*transition:(?!\s*none)[^{}]*\}/g)].map((m) => m[1]!.trim());
-    expect(moving.sort()).toEqual([".cz-thumb", ".cz-track", ".wg-on .wg-item"]);
+    expect(moving.sort()).toEqual([".cz-thumb", ".cz-track", ".sk-card,\n.sk-car-nav", ".wg-on .wg-item"]);
     // every animation (the mode's fade-in, the tray's pop) lives in the no-preference block only
     const motion = css.indexOf("@media (prefers-reduced-motion: no-preference)");
     expect(motion).toBeGreaterThan(0);

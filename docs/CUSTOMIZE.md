@@ -94,10 +94,33 @@ Every token: `Busyyaks::Skins::TOKENS` in [`lib/busyyaks/skins.rb`](../lib/busyy
 | `text` | `small` (13 px) · `medium` (14 px) · `large` (15 px) |
 | `glass` | `true` (frosted, blurred surfaces) · `false` (flat) |
 
-## 3. Rearrange a page (Customize mode)
+## 3. Rearrange the navbar and a page (Customize mode)
 
-Switch **Customize** on in the header (or `Alt+Shift+C`, or `⌘K` → "Customize this page"). On Today every section
-becomes a tile:
+Switch **Customize** on in the header (or `Alt+Shift+C`, or `⌘K` → "Customize this page") — on every page. The navbar
+(Today, Projects, Reports, GitHub, Session boards and your own links) turns into chips:
+
+| you do | it does |
+|---|---|
+| drag a chip by its name (a mouse at once; a finger: press and hold, then drag) | moves the link |
+| `‹` / `›` on a chip (Tab to them, Enter) | the same from the keyboard |
+| `−` on a built-in link | hides it — it waits at the end of the navbar as `+ <name>`; a click adds it back where it was |
+| **+ Link** | adds your own link: a name (1–40 characters) and a page of this dashboard — a path such as `/projects/my-repo?tab=board` (the page you are on, to start with). Never another site: a URL, `//host` or `\` is refused. At most 12 |
+| `✎` / `×` on your own link | edits / removes it |
+
+The bar's **Skin** button opens a carousel of every skin of the moment (Light, Dark, Auto, then the other skin files,
+yours under `custom/skins/` too), each drawn small from its colours, corners and wallpaper:
+
+| you do | it does |
+|---|---|
+| click a skin (on a phone: swipe the row, tap one) | shows it at once — nothing is saved yet |
+| `‹` / `›` (not on a phone: swipe) | pages through the row |
+| `←` / `→`, `Home` / `End` on the row (Tab lands on the skin shown) | pick the skin beside, the first, the last |
+| **Done**, the switch, leaving the page | saves the skin as an Appearance revision (§ 1: every browser and device), beside the layout revision |
+| **Cancel**, `Esc` | puts the skin shown before back |
+
+**Reset** leaves the skin as it is. The font, text size and wallpapers stay on Settings → Appearance.
+
+On Today every section also becomes a tile:
 
 | you do | it does |
 |---|---|
@@ -105,7 +128,7 @@ becomes a tile:
 | `↑` / `↓` on a tile (Tab to them, Enter) | the same from the keyboard |
 | `−` at its corner | hides it — it waits under **Hidden** in the bar; a click there adds it back where it was |
 | the half / full frames | half or full width of the row; two halves side by side share it by Today's proportions (commits 1.25 : merged PRs 1, report 1.5 : per-day table 1). Not shown on a narrow screen: it has one column |
-| **Reset** | the default layout |
+| **Reset** | the default layout: the navbar and this page's sections |
 | **Done**, the switch, leaving the page | saves everything you changed as ONE revision |
 | **Cancel**, `Esc` | drops the changes |
 
@@ -115,10 +138,12 @@ Today's widgets: `stats` (the figures), `commits`, `merged` (merged PRs), `repor
 The layout is the deployment's, like the Appearance: a database revision (`layout_settings`), in every page's head, so
 another browser or a phone shows the same after its next load. Someone saved in between → yours is not saved, the
 newest is shown and the page says so. Any other failed save keeps the mode and your changes — also when you leave the
-page: coming back opens the mode on them. Motion is off under the system's "reduce motion".
+page: coming back to Today, or switching Customize on again, opens the mode on them. Motion is off under the system's "reduce motion".
 
-From a shell (checked like a save: every widget named once, `size: full | half`, `hidden: true | false`; an import equal
-to the current revision writes nothing and says so; a file that is not YAML is refused with one line):
+From a shell (checked like a save: every widget and built-in link named once, `size: full | half`, `hidden: true |
+false`; an import equal to the current revision writes nothing and says so; a file that is not YAML is refused with one
+line). The navbar is the page `nav`: `{id, hidden}` per built-in link (`today`, `projects`, `reports`, `github`,
+`session-boards`) and `{id: link-<1–16 of a-z 0-9>, label, path, hidden}` per own link:
 
 ```bash
 docker compose exec -T web bin/layout-settings show > layout.yml

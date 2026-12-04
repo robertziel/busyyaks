@@ -8,6 +8,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - On a phone the waiting widget gives way to one round agent face, the agent that most needs you (blocked, then a PR to review, then at work), and a tap opens the agents list. Wider screens keep the waiting widget as it was.
+- Customize has a Skin carousel: every skin drawn small from its colours, corners and wallpaper; a click shows it at once, Done saves it for every browser (beside the layout), Cancel puts the previous one back. Swipe it on a phone, ‹ › or the arrow keys on a computer. Switching Customize on or off glides: the navbar's links grow into chips and back and the bar slides in (none under reduced motion).
 - The README opens with an animated hero drawn like the board: live agent sessions with their faces, and cards — each with its agent's face, label bars and a pill — moving to Merged, pausing in Human Check for the operator (wide eyes, a hop, "needs you") and closing their eyes once merged; a light and a dark version, and a stacked one that stays legible on a phone; it holds still for readers who ask for reduced motion.
 - Settings → Install: every `.env` value on one page, checked (each value and the cross-checks), applied (the stack
   recreated, rolled back if compose fails) by the launcher; secrets shown only as "set · N chars" and rotated, never
@@ -41,6 +42,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - `bin/busyyaks launcher | collector | yaks` runs each host program; packaged as one binary it reads the install from
   `BUSYYAKS_HOME`.
 - A card's picture or video opened large now steps to the card's next or previous one: ‹ / › beside it, ← / →, or a swipe on a phone; the caption shows which one of how many.
+- Customize now works on every page and rearranges the navbar too: drag or move Today, Projects, Reports, GitHub and Session boards, hide one (+ adds it back), and add up to 12 links of your own to pages of the dashboard (a name and a path such as `/projects/<repo>?tab=board`; never another site). The navbar is saved with the page layout as one revision, for every browser.
 - A card shows one tag per subagent its owner session runs, under the owner's tag and drawn like it: what the subagent
   was sent to do and for how long, beside its face coloured by its role (hover: its name and tokens).
 - Agents hand a card to a review gate that waits for green CI as soon as review ends, while its PR's CI still runs: the card waits there marked "waiting for CI", the Approve still waits for green, and the board says "ready for your approval" on green or pings the owner on red. Unread, red or stuck CI is refused as before, and a gate after the merge still waits for the merge commit's green CI; a fix made in the gate is handed off again in place.

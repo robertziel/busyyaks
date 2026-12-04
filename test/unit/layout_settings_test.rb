@@ -15,15 +15,19 @@ class LayoutSettingsTest < Minitest::Test
 
   def db = Hanami.app["db.gateway"].connection
   def slot(id, size = "full", hidden: false) = { "id" => id, "size" => size, "hidden" => hidden }
-  def today(*slots) = { "today" => slots }
+  def today(*slots) = { "today" => slots, "nav" => L::SEED["nav"].map(&:dup) }
   def seed = L::SEED.transform_values { |list| list.map(&:dup) }
+  def nav(id, hidden: false) = { "id" => id, "hidden" => hidden }
+  def link(id, label, path) = { "id" => id, "label" => label, "path" => path, "hidden" => false }
 
   def test_the_migration_seeds_today_as_it_was
     got = L.get(db)
     assert_equal [%w[stats full], %w[commits half], %w[merged half], %w[report half], %w[daily half], %w[year full],
                   %w[week full], %w[projects full],], got[:doc]["today"].map { [_1["id"], _1["size"]] }
     assert got[:doc]["today"].none? { _1["hidden"] }
-    assert_empty got[:added]
+    # the navbar (card #776) came after the migration's revision: its default, said by `added`
+    assert_equal L::SEED["nav"], got[:doc]["nav"]
+    assert_equal({ "nav" => %w[today projects reports github session-boards] }, got[:added])
     status, body = API.show(db: db)
     assert_equal 200, status
     assert_equal L::SEED, body[:default]
@@ -65,8 +69,8 @@ class LayoutSettingsTest < Minitest::Test
     base = L.current_id(db)
     with = ->(i, over) { seed.tap { |d| d["today"][i] = d["today"][i].merge(over) } }
     {
-      [] => /layout must be an object \{today\}/,
-      seed.merge("projects" => []) => /unknown page "projects" \(known: today\)/,
+      [] => /layout must be an object \{today, nav\}/,
+      seed.merge("projects" => []) => /unknown page "projects" \(known: today, nav\)/,
       { "today" => "stats" } => /today must be a list of \{id, size, hidden\}/,
       with.(0, "id" => "clock") => /today: unknown widget "clock" \(known: stats, commits, .*projects\)/,
       with.(1, "size" => "third") => /today: commits: size "third" is not one of full, half/,
@@ -74,7 +78,7 @@ class LayoutSettingsTest < Minitest::Test
       with.(3, "x" => 1) => /today: a widget is \{id, size, hidden\}/,
       today(*seed["today"], slot("stats")) => /today: stats more than once/,
       today(*seed["today"].first(6)) => /today: missing widget week, projects \(a hidden one is listed/,
-      {} => /missing page today/,
+      {} => /missing page today, nav/,
     }.each do |doc, want|
       assert_match want, assert_raises(L::Refused) { L.save!(db, doc: doc, base: base, author: "op") }.message
     end
@@ -85,6 +89,54 @@ class LayoutSettingsTest < Minitest::Test
     assert_equal 422, API.save({ "base" => base, "doc" => seed.merge("x" => []) }, by: "op", db: db).first
     assert_match(/author is required/,
                  assert_raises(L::Refused) { L.save!(db, doc: seed, base: base, author: "") }.message)
+  end
+
+  # card #776: the navbar — the built-in links reordered and hidden, the deployment's own in-app links added between
+  # them; read back as saved (a label trimmed)
+  def test_the_navbar_keeps_its_order_hidden_links_and_own_links
+    base = L.current_id(db)
+    doc = seed
+    doc["nav"] = [nav("github"), link("link-a1", " Busyyaks board ", "/projects/busyyaks?tab=board"),
+                  nav("today"), nav("projects", hidden: true), nav("reports"), nav("session-boards"),
+                  link("link-z", "Appearance", "/settings/appearance#skins"),]
+    id = L.save!(db, doc: doc, base: base, author: "op")
+    got = L.get(db)
+    assert_equal %w[github link-a1 today projects reports session-boards link-z], got[:doc]["nav"].map { _1["id"] }
+    assert_equal ["Busyyaks board", "/projects/busyyaks?tab=board"], got[:doc]["nav"][1].values_at("label", "path")
+    assert got[:doc]["nav"][3]["hidden"]
+    assert_empty got[:added]
+    # an own link removed is simply gone; a built-in one cannot be
+    doc["nav"] = doc["nav"].reject { _1["id"].start_with?("link-") }
+    L.save!(db, doc: doc, base: id, author: "op")
+    assert_equal %w[github today projects reports session-boards], L.get(db)[:doc]["nav"].map { _1["id"] }
+  end
+
+  def test_a_navbar_link_that_is_not_an_in_app_path_or_label_is_refused
+    base = L.current_id(db)
+    with = ->(*extra) { seed.tap { |d| d["nav"] += extra } }
+    {
+      with.(link("link-a", "x", "https://example.test/")) => %r{nav: link-a: path must be a path of this dashboard},
+      with.(link("link-a", "x", "//example.test/")) => /link-a: path must be/,
+      with.(link("link-a", "x", "/\\example.test")) => /link-a: path must be/,
+      with.(link("link-a", "x", "javascript:alert(1)")) => /link-a: path must be/,
+      with.(link("link-a", "x", "/a b")) => /link-a: path must be/,
+      with.(link("link-a", "x", "/#{'a' * 300}")) => /link-a: path must be/,
+      with.(link("link-a", "x", 5)) => /link-a: path must be/,
+      with.(link("link-a", "  ", "/")) => /nav: link-a: label must be 1-40 characters/,
+      with.(link("link-a", "a" * 41, "/")) => /link-a: label must be/,
+      with.(link("link-a", "a\nb", "/")) => /link-a: label must be/,
+      with.(link("link-A", "x", "/")) => /nav: link id "link-A" is not link-/,
+      with.(link("link-a", "x", "/").merge("size" => "full")) => /nav: an own link is \{id, label, path, hidden\}/,
+      with.(link("link-a", "x", "/"), link("link-a", "y", "/r")) => /nav: link-a more than once/,
+      with.(*(1..13).map { link("link-#{_1}", "x", "/") }) => /nav: 13 own links \(at most 12\)/,
+      with.(nav("settings")) => /nav: unknown link "settings" \(known: today, .*session-boards, or link-…\)/,
+      with.({ "id" => "today", "size" => "full", "hidden" => false }) => /nav: a link is \{id, hidden\}/,
+      seed.tap { |d| d["nav"].pop } => /nav: missing link session-boards \(a hidden one is listed/,
+      seed.tap { |d| d["nav"][0]["hidden"] = 1 } => /nav: today: hidden must be true or false/,
+    }.each do |doc, want|
+      assert_match want, assert_raises(L::Refused) { L.save!(db, doc: doc, base: base, author: "op") }.message
+    end
+    assert_equal base, L.current_id(db), "nothing refused was written"
   end
 
   # a revision saved before a version added a widget (or a page): the missing ones come after the ones it names, as
@@ -105,7 +157,7 @@ class LayoutSettingsTest < Minitest::Test
     assert_empty L.get(db)[:added]
     # a revision with no page at all (one a later version added): the page's default
     db[L::TABLE].insert(doc: "{}", author: "an older version", created_at: 6)
-    assert_equal [L::SEED, { "today" => L::PAGES["today"] }], L.get(db).values_at(:doc, :added)
+    assert_equal [L::SEED, L::PAGES], L.get(db).values_at(:doc, :added)
   end
 
   # what this version does not know is refused on read too, by name: a stored widget is never dropped

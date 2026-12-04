@@ -7,9 +7,10 @@
 // shown, no reload). Every saved name no skin has any more is listed with Forget (the banner on every page says them
 // meanwhile). Skin files that no longer load are reported beside the last good ones (the server's skins_error); so are
 // the deployment's own CSS files (styles).
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
+import { AutoPreview, SkinPreview } from "../components/SkinPreview";
 import { choiceLabel, useSkinChoice } from "../components/Skin";
 import { problemText, useProblems } from "../components/AppearanceBanner";
 import { ago, at } from "../lib/format";
@@ -30,35 +31,6 @@ import {
 
 type Where = "skin" | "font" | "wall" | "stale";
 const BASE_KEYS = ["light", "dark"];
-
-const RADIUS: Record<string, string> = { none: "0px", sharp: "4px", soft: "12px", round: "18px" };
-
-// one skin drawn small: its ground (and wallpaper), a panel, two ink lines and an accent pill
-function Preview({ s, doc, fonts }: { s: SkinView; doc: AppearanceDoc; fonts: Record<string, string> }) {
-  const wall = wallpaperOf(s, doc);
-  const url = s.backgrounds.find((b) => b.file === wall)?.url;
-  const style = {
-    "--pv-bg": s.swatch["--bg"],
-    "--pv-panel": s.swatch["--panel"],
-    "--pv-ink": s.swatch["--ink"],
-    "--pv-dim": s.swatch["--ink-dim"],
-    "--pv-accent": s.swatch["--accent"],
-    "--pv-line": s.swatch["--line"],
-    "--pv-radius": RADIUS[s.style.radius] ?? "0px",
-    backgroundImage: url ? `url("${url}")` : undefined,
-    fontFamily: fonts[doc.font ?? s.style.font],
-  } as CSSProperties;
-  return (
-    <span className="ap-preview" style={style} aria-hidden="true">
-      <span className="ap-pv-panel">
-        <span className="ap-pv-title">{t("appearance.sample")}</span>
-        <span className="ap-pv-line" />
-        <span className="ap-pv-line short" />
-        <span className="ap-pv-pill" />
-      </span>
-    </span>
-  );
-}
 
 export function AppearanceSettings() {
   useTitle(t("appearance.tabTitle"));
@@ -190,15 +162,9 @@ export function AppearanceSettings() {
               onClick={() => void save("skin", { skin: key })}
             >
               {s ? (
-                <Preview s={s} doc={doc} fonts={data.fonts} />
+                <SkinPreview s={s} doc={doc} fonts={data.fonts} sample={t("appearance.sample")} />
               ) : (
-                <span className="ap-preview ap-auto" aria-hidden="true">
-                  {data.skins
-                    .filter((x) => x.key === "light" || x.key === "dark")
-                    .map((x) => (
-                      <Preview key={x.key} s={x} doc={doc} fonts={data.fonts} />
-                    ))}
-                </span>
+                <AutoPreview skins={data.skins} doc={doc} fonts={data.fonts} sample={t("appearance.sample")} />
               )}
               <span className="ap-name">{label(key)}</span>
               <span className="ap-tags mono">

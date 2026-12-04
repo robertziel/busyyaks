@@ -1,17 +1,19 @@
-// The frame every route shares: frosted header (brand, segmented nav, agents toggle, settings cog), the page,
-// the agents rail (a drawer below 1180px), the flash.
+// The frame every route shares: frosted header (brand, segmented nav — the layout's, components/NavBar — agents toggle,
+// settings cog), the page (with Customize's bar when the mode is on over a page without widgets), the agents rail (a
+// drawer below 1180px), the flash.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, NavigationType, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { Link, NavigationType, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { CardPeek, type CardData } from "../vendor/agents_kanban";
 import { ApiError, apiGet } from "../api";
 import { nextShownWallpaper, nextSkin } from "../lib/appearance";
-import { customizeState, enterCustomize } from "../lib/customize";
+import { customizeState, enterCustomize, useCustomize } from "../lib/customize";
 import { onAction, ROUTES, type ActionId } from "../lib/keymap";
 import { useKeymap } from "../lib/useKeymap";
 import { KeysHelp } from "./KeysHelp";
 import { AppearanceBanner } from "./AppearanceBanner";
 import { Agents, type AgentTotals } from "./Agents";
-import { CustomizeSwitch, useFinishCustomize } from "./Customize";
+import { CustomizeBar, CustomizeSwitch, useFinishCustomize, useLeaveSaves } from "./Customize";
+import { NavBar } from "./NavBar";
 import { ConnectionBadge, ConnectionBanner, useHealth } from "./Connection";
 import { FlashView, useFlash } from "./Flash";
 import { PageBoundary } from "./PageBoundary";
@@ -36,6 +38,7 @@ export function Layout() {
   const navigate = useNavigate();
   const keymap = useKeymap();
   const finishCustomize = useFinishCustomize();
+  const { editing } = useCustomize();
 
   // the registry's actions this frame runs (lib/keymap): go to a page, the next skin, the next wallpaper, Customize — from the
   // keys or the palette; a save that fails is flashed with its reason
@@ -57,10 +60,8 @@ export function Layout() {
     );
     offs.push(
       onAction("customize", () => {
-        const { page, editing } = customizeState();
-        if (editing) void finishCustomize(true);
-        else if (page) enterCustomize();
-        else setFlash({ ok: false, text: t("customize.unavailable"), path: window.location.pathname });
+        if (customizeState().editing) void finishCustomize(true);
+        else enterCustomize();
       }),
     );
     return () => offs.forEach((off) => off());
@@ -76,6 +77,8 @@ export function Layout() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  useLeaveSaves();
 
   // a flash belongs to the page it was raised for
   useEffect(() => {
@@ -119,15 +122,7 @@ export function Layout() {
             <img className="logo-light" src="/static/logo-light-animated.svg" alt="" />
             <img className="logo-dark" src="/static/logo-dark-animated.svg" alt="" />
           </Link>
-          <nav>
-            <NavLink to="/" end>
-              {t("nav.today")}
-            </NavLink>
-            <NavLink to="/projects">{t("nav.projects")}</NavLink>
-            <NavLink to="/reports">{t("nav.reports")}</NavLink>
-            <NavLink to="/github">{t("nav.github")}</NavLink>
-            <NavLink to="/session-boards">{t("nav.sessionBoards")}</NavLink>
-          </nav>
+          <NavBar />
           <Search />
           <span className="spacer" />
           <ConnectionBadge health={health} />
@@ -159,6 +154,7 @@ export function Layout() {
       <div className="shell">
         <main className="wrap">
           <AppearanceBanner />
+          {editing && editing.page === null && <CustomizeBar />}
           {flash && <FlashView flash={flash} onClose={() => setFlash(null)} />}
           <PageBoundary path={location.pathname}>
             <Outlet />
