@@ -2,6 +2,9 @@
 
 require "test_helper"
 require "yaml"
+require "open3"
+require "tmpdir"
+require "fileutils"
 
 # The compose file is deployment wiring: the `test` service must build its OWN image. Building and tagging
 # the live stack's image (busyyaks:local) from it would mean that running the suite on a branch
@@ -247,5 +250,37 @@ class ComposeTest < Minitest::Test
     { "PROJECTS_ROOT" => "PROJECTS_ROOT", "the busyyaks checkout" => "ROOT", "./data" => 'File.join(ROOT, "data")',
       "the launcher socket dir" => "RUN_DIR", }.each { |k, v| assert_includes mounted, %("#{k}" => #{v}) }
     kinds.each { |k| assert_includes mounted, %("#{k}" =>) }
+  end
+
+  # PostgreSQL 18+ keeps a cluster at /var/lib/postgresql/<major>/docker: with an old-layout cluster still mounted
+  # there (PG_VERSION at its root) the image would initdb an empty cluster beside it and web would migrate a blank
+  # database. The service's entrypoint refuses that, naming the upgrade steps; an empty mount starts postgres.
+  def test_the_postgres_service_refuses_an_old_layout_cluster_and_starts_on_an_empty_one
+    pg = COMPOSE.fetch("services").fetch("postgres")
+    assert_includes pg.fetch("volumes"), "./data/postgres:/var/lib/postgresql"
+    assert_equal %w[sh -c], pg.fetch("entrypoint").first(2)
+    Dir.mktmpdir do |dir|
+      bin = File.join(dir, "bin")
+      FileUtils.mkdir_p(bin)
+      File.write(File.join(bin, "docker-entrypoint.sh"), "#!/bin/sh\necho \"started $*\"\n")
+      File.chmod(0o755, File.join(bin, "docker-entrypoint.sh"))
+      data = File.join(dir, "data")
+      FileUtils.mkdir_p(data)
+      # compose's $$ is a literal $ in the container; the data mount point is the test's dir
+      script = pg.fetch("entrypoint")[2].gsub("$$", "$").gsub("/var/lib/postgresql", data)
+      run = -> { Open3.capture3({ "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "PG_MAJOR" => "19" }, "sh", "-c", script) }
+
+      out, err, status = run.call
+      assert status.success?, err
+      assert_equal "started postgres -c listen_addresses=\n", out
+
+      File.write(File.join(data, "PG_VERSION"), "16\n")
+      out, err, status = run.call
+      refute status.success?
+      assert_empty out, "postgres never starts beside an old cluster"
+      assert_match(/holds a PostgreSQL 16 cluster in the old layout/, err)
+      assert_match(/this image is PostgreSQL 19/, err)
+      assert_match(/docs\/DEPLOY\.md § Upgrading PostgreSQL/, err)
+    end
   end
 end

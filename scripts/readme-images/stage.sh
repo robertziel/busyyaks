@@ -4,7 +4,7 @@
 # `here` (this dir), `repo` (the checkout) and `w` (the workdir), and runs with `set -euo pipefail`. Messages name the
 # caller: ${0##*/}.
 
-NODE=node:22-bookworm-slim   # the Dockerfile's frontend stage
+NODE=node:26-bookworm-slim   # the Dockerfile's frontend stage
 IFS=: read -r -a lists <<< "${PRIVATE_TERMS:?term list files, colon-separated (one term per line, # comments), or /dev/null for none}"
 for l in "${lists[@]}"; do [ -f "$l" ] && [ -r "$l" ] || [ "$l" = /dev/null ] || { echo "${0##*/}: term list $l is not readable" >&2; exit 1; }; done
 

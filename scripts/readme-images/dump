@@ -21,7 +21,7 @@
 # end) once before the first build.
 set -euo pipefail
 
-NODE=node:22-bookworm-slim   # the Dockerfile's frontend stage
+NODE=node:26-bookworm-slim   # the Dockerfile's frontend stage
 OCR_IMAGE=busyyaks:readme-ocr
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)

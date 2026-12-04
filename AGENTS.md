@@ -1,7 +1,7 @@
 # AGENTS.md
 
 busyyaks — an operator dashboard and MCP server over every git repo on one machine, plus one kanban board per repo
-that coding-agent sessions work. Ruby (Hanami 2.3, Sequel) + a React/TypeScript SPA, everything run in Docker.
+that coding-agent sessions work. Ruby (Hanami 3.0, Sequel) + a React/TypeScript SPA, everything run in Docker.
 
 This file is the repo's conventions for any coding agent (Codex, Hermes, Claude Code, a human). It holds no board
 workflow: how a session busyyaks launches works its cards is in `skills/busyyaks/`, handed to that session only.

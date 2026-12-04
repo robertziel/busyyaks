@@ -70,7 +70,7 @@ describe("SettingsView", () => {
     expect(html).toMatch(/aria-checked="false">Dusk &lt;1&gt;</);
     expect(html).toMatch(/aria-checked="true" class="on">Dark</);
     expect(html).toMatch(/aria-checked="false">Light</);
-    expect(html).toContain('<form method="post" action="/logout">');
+    expect(html).toContain('<form action="/logout" method="post">'); // React 19 writes a string action first
     expect(html).toContain('value="tok&lt;1&gt;"');
     expect(html).toContain(">Sign out</button>");
   });

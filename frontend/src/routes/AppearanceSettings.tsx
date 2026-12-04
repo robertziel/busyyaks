@@ -64,7 +64,7 @@ export function AppearanceSettings() {
   useTitle(t("appearance.tabTitle"));
   const { data, error, loading, reload } = useResource<AppearanceData>(APPEARANCE);
   const choice = useSkinChoice();
-  const [doc, setDoc] = useState<AppearanceDoc | null>(null);
+  const [doc, setDoc] = useState<AppearanceDoc | null>(() => skinApi().appearance().doc);
   const [saving, setSaving] = useState<Where | null>(null);
   const [status, setStatus] = useState<{
     at: Where;
@@ -79,7 +79,6 @@ export function AppearanceSettings() {
       setDoc((e as CustomEvent<{ doc: AppearanceDoc }>).detail.doc);
     };
     document.addEventListener("busyyaks:skin", on);
-    setDoc(skinApi().appearance().doc);
     return () => document.removeEventListener("busyyaks:skin", on);
   }, []);
   // the skins of the moment to skin.js: the cog, the palette and the banner follow the same list as this grid

@@ -120,7 +120,7 @@ describe("AppearanceSettings", () => {
 
   it("a skin of busyyaks without wallpapers points at custom/skins/, never at skins/", async () => {
     await mount();
-    const hint = host.querySelector('[aria-labelledby="ap-wall-h"] p.muted')!.textContent!;
+    const hint = host.querySelector('[aria-labelledby="ap-wall-h"] p.muted')!.textContent;
     expect(hint).toContain("custom/skins/light/backgrounds/");
     expect(hint).not.toMatch(/(?<!custom\/)skins\/light\/backgrounds/);
   });

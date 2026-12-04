@@ -58,6 +58,7 @@ export function Select({
   const current = options.find((o) => o.value === value);
   const heads = groupStarts(options);
 
+  const closeRef = useRef<() => void>(() => undefined);
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
     setPos(null);
@@ -65,8 +66,9 @@ export function Select({
     if (closeOpen === closeRef.current) closeOpen = null;
     if (refocus) btn.current?.focus({ preventScroll: true });
   }, []);
-  const closeRef = useRef<() => void>(() => close(false));
-  closeRef.current = () => close(false);
+  useEffect(() => {
+    closeRef.current = () => close(false);
+  }, [close]);
 
   const openMenu = () => {
     if (disabled || open) return;

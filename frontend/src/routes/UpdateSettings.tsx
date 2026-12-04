@@ -2,7 +2,7 @@
 // the newest release tag and the followed branch with an Update button each, and the running / last update step by
 // step. The update runs on the host (`bin/yaks update`, started by the launcher); while it restarts the web the page
 // keeps polling and says it is reconnecting. Every refusal is the launcher's, shown as is.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, apiPost, useResource } from "../api";
 import { ErrorState, Loading } from "../components/States";
 import { useTitle } from "../lib/title";
@@ -115,14 +115,12 @@ export function UpdateSettings() {
   // the web restarts during an update: a failed poll while one ran (the cache keeps the last answer) is
   // "reconnecting", not an error; the next good answer ends it
   const running = !!data?.running;
-  useEffect(() => {
-    setDown(!!error && (running || down));
-  }, [error, running, down]);
+  const nextDown = !!error && (running || down);
+  if (nextDown !== down) setDown(nextDown); // state adjusted while rendering
   const reconnecting = down;
   // fast polls while it runs / checks / reconnects (the hook re-arms on a new interval)
-  useEffect(() => {
-    setEvery(pollEvery(data, down));
-  }, [data, down]);
+  const wanted = pollEvery(data, down);
+  if (wanted !== every) setEvery(wanted);
 
   const post = async (body: Record<string, string>, what: string) => {
     setAction(what);

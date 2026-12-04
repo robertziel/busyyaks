@@ -243,7 +243,10 @@ export function ProjectAgents({ slug, onUnsaved }: { slug: string; onUnsaved: (n
 
   // the first read becomes the form; a newer one only while nothing is edited (read at the new answer, not on each edit)
   const keep = useRef(false);
-  keep.current = text !== null && unsaved > 0;
+  const editing = text !== null && unsaved > 0;
+  useEffect(() => {
+    keep.current = editing; // set before the effect below reads it (effects run in order)
+  }, [editing]);
   useEffect(() => {
     if (data && !keep.current) reset(data);
   }, [data, reset]);

@@ -336,10 +336,14 @@ function DirBrowser({ start, onPick, onClose }: { start: string; onPick: (dir: s
   const [data, setData] = useState<BrowseData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const ctl = new AbortController();
+  const [shownAt, setShownAt] = useState(at);
+  if (shownAt !== at) {
+    setShownAt(at); // a new dir: no old error, loading again (state adjusted while rendering)
     setError(null);
     setLoading(true);
+  }
+  useEffect(() => {
+    const ctl = new AbortController();
     apiGet<BrowseData>(`/api/setup/browse?path=${encodeURIComponent(at)}`, ctl.signal).then(
       (d) => {
         setData(d);

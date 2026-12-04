@@ -539,12 +539,16 @@ export function CreateAgent({
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
-  useEffect(() => {
-    if (!open) return;
-    setKey("");
-    setLabel("");
-    setDescription("");
-  }, [open]);
+  // opening starts a blank form: state adjusted while rendering
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setKey("");
+      setLabel("");
+      setDescription("");
+    }
+  }
   const refusal = createRefusal(draft, key, label);
   return (
     <Drawer open={open} labelId="as-create-h" onClose={onClose} className="as-create">

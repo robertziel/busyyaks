@@ -615,11 +615,44 @@ forever.
 - The compose `postgres` service: `.env` `COMPOSE_PROFILES=postgres` (every `docker compose up` starts it, and the app
   services wait until it is healthy), `POSTGRES_HOST=/data/postgres-run`, `POSTGRES_PORT=5432`, a DB / USER / PASSWORD
   of your choice (the image creates them on its first start). It runs as `HOST_UID:HOST_GID`; its cluster is
-  `data/postgres`, its socket `data/postgres-run` — create both as that user before the first start
+  `data/postgres/<major>/docker` (PostgreSQL 19: `data/postgres/19/docker`), its socket `data/postgres-run` — create
+  `data/postgres` and `data/postgres-run` as that user before the first start
   (`mkdir -p data/postgres data/postgres-run`). It has no network: the app services reach the socket through their
   `data/` mount, and every login needs the password (`--auth-local=scram-sha-256`).
-- Back up: `set -a; . ./.env; set +a; mkdir -p data/backups && docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres pg_dump -h /var/run/postgresql -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > "data/backups/busyyaks-$(date +%F-%H%M).pgdump"`
+- Back up (the password and names are the service's own environment, expanded inside the container — never on the
+  host's command line; the dump is readable by you alone): `umask 077; mkdir -p data/backups && docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec pg_dump -h /var/run/postgresql -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "data/backups/busyyaks-$(date +%F-%H%M).pgdump"`
   (restore into an empty database with `pg_restore`).
+
+### Upgrading PostgreSQL (the compose `postgres` service, a new major version)
+
+A new major version of PostgreSQL cannot open the old one's cluster. The compose service moved from 16 to **19**;
+a later major will be the same steps. Data moves by dump and restore into a new, empty cluster; the
+old cluster stays on disk untouched, which is the rollback. The 19 service refuses to start while a cluster of the old
+layout (PostgreSQL 17 and older: `PG_VERSION` directly in `data/postgres`) is there, and names this section — it never
+creates an empty cluster beside it.
+
+Run 1–3 **before** updating the checkout (the running PostgreSQL 16 makes the dump):
+
+1. Stop the six services: `docker compose stop web mcp scanner github notifier writer`.
+2. Dump (the password and names are the service's own environment, expanded inside the container — never on the
+   host's command line; the dump is readable by you alone): `umask 077; mkdir -p data/backups && docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec pg_dump -h /var/run/postgresql -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "data/backups/busyyaks-pre-pg19-$(date +%F-%H%M).pgdump"`
+   — check it is not empty (`ls -l data/backups`).
+3. Stop PostgreSQL and set the old cluster aside: `docker compose stop postgres && mv data/postgres data/postgres-16 && mkdir data/postgres`.
+4. Update the checkout (`yaks update`, or `git pull`), build: `docker build -t busyyaks:local .`.
+5. Start PostgreSQL 19 alone (it creates the empty cluster with `.env`'s DB / USER / PASSWORD):
+   `docker compose up -d --wait postgres`.
+6. Restore: `docker compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec pg_restore -h /var/run/postgresql -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < data/backups/busyyaks-pre-pg19-<stamp>.pgdump`
+   — no output and exit 0. If it stops with an error, the new cluster holds a partial copy: `docker compose stop
+   postgres && mv data/postgres data/postgres-19-failed && mkdir data/postgres`, fix the cause, and run 5–6 again
+   (the dump and `data/postgres-16` are untouched).
+7. Start: `docker compose up -d --no-build web mcp scanner github notifier writer`; check `/up` 200, the board's
+   cards, a new card gets the next id, MCP `tools/list`.
+8. Rollback: `docker compose stop`, `mv data/postgres data/postgres-19 && mv data/postgres-16 data/postgres`, check out
+   the previous release (its compose file runs PostgreSQL 16 on the old layout), build, `docker compose up -d`.
+   Once 19 has run for a while, `data/postgres-16` can go.
+
+Your own server: upgrade it your way (`pg_upgrade`, or dump and restore); busyyaks needs nothing from a particular
+version beyond what the test suite runs on (`postgres:19.0-alpine`).
 
 ### Switching SQLite → PostgreSQL (one time, the data moves)
 

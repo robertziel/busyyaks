@@ -35,10 +35,8 @@ module TestCoverage
     SimpleCov.root ROOT
     SimpleCov.coverage_dir dir
     SimpleCov.enable_coverage :branch
-    SimpleCov.track_files "{app,config,lib,auth,cli}/**/*.rb"
-    SimpleCov.add_filter %r{\A/test/}
-    SimpleCov.add_filter %r{\A/auth/[^/]+/test/}
-    SimpleCov.add_filter %r{\A/vendor/}
+    SimpleCov.cover "{app,config,lib,auth,cli}/**/*.rb" # every such file, loaded or not; the report holds only these
+    SimpleCov.skip %r{\A/auth/[^/]+/test/}
   end
 
   # In worker `index`, before any test file loads: measure, and at exit only store this worker's result.

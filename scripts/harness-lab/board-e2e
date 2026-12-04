@@ -49,7 +49,7 @@ compose() { docker compose --project-directory "$base/app" -p "$project" -f "$ba
 cleanup() {
   status=$?
   trap - EXIT INT TERM
-  [ -d "$base/out" ] && cp -r "$base/out/." "$out/"
+  [ -d "$base/out" ] && cp -R "$base/out/." "$out/"
   # the run's logs, for a failed step's why (none holds a token: the last steps check that on a passing run)
   mkdir -p "$out/logs"
   for f in launcher.log collector.log mock.log mock/turns.jsonl collector/sessions.json; do
@@ -150,7 +150,7 @@ fi
 docker exec -e BOARD_E2E_MODEL_PORT="$model_port" "${launcher_env[@]}" "$box" ruby "$driver" run "$base" "$harness"
 # the services' own logs, read here: the token through grep's pattern FILE, never on a command line
 sed -n -e 's/^MCP_TOKEN=//p' -e 's/^MCP_BOARD_TOKEN=//p' "$base/app/.env" > "$base/token"   # both bearers: neither in a log
-if compose logs --no-color 2>&1 | grep -q -F -f "$base/token"; then
+if grep -q -F -f "$base/token" < <(compose logs --no-color 2>&1); then
   echo "FAIL token_not_in_service_logs" | tee -a "$base/out/steps.log"
   exit 1
 fi

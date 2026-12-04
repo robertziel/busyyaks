@@ -49,7 +49,8 @@ class AgentScreenTest < Minitest::Test
       "· 2 shells running ·" => nil, # a kind word must end its part (·, ",", … or the line's end)
       "· 2 shellsx ·" => nil,
     }.each do |text, want|
-      assert_equal want, Busyyaks::AgentScreen.background_work(footer.(text)), text
+      got = Busyyaks::AgentScreen.background_work(footer.(text))
+      want.nil? ? assert_nil(got, text) : assert_equal(want, got, text)
       assert_equal want ? "working" : "idle", detect(CLAUDE, footer.(text))[:state], text
     end
   end

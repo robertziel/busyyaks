@@ -9,7 +9,7 @@ let gid = 0;
 
 export function Sparkline({ series, max }: { series: Series; max?: number }) {
   const s = spark(series, max);
-  const id = useRef(`sg${++gid}`).current;
+  const [id] = useState(() => `sg${++gid}`);
   const ink = `url(#${id})`;
   return (
     <svg

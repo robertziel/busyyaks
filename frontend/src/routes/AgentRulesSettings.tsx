@@ -5,7 +5,7 @@
 // deployment), each editable: Save → POST {files: {path: {base, body}}} → the writer service writes the checkout (the
 // launch's own checks first; 409 = changed on disk, 422 = refused, verbatim). The files are tracked in the busyyaks
 // repo: a save leaves an uncommitted change, said with the list — never a commit.
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiGet, apiPost, useResource } from "../api";
 import { RuleCard } from "../components/RuleCard";
@@ -211,21 +211,22 @@ export function AgentRulesSettings() {
   useTitle(t("rules.tabTitle"));
   const { data, error, loading, reload } = useResource<AgentRulesData>(RULES_PATH);
   const [form, setForm] = useState<Form | null>(null);
-  const [open, setOpen] = useState<string[]>(() => openSet());
+  // a link to one file (#rule-…) opens its card
+  const [open, setOpen] = useState<string[]>(() => {
+    const opened = openSet();
+    const id = window.location.hash.slice(1);
+    return id.startsWith("rule-") && !opened.includes(id) ? [...opened, id] : opened;
+  });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ status: number; text: string } | null>(null);
   const [saved, setSaved] = useState<string[] | null>(null);
 
   // the first read becomes the form; a newer one only while nothing is edited
-  useEffect(() => {
-    if (!data) return;
+  const [seen, setSeen] = useState<AgentRulesData | null>(null);
+  if (data && data !== seen) {
+    setSeen(data); // state adjusted while rendering, once per read
     setForm((f) => (!f || changedPaths(f.draft, f.loaded).length === 0 ? { loaded: data, draft: toDraft(data) } : f));
-  }, [data]);
-  // a link to one file (#rule-…) opens its card
-  useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id.startsWith("rule-")) setOpen((o) => (o.includes(id) ? o : [...o, id]));
-  }, []);
+  }
 
   if (loading) return <Loading what={t("rules.what")} />;
   if (error && !data) return <ErrorState error={error} what={t("rules.what")} retry={reload} />;
