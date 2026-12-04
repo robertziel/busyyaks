@@ -97,7 +97,7 @@ class SandboxTest < Minitest::Test
     assert_includes toml, %([[credentials]]\nbundle = "claude")
     plan = JSON.parse(File.read(File.join(@stage, S::Coi::PLAN)))
     assert_equal({ "sandbox" => CFG, "session" => "by_app", "dir" => "/p/app", "stage" => @stage,
-                   "mcp" => { "host" => "127.0.0.1", "port" => 8081 }, }, plan)
+                   "mcp" => { "host" => "127.0.0.1", "port" => 8081 }, "env" => {}, }, plan)
     [S::Coi::CONFIG, S::Coi::PLAN].each { assert_equal 0o600, File.stat(File.join(@stage, _1)).mode & 0o777 }
   end
 
@@ -109,7 +109,25 @@ class SandboxTest < Minitest::Test
     coi.stage!(@stage, session: "by_app", dir: "/p/app", mcp: MCP)
     plan = S::Plan.read!(@stage)
     assert_equal coi.to_h, plan.sandbox.to_h
-    assert_equal ["by_app", "/p/app", @stage, MCP], [plan.session, plan.dir, plan.stage, plan.mcp]
+    assert_equal ["by_app", "/p/app", @stage, MCP, {}], [plan.session, plan.dir, plan.stage, plan.mcp, plan.env]
+  end
+
+  # a bot session's GitHub files (github_bots): their paths in the stage, handed to the agent through `env` in the box
+  def test_the_box_env_is_paths_in_the_stage_and_reaches_the_agent
+    env = { "GH_CONFIG_DIR" => "#{@stage}/github", "GIT_CONFIG_GLOBAL" => "#{@stage}/github/gitconfig" }
+    coi.stage!(@stage, session: "by_app", dir: "/p/app", mcp: MCP, env: env)
+    plan = S::Plan.read!(@stage)
+    assert_equal env, plan.env
+    assert_equal ["--", "env", "GH_CONFIG_DIR=#{@stage}/github", "GIT_CONFIG_GLOBAL=#{@stage}/github/gitconfig", "claude"],
+                 coi.enter("by_app", "/p/app", %w[claude], plan.env).last(5)
+  end
+
+  def test_a_box_env_that_is_not_a_stage_path_is_refused
+    assert_match(/GH_TOKEN is not handed into the box/,
+                 assert_raises(S::Invalid) { S.box_env!({ "GH_TOKEN" => "x" }, @stage) }.message)
+    ["/etc/x", "#{@stage}/../x", "#{@stage}/a b"].each do |v|
+      assert_raises(S::Invalid) { S.box_env!({ "GH_CONFIG_DIR" => v }, @stage) }
+    end
   end
 
   def test_a_plan_that_is_not_one_is_refused

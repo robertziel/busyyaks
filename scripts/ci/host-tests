@@ -24,3 +24,6 @@ test/unit/sandbox_test.rb
 test/unit/proc_tree_test.rb
 test/unit/sandbox_run_test.rb
 test/integration/sandbox_run_test.rb
+test/unit/github_bots_test.rb
+test/unit/github_app_test.rb
+test/unit/github_bot_box_test.rb

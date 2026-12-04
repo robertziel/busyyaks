@@ -44,8 +44,8 @@ class DailyReportDryRunTest < Minitest::Test
                                   "owner_remotes" => ["github.com/me/"], "author_emails" => ["me@x.io"],
                                   "window_days" => 7, "reap_protect" => [], "auth" => { "provider" => "none" },
                                   "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY,
-                                  "github_hook" => "none", "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS,
-                                  "updates" => UPDATES_SETTINGS,
+                                  "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS,
+                                  "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
                                   "launch" => LAUNCH_CLAUDE)
     Busyyaks::Scanner.new(config, store).run
   end

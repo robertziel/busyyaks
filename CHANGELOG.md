@@ -7,6 +7,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- busyyaks on GitHub as two Apps of your own (`github_bots`, required key; add `github_bots: null` to keep it off): label an issue or mention the coder bot, and a card lands in that repo's board Backlog and the bot replies; request a review from the reviewer bot, and a sandboxed session reviews the PR as the bot. It comments or requests changes, never approves. Each session gets a 1-hour token for that one repo (docs/DEPLOY.md § GitHub bots).
 - `launch.sandbox` (required key in `config/busyyaks.yml`; add `sandbox: null` to keep sessions on the host): `kind: coi` runs each Claude Code session in its own coi system container — none of your keys, tokens or environment inside, its own Docker, egress and monitoring per the coi profile (`deploy/coi/profile.example.toml`); the board's MCP is mapped in, the container removed when the session ends.
 - On a phone the waiting widget gives way to one round agent face, the agent that most needs you (blocked, then a PR to review, then at work), and a tap opens the agents list. Wider screens keep the waiting widget as it was.
 - Customize has a Skin carousel: every skin drawn small from its colours, corners and wallpaper; a click shows it at once, Done saves it for every browser (beside the layout), Cancel puts the previous one back. Swipe it on a phone, ‹ › or the arrow keys on a computer. Switching Customize on or off glides: the navbar's links grow into chips and back and the bar slides in (none under reduced motion).
@@ -27,6 +28,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - `bin/setup` runs on macOS: it read owners and modes with GNU `stat -c`, which a Mac refuses (`stat: illegal
   option -- c`); it now uses `stat -f` there.
+- `minimatch` 11.0.10 (was 11.0.9, a lint tool's dependency, not in the app's bundle): fixes GHSA-3924-r96c-gp9w.
 
 ### Changed
 

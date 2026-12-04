@@ -221,8 +221,8 @@ module LauncherCase
   end
 
   # scopes: nil = no systemd user manager in the sandbox (card 463); a test of the scope sweep gives its own.
-  # sandbox: nil = sessions on the host; a test of the coi sandbox gives its own
-  def write_config(start_seconds, scopes: nil, sandbox: nil)
+  # sandbox: nil = sessions on the host; a test of the coi sandbox gives its own · github_bots: nil = off
+  def write_config(start_seconds, scopes: nil, sandbox: nil, github_bots: nil)
     launch = { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => start_seconds,
                "tmux" => "tmux", }.compact
     launch["scopes"] = scopes
@@ -231,19 +231,34 @@ module LauncherCase
       "roots" => [{ "path" => "/projects", "prefix" => "" }], "search_depth" => 2,
       "owner_remotes" => ["github.com/you/"], "author_emails" => ["you@example.com"], "window_days" => 7,
       "reap_protect" => [], "auth" => { "provider" => "none" }, "agents" => { "collector" => "none" },
-      "terminal" => { "public_host" => "deny", "max_open" => 4 }, "github_hook" => "none",
+      "terminal" => { "public_host" => "deny", "max_open" => 4 }, "github_hook" => "none", "github_bots" => github_bots,
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "launch" => launch
     ))
   end
 
-  def restart(start_seconds, scopes: nil, sandbox: nil)
+  def restart(start_seconds, scopes: nil, sandbox: nil, github_bots: nil)
+    stop
+    write_config(start_seconds, scopes: scopes, sandbox: sandbox, github_bots: github_bots)
+    start
+  end
+
+  def stop
     Process.kill("TERM", @pid)
     Process.wait(@pid)
     @pid = nil
-    write_config(start_seconds, scopes: scopes, sandbox: sandbox)
-    start
+  end
+
+  # a launcher the config refuses: started, it exits → its log
+  def refused_start
+    log = File.join(@base, "refused.log")
+    pid = Process.spawn(*HostProgram.command({ "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "HOME" => @home }, @co, "launcher",
+                                             base: @base), %i[out err] => [log, "w"])
+    Wait.for(-> { "the launcher to refuse its config: #{File.read(log)}" }, seconds: BOOT_SECONDS, every: 0.1) do
+      Process.waitpid(pid, Process::WNOHANG)
+    end
+    File.read(log)
   end
 
   def stub(name, body)

@@ -27,7 +27,23 @@ module Busyyaks
     KEYS = %w[kind coi incus incus_project profile].freeze
     NAME = /\A[a-z0-9][a-z0-9_-]{0,62}\z/i
 
+    # the names a boxed agent may be handed (the GitHub bots' files: GithubBots.credentials), each a path in its stage
+    BOX_ENV = %w[GH_CONFIG_DIR GIT_CONFIG_GLOBAL].freeze
+
     module_function
+
+    # → env (frozen) when every name is BOX_ENV's and every value a path inside `stage`, else Invalid
+    def box_env!(env, stage)
+      raise Invalid, "the box env must be a mapping" unless env.is_a?(Hash)
+
+      env.each do |k, v|
+        raise Invalid, "#{k} is not handed into the box (only #{BOX_ENV.join(', ')})" unless BOX_ENV.include?(k)
+        unless v.is_a?(String) && v.start_with?("#{stage}/") && !v.split("/").include?("..") && !v.match?(/[\s[:cntrl:]]/)
+          raise Invalid, "#{k} must be a path inside the session's stage"
+        end
+      end
+      env.dup.freeze
+    end
 
     # config/busyyaks.yml launch.sandbox → nil (the host) or a Coi
     def parse!(value)
@@ -147,9 +163,11 @@ module Busyyaks
       def self.toml_string(value) = JSON.generate(value.to_s)
 
       # <stage>/coi.toml + <stage>/sandbox.json, 0600, never over a file already there
-      def stage!(stage, session:, dir:, mcp:)
+      # env: what the agent is handed in the box (Sandbox.box_env!: paths into its stage, never a secret)
+      def stage!(stage, session:, dir:, mcp:, env: {})
         plan = { "sandbox" => to_h, "session" => session, "dir" => dir, "stage" => stage,
-                 "mcp" => { "host" => mcp.fetch(:host), "port" => Integer(mcp.fetch(:port)) }, }
+                 "mcp" => { "host" => mcp.fetch(:host), "port" => Integer(mcp.fetch(:port)) },
+                 "env" => Sandbox.box_env!(env, stage), }
         { CONFIG => config(session: session, stage: stage), PLAN => JSON.generate(plan) }.each do |name, body|
           File.open(File.join(stage, name), File::WRONLY | File::CREAT | File::EXCL, 0o600) { |f| f.write(body) }
         end
@@ -168,9 +186,11 @@ module Busyyaks
          "connect=#{addr}", "bind=container",]
       end
 
-      def enter(session, dir, argv)
+      # env (Sandbox.box_env!: paths only) reaches the agent through `env` in the box — no coi flag, nothing secret
+      def enter(session, dir, argv, env = {})
+        pairs = env.empty? ? [] : ["env", *env.sort.map { |k, v| "#{k}=#{v}" }]
         [coi, "container", "exec", "-t", container(session), "--user", CODE_UID.to_s, "--group", CODE_UID.to_s, "--cwd",
-         dir, "--", *argv,]
+         dir, "--", *pairs, *argv,]
       end
 
       def list = [coi, "container", "list", "--format", "json"]
@@ -224,15 +244,16 @@ module Busyyaks
     end
 
     # <stage>/sandbox.json read back by bin/sandbox-run: the sandbox, the session, its dir and stage, the MCP endpoint
-    Plan = Struct.new(:sandbox, :session, :dir, :stage, :mcp, keyword_init: true) do
+    Plan = Struct.new(:sandbox, :session, :dir, :stage, :mcp, :env, keyword_init: true) do
       def self.read!(stage)
         doc = JSON.parse(File.read(File.join(stage, Coi::PLAN)))
-        ok = doc.is_a?(Hash) && doc.keys.sort == %w[dir mcp sandbox session stage] &&
+        ok = doc.is_a?(Hash) && doc.keys.sort == %w[dir env mcp sandbox session stage] &&
              %w[dir session stage].all? { doc[_1].is_a?(String) } && doc["mcp"].is_a?(Hash)
         raise Invalid, "#{stage}/#{Coi::PLAN} is not a sandbox plan" unless ok
 
         new(sandbox: Sandbox.parse!(doc["sandbox"]), session: doc["session"], dir: doc["dir"], stage: doc["stage"],
-            mcp: { host: doc["mcp"]["host"].to_s, port: Integer(doc["mcp"]["port"]) })
+            mcp: { host: doc["mcp"]["host"].to_s, port: Integer(doc["mcp"]["port"]) },
+            env: Sandbox.box_env!(doc["env"], doc["stage"]))
       rescue JSON::ParserError, SystemCallError, ArgumentError, TypeError => e
         raise Invalid, "#{stage}/#{Coi::PLAN}: #{e.class}"
       end

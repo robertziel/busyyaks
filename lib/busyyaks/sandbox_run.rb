@@ -27,7 +27,7 @@ module Busyyaks
         begin
           await_box!(holder, log)
           map_mcp!
-          @runner.foreground(@env, @box.enter(@plan.session, @plan.dir, argv))
+          @runner.foreground(@env, @box.enter(@plan.session, @plan.dir, argv, @plan.env))
         rescue Invalid => e
           @out.puts("busyyaks sandbox: #{e.message}")
           1

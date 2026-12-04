@@ -925,6 +925,33 @@ service's env`.
 
 Off again: `github_hook: none`, empty the secret, restart web + github, delete the webhook on GitHub.
 
+## GitHub bots (`github_bots`: busyyaks-coder and busyyaks-reviewer)
+
+Two GitHub Apps of your own, answering on the repos you list. Requests reach busyyaks through the webhook above; the
+work runs in the coi sandbox. Both are required: the web boot refuses `github_bots` without `github_hook`, and the
+web and bin/launcher refuse it without `launch.sandbox`.
+
+| bot | asked by | makes | acts on GitHub with |
+|---|---|---|---|
+| coder | an issue labelled `label`, or a new comment mentioning `@<slug>` | a card in the **Backlog** (the board's first `parked` column) of the project whose work is pushed to that repo, plus a reply naming the card. One card per issue | sessions of `types` on that repo: `contents`, `pull_requests` and `issues` write. They push, open PRs and comment as `<slug>[bot]` |
+| reviewer | a review requested from `<slug>[bot]` | a card in `column` and a session of agent type `type` (each request starts a new round), plus a reply | `contents` read; `pull_requests` and `issues` write. It comments or requests changes and **never approves** |
+
+- **Who may ask:** only on `repos`, never a bot (an account of type `Bot`, or a `<slug>[bot]` login). A mention counts only from an `OWNER`, `MEMBER` or `COLLABORATOR` (GitHub's `author_association`); a label or a review request needs triage or write access on GitHub itself. Anyone else, an edited comment or another label is ignored, and the delivery's answer says why.
+- **Untrusted text:** the issue's or PR's body and comments are never copied onto the card. The card holds the link, the number, the title (cut at the card-title limit) and who asked. The session reads the rest on GitHub as untrusted input.
+- **Tokens:** bin/launcher is the only process that reads an App's private key (`private_key`, a host file, mode 0600; it refuses to start otherwise). For a bot session it mints an installation token for that one repo (1 hour, the bot's permissions). It writes the token into the session's stage, which coi mounts read-only: `github/hosts.yml` for gh, `github/git-credential` (served by a get-only helper, since the stage is read-only) and a `github/gitconfig` that commits as the bot. The agent gets only those paths (`GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`). The launcher re-mints every token 15 minutes before it expires. A mint GitHub refuses refuses the launch.
+- **Only the bot's own App:** a request counts only when it arrives in a delivery of the asked bot's App (`X-GitHub-Hook-Installation-Target-Type: integration`, `-ID` = its `app_id`). The repo's webhook also sends review requests and makes no second card.
+- **Dedupe:** `github_bot_requests` (migration `20261231798000`) stores each delivery by GitHub's `X-GitHub-Delivery`, so a redelivery makes nothing.
+- **Failures:** no project pushes to the repo, two projects do, or the board lacks the column → 422, nothing made. A reviewer launch the caps refuse, or a reply that fails, leaves the card; the answer carries `launch_error` / `reply_error`.
+
+**Turning it on:**
+
+1. Create two GitHub Apps (GitHub → Settings → Developer settings → GitHub Apps): **coder** with Contents, Pull requests and Issues read & write; **reviewer** with Contents read, Pull requests and Issues read & write. Webhook URL `https://<PUBLIC_HOST>/api/github/hook`, secret = `GITHUB_WEBHOOK_SECRET`. Events: Issues and Issue comment on the coder; Pull request on the reviewer. Generate a private key for each, save it on the launcher's host (`chmod 600`), then install each App on the repos.
+2. Settings → Agents & launchers: add the reviewer's agent type (`type`). It needs `launchable: true`, no `under`, and `takes` = the type of `column` (it adopts that card). Its prompt starts with `Load the github-reviewer skill with your skill tool and follow it.`, the brief in `skills/busyyaks/github-reviewer/`.
+3. `config/busyyaks.yml`: fill in `github_bots` (the commented example in `config/busyyaks.example.yml`). Restart the launcher (`systemctl --user restart busyyaks-launcher`), then `docker compose up -d --no-build web`.
+4. **Live check:** label an issue with `label`. Its delivery answers 201 `{"bot":"coder","card":N,…,"replied":true}`, the card is in the Backlog, and `<slug>[bot]` has replied on the issue.
+
+Off: `github_bots: null`, restart the launcher and web, and uninstall the Apps.
+
 ## A gate that waits for green CI
 
 **Default: no gate asks CI.** The operator's Approve and an agent's `kanban_handoff` into a gate go through whatever

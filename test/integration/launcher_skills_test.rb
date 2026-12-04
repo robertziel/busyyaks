@@ -19,7 +19,8 @@ class LauncherSkillsTest < Minitest::Test
     assert_equal stage, argv[i + 1]
     assert argv[i + 2].start_with?("/busyyaks:session Test lead session for fresh"), argv.inspect
     assert_equal ["--remote-control", "by_fresh_s"], argv.last(2)
-    assert_equal %w[core agents/lead critic design qa reviewer security session], r["skills"].map { |k| k["name"] }
+    assert_equal %w[core agents/lead critic design github-reviewer qa reviewer security session],
+                 r["skills"].map { |k| k["name"] }
     assert_equal "none", r["project_skills"]
     assert_equal 0o700, File.stat(stage).mode & 0o777
     assert_equal({ "name" => "busyyaks" }, JSON.parse(File.read(File.join(stage, ".claude-plugin/plugin.json"))))

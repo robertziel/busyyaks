@@ -9,8 +9,8 @@ class ConfigTest < Minitest::Test
   OK = { "roots" => [{ "path" => "/p", "prefix" => "" }], "search_depth" => 2, "owner_remotes" => ["github.com/me/"],
          "author_emails" => ["Me@x.io"], "window_days" => 7, "reap_protect" => [], "auth" => { "provider" => "none" },
          "agents" => { "collector" => "none" },
-         "terminal" => TERMINAL_DENY, "github_hook" => "none", "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS,
-         "updates" => UPDATES_SETTINGS,
+         "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS,
+         "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
          "launch" => LAUNCH_CLAUDE, }.freeze
 
   def test_valid = assert_equal ["me@x.io"], Busyyaks::Config.new(OK).author_emails
@@ -344,6 +344,28 @@ class ConfigTest < Minitest::Test
       Busyyaks::Config.new(OK.merge("launch" => LAUNCH_CLAUDE.merge("sandbox" => coi.merge("kind" => "bwrap"))))
     end
     assert_match(/launch.sandbox.kind must be coi/, e.message)
+  end
+
+  # github_bots: a required key — null, or the two Apps; on only with the webhook (their requests) and the coi sandbox
+  # (their tokens)
+  def test_github_bots_is_required_and_needs_the_hook_and_the_sandbox
+    assert_nil Busyyaks::Config.new(OK).github_bots
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.except("github_bots")) }
+    assert_match(/missing keys: github_bots/, e.message)
+    coder = { "app_id" => 1, "private_key" => "/k.pem", "slug" => "busyyaks-coder", "label" => "busyyaks",
+              "types" => %w[worker], }
+    bots = { "repos" => ["acme/shop"], "reviewer" => nil, "coder" => coder }
+    hook = { "max_body_bytes" => 524_288, "wake_seconds" => 5 }
+    coi = { "kind" => "coi", "coi" => "coi", "incus" => "incus", "incus_project" => "default", "profile" => "busyyaks" }
+    boxed = OK.merge("launch" => LAUNCH_CLAUDE.merge("sandbox" => coi))
+    assert_equal ["acme/shop"],
+Busyyaks::Config.new(boxed.merge("github_hook" => hook, "github_bots" => bots)).github_bots.repos
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(boxed.merge("github_bots" => bots)) }
+    assert_match(/github_bots needs github_hook/, e.message)
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("github_hook" => hook, "github_bots" => bots)) }
+    assert_match(/github_bots needs launch.sandbox/, e.message)
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(boxed.merge("github_hook" => hook, "github_bots" => "on")) }
+    assert_match(/github_bots must be a mapping/, e.message)
   end
 
   # launch.scopes: a required key — null, or the lead's oomd preference + the sessions' memory cap

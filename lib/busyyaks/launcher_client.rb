@@ -5,6 +5,7 @@ require "timeout"
 require "json"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/errors"
 require_relative "clock"
+require_relative "github"
 
 module Busyyaks
   # Talks to the host's bin/launcher over the unix socket at LAUNCHER_SOCKET. No socket = Unavailable
@@ -143,13 +144,16 @@ module Busyyaks
 
       def name(project:, base:) = LauncherClient.call(op: "name", base: base)["session"]
 
-      # lead_key: a lead's key (lead-first boards) — bin/launcher KEEPS it in its own state dir (never the tmux
-      # session's environment, a log or an answer), nil otherwise · lead: the lead's tmux session a session under a lead
-      # runs under (bin/launcher refuses the start unless it started that lead for this project and it runs), or nil.
+      # github_repo: owner/name the project's work is pushed to (Github.work_repo) — a GitHub bot session's token is
+      # minted for it alone (github_bots) · lead_key: a lead's key (lead-first boards) — bin/launcher KEEPS it
+      # in its own state dir (never the tmux session's environment, a log or an answer), nil otherwise · lead: the lead's
+      # tmux session a session under a lead runs under (bin/launcher refuses the start unless it started that lead for
+      # this project and it runs), or nil.
       def start(session:, project:, type:, launcher:, argv:, prompt_template:, vars:, lead_key:, lead:)
         LauncherClient.call(op: "launch", path: project[:path], session: session, type: type, launcher: launcher, argv: argv,
                             prompt_template: prompt_template, vars: vars, settings: @revision,
-                            models: @models.call(project[:slug]), lead_key: lead_key, lead: lead, role: @role)
+                            models: @models.call(project[:slug]), lead_key: lead_key, lead: lead, role: @role,
+                            github_repo: Github.work_repo(project))
       end
 
       # The key bin/launcher keeps for a lead it started, while that tmux session runs (kanban_spawn / kanban_register:

@@ -87,6 +87,23 @@ terminal: { public_host: deny, max_open: 8 }
 #                {max_body_bytes: 1024..1048576 (a bigger delivery → 413; these events are tens of KB), wake_seconds: 1..60}.
 github_hook: none
 # github_hook: { max_body_bytes: 1048576, wake_seconds: 5 }
+# github_bots:   busyyaks on GitHub as two GitHub Apps of your own (docs/DEPLOY.md § GitHub bots). Needs github_hook (the
+#                Apps' webhook is this hook) and launch.sandbox (a bot's token goes into a coi box only).
+#                repos: [owner/name, …] — where the bots answer; a request elsewhere is ignored.
+#                coder: an issue labelled `label`, or a comment mentioning @<slug>, by an owner / member / collaborator
+#                  → a card in the Backlog (the first parked column) of the board pushed to that repo, and a reply.
+#                  Sessions of `types` on that repo push, open PRs and comment as <slug>[bot] (contents: write).
+#                reviewer: a review requested from <slug>[bot] → a card in `column` and a session of agent type `type`
+#                  that reviews the PR as <slug>[bot] (contents: read): comments or requests changes, never approves.
+#                Each: app_id, slug (the App's), private_key = the App's key file on the launcher's host (0600; read by
+#                bin/launcher alone, never mounted into a container). Either may be null. null = no bots.
+github_bots: null
+# github_bots:
+#   repos: [acme/shop]
+#   coder: { app_id: 100001, slug: acme-busyyaks-coder, private_key: /path/to/coder.pem,
+#            label: busyyaks, types: [lead, worker] }
+#   reviewer: { app_id: 100002, slug: acme-busyyaks-reviewer, private_key: /path/to/reviewer.pem,
+#               column: review, type: gh-reviewer }
 # ci:            how the github service reads a card's PR checks for the approval gate (docs/DEPLOY.md § CI checks).
 #                max_pending_minutes: 1..1440 — a required check pending longer than this (since it was posted / started)
 #                  is `stuck`: the gate says so and pings the card's owner once, instead of "CI is still running" forever.
