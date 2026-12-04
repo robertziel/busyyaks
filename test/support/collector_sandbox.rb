@@ -86,7 +86,8 @@ module CollectorSandbox
       "ci" => { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } },
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
-      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil }
+      "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil,
+                    "sandbox" => nil, }
     ))
   end
 

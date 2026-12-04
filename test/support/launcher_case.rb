@@ -220,11 +220,13 @@ module LauncherCase
     FileUtils.rm_rf(@base)
   end
 
-  # scopes: nil = no systemd user manager in the sandbox (card 463); a test of the scope sweep gives its own
-  def write_config(start_seconds, scopes: nil)
+  # scopes: nil = no systemd user manager in the sandbox (card 463); a test of the scope sweep gives its own.
+  # sandbox: nil = sessions on the host; a test of the coi sandbox gives its own
+  def write_config(start_seconds, scopes: nil, sandbox: nil)
     launch = { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => start_seconds,
                "tmux" => "tmux", }.compact
     launch["scopes"] = scopes
+    launch["sandbox"] = sandbox
     File.write(File.join(@co, "config/busyyaks.yml"), YAML.dump(
       "roots" => [{ "path" => "/projects", "prefix" => "" }], "search_depth" => 2,
       "owner_remotes" => ["github.com/you/"], "author_emails" => ["you@example.com"], "window_days" => 7,
@@ -236,11 +238,11 @@ module LauncherCase
     ))
   end
 
-  def restart(start_seconds, scopes: nil)
+  def restart(start_seconds, scopes: nil, sandbox: nil)
     Process.kill("TERM", @pid)
     Process.wait(@pid)
     @pid = nil
-    write_config(start_seconds, scopes: scopes)
+    write_config(start_seconds, scopes: scopes, sandbox: sandbox)
     start
   end
 

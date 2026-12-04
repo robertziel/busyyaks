@@ -7,6 +7,7 @@ require_relative "daily_report_settings"
 require_relative "owner_remotes"
 require_relative "launch_trust"
 require_relative "launcher_rules"
+require_relative "sandbox"
 require_relative "agent_settings"
 require_relative "terminal"
 require_relative "github_hook"
@@ -25,7 +26,8 @@ module Busyyaks
     OPTIONAL = %w[engines daily_report_runners].freeze
     attr_reader :roots, :search_depth, :owner_remotes, :author_emails, :window_days, :reap_protect, :engines,
                 :daily_report_runners, :auth, :agent_collector, :trusted_paths, :launch_commands,
-                :launch_start_seconds, :launch_tmux, :launch_scopes, :terminal, :github_hook, :ci, :skills, :updates
+                :launch_start_seconds, :launch_tmux, :launch_scopes, :launch_sandbox, :terminal, :github_hook, :ci, :skills,
+                :updates
 
     # mount: where compose mounts PROJECTS_ROOT (.env PROJECTS_MOUNT, the one place it is set): every root is under it.
     def self.load(path = ENV.fetch("BUSYYAKS_CONFIG"), mount: ENV.fetch("PROJECTS_MOUNT"))
@@ -104,6 +106,10 @@ module Busyyaks
         unless hash["launch"].key?("scopes")
 
       @launch_scopes = part(LauncherRules::Invalid) { LauncherRules.scopes!(hash["launch"]["scopes"]) }
+      # launch.sandbox: where a session runs — the host, or its own coi system container (Sandbox)
+      raise Invalid, "launch.sandbox is required (null = sessions run on the host)" unless hash["launch"].key?("sandbox")
+
+      @launch_sandbox = part(Sandbox::Invalid) { Sandbox.parse!(hash["launch"]["sandbox"]) }
     end
 
     def read_scan(hash)

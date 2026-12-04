@@ -34,7 +34,7 @@ cat > "$repo/bin/setup" <<EOF
 #!/bin/sh
 echo "setup \$* BIN=\$BUSYYAKS_BIN TEBAKO=\$TEBAKO_HOME" >> $log/setup
 [ "\${1:-}" = check ] && exit 0
-[ -f config/busyyaks.yml ] || printf 'roots: []\nlaunch:\n  trusted_paths: []\n  tmux: tmux\n  scopes: null\nagents:\n  collector: none\n' > config/busyyaks.yml
+[ -f config/busyyaks.yml ] || printf 'roots: []\nlaunch:\n  trusted_paths: []\n  tmux: tmux\n  scopes: null\n  sandbox: null\nagents:\n  collector: none\n' > config/busyyaks.yml
 [ -f .env ] || printf 'WEB_HOST_PORT=8080\n' > .env
 EOF
 for p in install-collector install-launcher; do

@@ -1,0 +1,76 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# bin/sandbox-run <stage> -- <agent argv>: what a tmux pane runs when config/busyyaks.yml launch.sandbox is coi (the
+# launcher writes the command; nobody else runs it). Reads the plan bin/launcher staged (<stage>/sandbox.json), keeps
+# the session's coi container up, runs the agent in it on this terminal, removes the container when the agent exits
+# or the pane is killed. Lib/busyyaks/sandbox.rb says how. Stdlib only, like every host program.
+require "open3"
+require_relative "../lib/busyyaks/sandbox_run"
+
+# The processes bin/sandbox-run starts. The holder is its own process group: tmux's SIGHUP on a killed pane reaches
+# bin/sandbox-run, which stops the holder with SIGTERM (coi tears the container down on it) — never a SIGHUP coi
+# would die of mid-teardown.
+class SandboxRunner
+  STOP_SECONDS = 90 # coi's own graceful stop is 60 s ([container] shutdown_timeout)
+  POLL_SECONDS = 1
+
+  def spawn(env, argv, log:)
+    Process.spawn(env, *argv, in: File::NULL, out: [log, File::WRONLY | File::CREAT | File::APPEND, 0o600],
+                              err: %i[child out], pgroup: true)
+  end
+
+  def alive?(pid) = Process.waitpid(pid, Process::WNOHANG).nil?
+
+  def ok?(env, argv) = system(env, *argv, in: File::NULL, out: File::NULL, err: File::NULL) == true
+
+  def run!(env, argv)
+    out, st = Open3.capture2e(env, *argv, stdin_data: "")
+    raise Busyyaks::Sandbox::Invalid, out.strip.lines.last.to_s.strip[0, 300] unless st.success?
+  end
+
+  # on the pane's terminal; the agent's exit status (128 + signal when one killed it)
+  def foreground(env, argv)
+    pid = Process.spawn(env, *argv)
+    st = Process.wait2(pid).last
+    st.exitstatus || (128 + st.termsig.to_i)
+  end
+
+  def pause = Busyyaks::Clock.pause(POLL_SECONDS)
+
+  def stop(pid)
+    Process.kill("TERM", pid)
+    deadline = Busyyaks::Clock.monotonic + STOP_SECONDS
+    while Busyyaks::Clock.monotonic < deadline
+      return if Process.waitpid(pid, Process::WNOHANG)
+
+      pause
+    end
+    Process.kill("KILL", pid)
+    Process.waitpid(pid)
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  end
+end
+
+stage, sep, *argv = ARGV
+unless stage && sep == "--" && !argv.empty?
+  warn "usage: sandbox-run <stage> -- <agent argv>"
+  exit 2
+end
+
+begin
+  plan = Busyyaks::Sandbox::Plan.read!(stage)
+rescue Busyyaks::Sandbox::Invalid => e
+  warn "busyyaks sandbox: #{e.message}"
+  exit 1
+end
+
+run = Busyyaks::Sandbox::Run.new(plan, runner: SandboxRunner.new, out: $stderr)
+# a killed pane (tmux: SIGHUP) or a stop: leave through Run's ensure, which stops the holder (coi removes the box)
+%w[HUP TERM].each { |sig| trap(sig) { raise Interrupt } }
+begin
+  exit run.call(argv)
+rescue Interrupt
+  exit 129
+end

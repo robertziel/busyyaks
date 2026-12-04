@@ -23,13 +23,15 @@ module Busyyaks
     # config/busyyaks.yml `launch` (required): {trusted_paths: [absolute paths], commands: [...], start_seconds: N, tmux,
     # scopes} — trusted_paths' shape only ([] allowed); Config.load checks them against PROJECTS_MOUNT (under_mount!),
     # bin/launcher against the disk (host_paths!). `commands` (the launchers' allowlist) is AgentSettings.commands!'s,
-    # `start_seconds` LauncherRules.start_seconds!'s, `tmux` LauncherRules.tmux!'s, `scopes` LauncherRules.scopes!'s.
+    # `start_seconds` LauncherRules.start_seconds!'s, `tmux` LauncherRules.tmux!'s, `scopes` LauncherRules.scopes!'s,
+    # `sandbox` Sandbox.parse!'s.
     def parse!(value)
       unless value.is_a?(Hash)
-        raise Invalid, "launch must be a mapping {trusted_paths: [...], commands: [...], start_seconds: N, tmux, scopes}"
+        raise Invalid, "launch must be a mapping {trusted_paths: [...], commands: [...], start_seconds: N, tmux, scopes, " \
+                     "sandbox}"
       end
 
-      extra = value.keys - %w[trusted_paths commands start_seconds tmux scopes]
+      extra = value.keys - %w[trusted_paths commands start_seconds tmux scopes sandbox]
       raise Invalid, "launch: unknown keys #{extra.join(', ')}" if extra.any?
 
       paths = value["trusted_paths"]

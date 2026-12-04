@@ -6,7 +6,8 @@ module Busyyaks
   module Collector
     # The processes bin/collector reads, out of a proc root (/proc on the host; a fake tree in the tests). One pass per
     # snapshot, races tolerated: a process that exits mid-read is absent, never an error. Only these files are read:
-    # stat (pid, parent, comm, start time), cmdline (a family's match), the cwd and exe links. Never environ.
+    # stat (pid, parent, comm, start time), cmdline (a family's match), the cwd and exe links, cgroup (the container a
+    # process is in: ProcTree). Never environ.
     class Procfs
       Process_ = Struct.new(:pid, :ppid, :comm, :start_ticks, :uid, keyword_init: true)
 
@@ -50,6 +51,13 @@ module Busyyaks
         File.binread(File.join(@root, pid.to_s, "cmdline")).split("\0").map { |a| a.force_encoding(Encoding::UTF_8).scrub }
       rescue SystemCallError
         []
+      end
+
+      # the cgroup lines (which container a process is in: ProcTree), nil when unreadable
+      def cgroup(pid)
+        File.read(File.join(@root, pid.to_s, "cgroup"))
+      rescue SystemCallError
+        nil
       end
 
       def cwd(pid) = link(pid, "cwd")

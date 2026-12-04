@@ -7,6 +7,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `launch.sandbox` (required key in `config/busyyaks.yml`; add `sandbox: null` to keep sessions on the host): `kind: coi` runs each Claude Code session in its own coi system container — none of your keys, tokens or environment inside, its own Docker, egress and monitoring per the coi profile (`deploy/coi/profile.example.toml`); the board's MCP is mapped in, the container removed when the session ends.
 - On a phone the waiting widget gives way to one round agent face, the agent that most needs you (blocked, then a PR to review, then at work), and a tap opens the agents list. Wider screens keep the waiting widget as it was.
 - Customize has a Skin carousel: every skin drawn small from its colours, corners and wallpaper; a click shows it at once, Done saves it for every browser (beside the layout), Cancel puts the previous one back. Swipe it on a phone, ‹ › or the arrow keys on a computer. Switching Customize on or off glides: the navbar's links grow into chips and back and the bar slides in (none under reduced motion).
 - The README opens with an animated hero drawn like the board: live agent sessions with their faces, and cards — each with its agent's face, label bars and a pill — moving to Merged, pausing in Human Check for the operator (wide eyes, a hop, "needs you") and closing their eyes once merged; a light and a dark version, and a stacked one that stays legible on a phone; it holds still for readers who ask for reduced motion.

@@ -89,6 +89,8 @@ require_relative "../lib/busyyaks/agent_collector"
 require_relative "../lib/busyyaks/env_file"
 require_relative "../lib/busyyaks/private_socket"
 require_relative "../lib/busyyaks/launcher_rules"
+require_relative "../lib/busyyaks/sandbox"
+require_relative "../lib/busyyaks/proc_tree"
 require_relative "../lib/busyyaks/launch_trust"
 require_relative "../lib/busyyaks/trust_dialog"
 require_relative "../lib/busyyaks/agent_settings"
@@ -200,6 +202,16 @@ SCOPES = begin
     unless launch_cfg.is_a?(Hash) && launch_cfg.key?("scopes")
   Busyyaks::LauncherRules.scopes!(launch_cfg["scopes"])
 rescue Busyyaks::LauncherRules::Invalid => e
+  abort "config/busyyaks.yml: #{e.message}"
+end
+# config/busyyaks.yml launch.sandbox (required key, Sandbox.parse!): null = sessions run on the host; coi = each in its
+# own coi system container (bin/sandbox-run in the pane).
+SANDBOX = begin
+  launch_cfg = YAML.safe_load_file(File.join(ROOT, "config/busyyaks.yml"))["launch"]
+  abort "config/busyyaks.yml: launch.sandbox is required (null = sessions run on the host)" \
+    unless launch_cfg.is_a?(Hash) && launch_cfg.key?("sandbox")
+  Busyyaks::Sandbox.parse!(launch_cfg["sandbox"])
+rescue Busyyaks::Sandbox::Invalid => e
   abort "config/busyyaks.yml: #{e.message}"
 end
 %w[AGENTS_SNAPSHOT AGENTS_READ_SOCKET].each do |k|
@@ -731,6 +743,27 @@ def sweep_stages(where)
   gone = Busyyaks::Skills.sweep(STAGES, live + IN_FLIGHT)
   puts "#{Busyyaks::Clock.now.iso8601} skills sweep (#{where}): removed #{gone.join(', ')}" if gone.any?
   sweep_scopes(where, live + IN_FLIGHT)
+  sweep_boxes(where, live + IN_FLIGHT)
+end
+
+# launch.sandbox coi: kills every busyyaks container (Sandbox::Coi::PREFIX) whose session is gone — bin/sandbox-run
+# stops its own box when the agent exits or the pane is killed; this catches one whose sandbox-run was killed outright.
+# coi runs with the launcher's own coi layer (Sandbox::Coi#sweep!: the configured Incus project). coi unreadable →
+# nothing killed, said in the log. Each kill is logged.
+def sweep_boxes(where, live)
+  return if SANDBOX.nil?
+
+  env = SANDBOX.sweep!(STATE_DIR)
+  out, err, st = Open3.capture3(env, *SANDBOX.list, in: File::NULL)
+  stale = st.success? ? SANDBOX.stale(out, live) : nil
+  return puts("#{Busyyaks::Clock.now.iso8601} box sweep skipped (#{where}): coi: #{err.strip[0, 200]}") unless stale
+
+  stale.each do |box|
+    _o, kerr, kst = Open3.capture3(env, *SANDBOX.kill(box), in: File::NULL)
+    puts "#{Busyyaks::Clock.now.iso8601} box sweep (#{where}): #{box} #{kst.success? ? 'killed' : "kill FAILED: #{kerr.strip[0, 200]}"}"
+  end
+rescue Busyyaks::Sandbox::Invalid, SystemCallError => e
+  puts "#{Busyyaks::Clock.now.iso8601} box sweep skipped (#{where}): #{e.message}"
 end
 
 # Stops the systemd user scope of every session that ended (LauncherRules.stale_scopes): what it left running in
@@ -768,21 +801,9 @@ rescue SystemCallError
   []
 end
 
-def tree(root)
-  kids = Hash.new { |h, k| h[k] = [] }
-  Dir.glob("/proc/[0-9]*/stat").each do |f|
-    st = File.read(f) rescue next
-    kids[st.sub(/\A.*\) /m, "").split[1].to_i] << f[%r{/proc/(\d+)/}, 1].to_i
-  end
-  out = []
-  todo = [root]
-  until todo.empty?
-    pid = todo.shift
-    out << pid
-    todo.concat(kids[pid])
-  end
-  out
-end
+# the pane's processes, root first — into a coi box through its `incus exec` too (ProcTree, the collector's walk)
+PROCFS = Busyyaks::Collector::Procfs.new("/proc")
+def tree(root) = Busyyaks::ProcTree.new(PROCFS).walk(root)
 
 # A kind with no remote control (hermes): its command running in the pane's tree
 def confirm_process(name, command, clock)
@@ -913,6 +934,10 @@ def launch(req)
   rescue AgentsKanban::Invalid => e
     raise ArgumentError, e.message
   end
+  # launch.sandbox coi: only a launcher whose start checks hold in a box — refused before anything is staged or started
+  if SANDBOX && (why = SANDBOX.refusal(launcher.kind, via_shell: launcher.via_shell))
+    raise ArgumentError, "launcher #{launcher.key}: #{why}"
+  end
   # lead-first: refused here, before anything is staged or started
   lead_key = lead_first!(cfg, t, req, dir)
   # the folder-trust decision first: a record it cannot read refuses the launch before anything starts. It also decides
@@ -979,6 +1004,18 @@ end
 StagedLaunch = Struct.new(:cfg, :dir, :name, :vars, :type, :launcher, :host_kind, :refusal, :stage, :delivery, :receipt,
                           :project_skills, :lead_key, :role)
 
+# launch.sandbox coi: the stage gets the session's coi config + plan, and the pane runs bin/sandbox-run on it (the agent
+# then runs in the box). An environment or a secret the launch hands the agent on the host (tmux -e, a shell prefix) is
+# refused: the box gets neither, and a value on coi's command line would be in /proc.
+def sandboxed(argv, name, dir, stage, env, shell_prefix)
+  unless env.empty? && shell_prefix.nil?
+    raise Busyyaks::Sandbox::Invalid, "this launcher hands its agent an environment, which the coi sandbox does not carry"
+  end
+
+  SANDBOX.stage!(stage, session: name, dir: dir, mcp: Busyyaks::BoardMcp.address!(ENV_FILE))
+  SANDBOX.wrap(argv, program: Busyyaks::Home.command(__dir__, ROOT, "sandbox-run"), stage: stage)
+end
+
 def launch_staged(job)
   cfg, dir, name, vars, t, launcher, host_kind, refusal, stage, delivery, receipt, project_skills, lead_key, role = job.to_a
   begin
@@ -986,7 +1023,9 @@ def launch_staged(job)
     argv = AgentsKanban::Launch.argv(cfg, type: t.key, launcher: launcher.key, session: name, prompt: prompt,
                                           extra: delivery.extra(stage))
     kind_env = host_kind[:stage_env].call(stage, t.model_for(launcher.key), delivery)
-  rescue AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::PiBoard::Invalid,
+    argv = sandboxed(argv, name, dir, stage, delivery.env(stage).merge(kind_env), delivery.shell_prefix(stage)) if SANDBOX
+  rescue Busyyaks::Sandbox::Invalid,
+         AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::PiBoard::Invalid,
          Busyyaks::OpenCodeBoard::Invalid, Busyyaks::CodexBoard::Invalid, Busyyaks::BoardMcp::Invalid,
          SystemCallError => e
     FileUtils.rm_rf(stage)

@@ -8,10 +8,11 @@
 #   busyyaks collector [args]   bin/collector  (agent state off tmux + /proc)
 #   busyyaks yaks [args]        bin/yaks       (the command line; `busyyaks yaks help`)
 #   busyyaks env KEY...         bin/env        (the installers' .env reader: `export KEY='value'` lines)
+#   busyyaks sandbox-run …      bin/sandbox-run (a pane's program under launch.sandbox coi: the session's container)
 #
 # The binary needs BUSYYAKS_HOME (the install: .env, config/, docker-compose.yml) — lib/busyyaks/home.rb; from a
 # checkout the checkout is the install.
-PROGRAMS = %w[launcher collector yaks env].freeze
+PROGRAMS = %w[launcher collector yaks env sandbox-run].freeze
 
 program = ARGV.shift
 unless PROGRAMS.include?(program)

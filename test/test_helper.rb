@@ -15,7 +15,7 @@ require_relative "support/mcp_server_case"
 # config/busyyaks.yml `launch` for a test Config: no trusted paths, the one plain-claude invocation
 LAUNCH_CLAUDE = {
   "trusted_paths" => [], "commands" => [{ "kind" => "claude_code", "command" => "claude", "args" => [], "via_shell" => false }],
-  "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil,
+  "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil, "sandbox" => nil,
 }.freeze
 # config/busyyaks.yml `terminal` for a test Config: not through PUBLIC_HOST, 4 open at once
 TERMINAL_DENY = { "public_host" => "deny", "max_open" => 4 }.freeze

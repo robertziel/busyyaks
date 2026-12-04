@@ -7,6 +7,7 @@ require "json"
 require "socket"
 require "etc"
 require_relative "../support/wait"
+require_relative "../support/fake_proc"
 require "minitest/mock"
 require_relative "../../lib/busyyaks/collector"
 require_relative "../../lib/busyyaks/engines"
@@ -18,6 +19,7 @@ require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/session_dial
 # stage runs it on the oldest host Ruby. The launcher-side contract (bin/launcher reading what bin/collector writes) is
 # test/integration/collector_test.rb.
 class CollectorTest < Minitest::Test
+  include FakeProc
   C = Busyyaks::Collector
   CLK = 100
   BOOT = 1_000_000.0
@@ -61,15 +63,6 @@ class CollectorTest < Minitest::Test
   def teardown
     @servers.each(&:close)
     FileUtils.rm_rf(@dir)
-  end
-
-  def process(pid, ppid, comm, argv, ticks: 500, cwd: "/projects/app", exe: nil)
-    d = File.join(@proc, pid.to_s)
-    FileUtils.mkdir_p(d)
-    File.write(File.join(d, "stat"), "#{pid} (#{comm}) S #{ppid} #{([0] * 17).join(' ')} #{ticks} 0 0\n")
-    File.binwrite(File.join(d, "cmdline"), "#{argv.join("\0")}\0")
-    File.symlink(cwd, File.join(d, "cwd"))
-    File.symlink(exe, File.join(d, "exe")) if exe
   end
 
   def record(pid, ticks: 500, **over)

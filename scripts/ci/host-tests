@@ -20,3 +20,7 @@ test/unit/skills_test.rb
 test/unit/no_global_skill_test.rb
 test/unit/home_test.rb
 test/unit/install_settings_test.rb
+test/unit/sandbox_test.rb
+test/unit/proc_tree_test.rb
+test/unit/sandbox_run_test.rb
+test/integration/sandbox_run_test.rb
