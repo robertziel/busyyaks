@@ -26,6 +26,19 @@ class LauncherTrustPromptsTest < Minitest::Test
     refute_includes tmux_calls, "Enter", "nothing pressed for a repo the launcher did not make"
   end
 
+  # a listed repo moved or deleted stops nothing: the launcher starts, names it, presses for the listed repo still
+  # there and leaves the prompt for the gone one even once it is back (trust is read at start)
+  def test_a_missing_trusted_repo_is_named_and_the_launcher_serves_the_rest
+    Open3.capture3("git", "init", "-q", File.join(@projects, "kept"))
+    restart(30, trusted: %w[/projects/gone /projects/kept])
+    assert_match(%r{folder trust: launch.trusted_paths \S*/gone does not exist: not trusted}, File.read(@log))
+    assert_equal "accepted", launch("kept")["trust"]
+    Open3.capture3("git", "init", "-q", File.join(@projects, "gone"))
+    r = launch("gone")
+    assert_equal "left", r["trust"], r.inspect
+    assert_match(/did not exist when the launcher started: restart the launcher to trust it/, r["trust_reason"])
+  end
+
   # an untrusted repo's trust prompt (unnumbered choices) is a dialog the operator answers from the page —
   # the launcher moves the cursor onto the chosen label, read back off the screen, then presses Enter; a stale hash or a
   # key that is no choice types nothing

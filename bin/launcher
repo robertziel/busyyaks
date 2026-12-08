@@ -146,9 +146,10 @@ rescue Busyyaks::LauncherRules::Invalid => e
 end
 SOCKET = File.join(RUN_DIR, "launcher.sock")
 # Folder trust (LaunchTrust), read once at start; a bad value stops the start. TRUSTED = config/busyyaks.yml
-# launch.trusted_paths on this host (real paths); CREATED = the repos this launcher's create made, in .env
-# LAUNCHER_STATE_DIR (a dir only the launcher touches: no container mounts it).
-TRUSTED, CREATED, STATE_DIR = begin
+# launch.trusted_paths on this host (real paths); MISSING = the listed ones that did not exist (moved or deleted
+# repos: not trusted, named here and in a launch's refusal, never a stopped launcher); CREATED = the repos this
+# launcher's create made, in .env LAUNCHER_STATE_DIR (a dir only the launcher touches: no container mounts it).
+TRUSTED, MISSING, CREATED, STATE_DIR = begin
   trust = Busyyaks::LaunchTrust
   paths = trust.parse!(YAML.safe_load_file(File.join(ROOT, "config/busyyaks.yml"))["launch"])
   trusted = trust.host_paths!(trust.under_mount!(paths, CONTAINER_ROOT), container_root: CONTAINER_ROOT,
@@ -157,9 +158,13 @@ TRUSTED, CREATED, STATE_DIR = begin
                            mounted: { "PROJECTS_ROOT" => PROJECTS_ROOT, "the busyyaks checkout" => ROOT,
                                       "./data" => File.join(ROOT, "data"), "the launcher socket dir" => RUN_DIR, },
                            uid: Process.uid)
-  [trusted, trust::Created.new(state), state]
+  [*trusted, trust::Created.new(state), state] # trusted = [TRUSTED, MISSING] (LaunchTrust.host_paths!)
 rescue Busyyaks::LaunchTrust::Invalid => e
   abort "folder trust: #{e.message}"
+end
+MISSING.each do |path|
+  puts "#{Busyyaks::Clock.now.iso8601} folder trust: launch.trusted_paths #{path} does not exist: not trusted " \
+       "(moved or deleted? fix config/busyyaks.yml, then restart the launcher)"
 end
 # The leads this launcher started (LauncherRules::Leads), in the same launcher-only state dir.
 LEADS = begin
@@ -966,7 +971,7 @@ def launch(req)
   # the folder-trust decision first: a record it cannot read refuses the launch before anything starts. It also decides
   # whether the repo's own skills load (Skills.plan!: an untrusted repo gets busyyaks's skills, "left: <why>")
   refusal = begin
-    Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED)
+    Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED, missing: MISSING)
   rescue Busyyaks::LaunchTrust::Invalid => e
     raise ArgumentError, "folder trust: #{e.message}"
   end
@@ -2238,7 +2243,7 @@ end
 def project_skills_op(req)
   cfg = board_config(req["settings"])
   dir = host_dir(req["path"])
-  refusal = Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED)
+  refusal = Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED, missing: MISSING)
   state, agents, = project_agents_state(cfg, req["settings"], dir, refusal)
   roles = state == "loaded" ? agents.roles.transform_values(&:like) : {}
   st = Busyyaks::Skills.project_status(checkout: ROOT, repo: dir, types: cfg.agent_type_keys, settings: SKILLS,
@@ -2275,7 +2280,7 @@ end
 def project_agents_op(req)
   cfg = board_config(req["settings"])
   dir = host_dir(req["path"])
-  refusal = Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED)
+  refusal = Busyyaks::LaunchTrust.refusal(dir, trusted: TRUSTED, created: CREATED, missing: MISSING)
   state, agents, opt_in = project_agents_state(cfg, req["settings"], dir, refusal)
   { ok: true, state: state, agents: agents&.to_h, opt_in: opt_in }
 rescue Busyyaks::LaunchTrust::Invalid => e

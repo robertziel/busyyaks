@@ -26,6 +26,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A repo listed in `launch.trusted_paths` that was moved or deleted no longer keeps the launcher from starting (every launch failed with "launcher not reachable"): it is not trusted and is named in the launcher's log and in a launch's refusal; the other repos launch as before.
 - `bin/setup` runs on macOS: it read owners and modes with GNU `stat -c`, which a Mac refuses (`stat: illegal
   option -- c`); it now uses `stat -f` there.
 - `minimatch` 11.0.10 (was 11.0.9, a lint tool's dependency, not in the app's bundle): fixes GHSA-3924-r96c-gp9w.

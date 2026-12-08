@@ -92,10 +92,16 @@ module Busyyaks
 
     # each trusted path: its host dir now → under the new root (must be a repo there: LaunchTrust.host_paths!)
     def trusted_map(trusted, container_root, current, root)
-      after = begin
+      after, missing = begin
         LaunchTrust.host_paths!(trusted, container_root: container_root, projects_root: root)
       rescue LaunchTrust::Invalid => e
         raise Invalid, "#{e.message} under #{root}: the launcher would not start — edit launch.trusted_paths first"
+      end
+      # a move is a change you make: one that would leave a trusted repo behind is refused, not planned untrusted —
+      # which also keeps `after` index-aligned with `trusted` below (host_paths! drops a missing entry from it)
+      if missing.any?
+        raise Invalid, "launch.trusted_paths #{missing.join(', ')} does not exist under #{root}: it would lose its trust " \
+                       "— edit launch.trusted_paths first"
       end
       trusted.each_with_index.map { |p, i| { path: p, from: host_path(p, container_root, current), to: after[i] } }
     end

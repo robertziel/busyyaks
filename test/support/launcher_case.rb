@@ -222,8 +222,8 @@ module LauncherCase
 
   # scopes: nil = no systemd user manager in the sandbox (card 463); a test of the scope sweep gives its own.
   # sandbox: nil = sessions on the host; a test of the coi sandbox gives its own · github_bots: nil = off
-  def write_config(start_seconds, scopes: nil, sandbox: nil, github_bots: nil)
-    launch = { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => start_seconds,
+  def write_config(start_seconds, scopes: nil, sandbox: nil, github_bots: nil, trusted: [])
+    launch = { "trusted_paths" => trusted, "commands" => INVOCATIONS, "start_seconds" => start_seconds,
                "tmux" => "tmux", }.compact
     launch["scopes"] = scopes
     launch["sandbox"] = sandbox
@@ -238,9 +238,9 @@ module LauncherCase
     ))
   end
 
-  def restart(start_seconds, scopes: nil, sandbox: nil, github_bots: nil)
+  def restart(start_seconds, scopes: nil, sandbox: nil, github_bots: nil, trusted: [])
     stop
-    write_config(start_seconds, scopes: scopes, sandbox: sandbox, github_bots: github_bots)
+    write_config(start_seconds, scopes: scopes, sandbox: sandbox, github_bots: github_bots, trusted: trusted)
     start
   end
 

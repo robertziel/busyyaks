@@ -130,7 +130,8 @@ updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minute
 #                itself (its origin or config: whoever wrote the repo wrote those). Trusted are only:
 #                  trusted_paths: repo dirs you list (paths inside the container, under PROJECTS_MOUNT, like roots;
 #                    each exactly that dir, never what lies under it; bin/launcher refuses to start when one is
-#                    missing or resolves outside PROJECTS_ROOT). [] = none;
+#                    not a repo root or resolves outside PROJECTS_ROOT; one that does not exist is not trusted and is
+#                    named in its log and in a launch's refusal). [] = none;
 #                  and the repos the launcher's "new repo" (git init) made — never a clone (recorded in .env
 #                  LAUNCHER_STATE_DIR).
 #                Every other repo keeps the prompt on screen: the launch says so, and a card its session owns gets it

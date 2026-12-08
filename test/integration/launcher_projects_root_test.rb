@@ -144,7 +144,7 @@ class LauncherProjectsRootTest < Minitest::Test
       "/" => /whole disk/,
       "code" => /absolute path/,
       File.join(@base, "nope") => /No such file/,
-      File.join(@new, "notes") => %r{trusted_paths /projects/app .*launcher would not start},
+      File.join(@new, "notes") => %r{trusted_paths \S*/notes/app does not exist under \S*/notes: it would lose its trust},
       @base => /overlaps LAUNCHER_RUN_DIR/,
       File.join(@co, "data") => %r{lies in ./data},
       "#{@new}/" => /real path/,
