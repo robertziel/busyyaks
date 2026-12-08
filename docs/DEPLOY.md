@@ -234,19 +234,24 @@ backed by a self-hosted model server, and `hermes` are different harnesses with 
 | per project | table `project_models` (revisions; newest = current) — only the pairs it overrides, always an id | a project's Settings tab → Models (Clear = back to global) | `bin/model-settings show \| import --project <slug>` |
 
 - Effective model = the project's override, else the global one. `bin/launcher` passes it (`--model` / `-m`) when set, and writes
-  each subagent's id into the skills a session gets (a skill names a role only as `{{model:<role>}}`; one that names a
+  each subagent's id into the skills a session gets (a skill names a role as `{{model_arg:<role>}}` — the Agent tool's
+  `model: "<id>"` clause — or `{{model:<role>}}`, the bare id; one that names a
   model is refused by `lib/busyyaks/skills.rb` — any layer, a project's `.busyyaks/skills` included, and prose too:
   a skill that writes `opus`, `sonnet`, `haiku` or a `claude-<name>-<n>` id anywhere is refused at launch, naming it).
 - A type's model is `null` on a launcher of kind `claude_code` / `hermes` / `codex` / `pi` when you leave it unset
-  (the harness picks its own — the engine passes no model flag). A subagent's model is never `null`: the skills
-  stage writes the id into the staged skill text, and there is nothing honest to write for a default. An opencode
+  (the harness picks its own — the engine passes no model flag). A subagent's model is never `null` (unset: refused).
+  On a `claude_code` launcher it may be `@session` (Settings: *session's model*, an explicit pick — never what an
+  unset role becomes): `{{model_arg:<role>}}` is written as "no `model` argument", so the role runs the session's own
+  model — with the type `null` too on a gateway launcher, nothing pins an id the gateway may stop serving. A skill's
+  bare `{{model:<role>}}` of such a role has nothing to write and refuses the launch, naming it. `@session` on any
+  other kind is refused at save and at launch; a project override is always an id. An opencode
   type is never `null` either: OpenCode hands its model to the host in the per-run config
   (`OPENCODE_CONFIG`), so a missing model cannot launch — the save is refused.
 - A model id is a letter or digit, then letters, digits and `. _ : / -` (≤ 81 chars): `opus`, `qwen3.8:latest`,
   `Qwen/Qwen3.8-27B` pass; a leading `-` or `/` never does (no option or absolute path hides in one; no path is built from an id).
 - A launcher's `models` is the list you type: busyyaks never asks the harness, so an id it cannot run (a typo) is
   accepted on save and fails in the harness at launch.
-- Refused: a type × launcher left unset on an opencode launcher; a subagent × launcher with no model, an id not on that launcher's
+- Refused: a type × launcher left unset on an opencode launcher; a subagent × launcher with no model, or `@session` off `claude_code`, an id not on that launcher's
   `models`, an override for an unknown type / role or with a blank id; a launch whose pair has no model (before tmux starts).
   A type × launcher with no model on a harness that picks its own is accepted and runs the harness's own pick.
 - **Upgrading**: the migration adds `models: []` to every launcher and the seven subagent roles with no model — so

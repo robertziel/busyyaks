@@ -402,6 +402,7 @@ export const de: Translation<typeof en, "de"> = {
   "models.cellLabel": "{key} auf {harness}",
   "models.global": "global · {id}",
   "models.globalNone": "global · Harness-Standard",
+  "models.globalSession": "global · Modell der Sitzung",
   "models.overridden": "überschrieben",
   "models.clear": "Zurücksetzen",
   "models.clearLabel": "Überschreibung von {key} auf {harness} zurücksetzen",

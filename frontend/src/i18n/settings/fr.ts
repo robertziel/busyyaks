@@ -92,10 +92,11 @@ export const fr: Translation<typeof en, "fr"> = {
   "agents.launcherModelsPlaceholder": "ids, séparés par des virgules",
   "agents.subagentsHeading": "Modèles des sous-agents ({n})",
   "agents.subagentsHint":
-    "Les sous-agents qu’une session lance et le modèle sur lequel chacun tourne pour chaque lanceur. Un skill nomme un rôle {{model:<role>}} ; un démarrage écrit le modèle choisi ici. Un projet peut remplacer chacun dans son onglet Réglages.",
+    "Les sous-agents qu’une session lance et le modèle sur lequel chacun tourne pour chaque lanceur. Un skill nomme un rôle {{model_arg:<role>}} ; un démarrage écrit le modèle choisi ici. Sur un lanceur claude_code, un rôle peut tourner sur le modèle propre à la session : lancé sans modèle, il suit celui qu’utilise la session. Un projet peut remplacer chacun dans son onglet Réglages.",
   "agents.colSubagent": "sous-agent",
   "agents.subagentKey": "clé du sous-agent",
   "agents.subagentModelOn": "{key} sur {launcher}",
+  "agents.subagentSession": "modèle de la session",
   "agents.addSubagent": "Ajouter un sous-agent",
   "agents.typesHeading": "Types d’agent · {n}",
   "agents.typesHint":

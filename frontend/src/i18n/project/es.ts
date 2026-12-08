@@ -414,6 +414,7 @@ export const es: Translation<typeof en, "es"> = {
   "models.cellLabel": "{key} en {harness}",
   "models.global": "global · {id}",
   "models.globalNone": "global · predeterminado del harness",
+  "models.globalSession": "global · modelo de la sesión",
   "models.overridden": "reemplazado",
   "models.clear": "Quitar",
   "models.clearLabel": "quitar el reemplazo de {key} en {harness}",

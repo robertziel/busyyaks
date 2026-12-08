@@ -15,6 +15,7 @@ import {
   type Overrides,
   type ProjectModelsData,
 } from "../lib/projectModels";
+import { SESSION } from "../lib/agentSettings";
 import { Select } from "./Select";
 import { ErrorState, Loading } from "./States";
 
@@ -107,7 +108,12 @@ export function ProjectModels({ slug, onUnsaved }: { slug: string; onUnsaved: (n
                         options={[
                           {
                             value: GLOBAL,
-                            label: c.global ? t("models.global", { id: c.global }) : t("models.globalNone"),
+                            label:
+                              c.global === SESSION
+                                ? t("models.globalSession")
+                                : c.global
+                                  ? t("models.global", { id: c.global })
+                                  : t("models.globalNone"),
                           },
                           ...choices(loaded, h, c).map((id) => ({ value: id, label: id })),
                         ]}

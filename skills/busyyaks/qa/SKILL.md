@@ -8,7 +8,7 @@ dispatch: the worker, on every pushed head of the card's PR, before its handoff 
 *If you are the subagent that loaded this file: skip to the quoted brief — the lines before it are for your
 dispatcher.*
 
-Dispatch a fresh subagent with `model: "{{model:qa}}"`. Its prompt = the load line of your rules (it reads this file
+Dispatch a fresh subagent with {{model_arg:qa}}. Its prompt = the load line of your rules (it reads this file
 itself), then the card id, the PR URL, the head sha and how to run the app — never this brief, never your own
 conclusions:
 

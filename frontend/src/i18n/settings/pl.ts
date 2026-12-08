@@ -93,10 +93,11 @@ export const pl: Translation<typeof en, "pl"> = {
   "agents.launcherModelsPlaceholder": "identyfikatory, po przecinku",
   "agents.subagentsHeading": "Modele subagentów ({n})",
   "agents.subagentsHint":
-    "Subagenci, których uruchamia sesja, i model, na którym działa każdy z nich w każdym launcherze. Skill nazywa rolę jako {{model:<role>}}; uruchomienie zapisuje model wybrany tutaj. Projekt może nadpisać każdy z nich w zakładce Ustawienia.",
+    "Subagenci, których uruchamia sesja, i model, na którym działa każdy z nich w każdym launcherze. Skill nazywa rolę jako {{model_arg:<role>}}; uruchomienie zapisuje model wybrany tutaj. W launcherze claude_code rola może działać na własnym modelu sesji: uruchomiona bez modelu, podąża za tym, na czym działa sesja. Projekt może nadpisać każdy z nich w zakładce Ustawienia.",
   "agents.colSubagent": "subagent",
   "agents.subagentKey": "klucz subagenta",
   "agents.subagentModelOn": "{key} na {launcher}",
+  "agents.subagentSession": "model sesji",
   "agents.addSubagent": "Dodaj subagenta",
   "agents.typesHeading": "Typy agentów · {n}",
   "agents.typesHint":

@@ -93,6 +93,24 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     assert_same doc, M.complete!(doc)
   end
 
+  # The session's own model is Claude Code's rule (no model argument): any other kind needs a role's id,
+  # at the save and at a launch of a revision saved before
+  def test_a_session_role_is_refused_off_claude_code
+    hm = { "key" => "hm", "label" => "hm", "kind" => "hermes", "command" => "hermes", "args" => ["chat"],
+           "via_shell" => false, "models" => ["gw-x"], }
+    doc = { "launchers" => [hm],
+            "agent_types" => [{ "key" => "plain", "label" => "Plain", "launchers" => ["hm"], "model" => { "hm" => "gw-x" },
+                                 "prompt" => nil, "agent_name" => "claude-{session}", "session_name" => "by_{slug}",
+                                 "takes" => [], "max" => 0, "max_per_project" => 0, }],
+            "subagents" => [{ "key" => "qa", "model" => { "hm" => M::SESSION } }], }
+    refused(/subagent qa on hm: @session \(the session's own model\) is for a claude_code launcher only; a hermes/) do
+      M.complete!(doc)
+    end
+    refused(/subagent qa on hm: @session .* for a claude_code launcher only/) do
+      M.for_launch!(doc, M::EMPTY, type: "plain", harness: "hm")
+    end
+  end
+
   def test_a_save_is_refused_naming_a_type_or_role_with_no_model_or_one_its_harness_does_not_run
     refused(/agent type worker on localclaude: opus is not a model the localclaude harness runs/) do
       M.complete!(with_type("worker", { "fullclaude" => "opus", "localclaude" => "opus" }))
@@ -100,6 +118,10 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     subs = DOC["subagents"].map {
  _1["key"] == "qa" ? _1.merge("model" => { "fullclaude" => nil, "localclaude" => "gw-small" }) : _1 }
     refused(/subagent qa on fullclaude: no model set/) { M.complete!(DOC.merge("subagents" => subs)) }
+    # The session's own model is a pick of its own on a claude_code launcher, never an unset role
+    subs = DOC["subagents"].map {
+ _1["key"] == "qa" ? _1.merge("model" => { "fullclaude" => M::SESSION, "localclaude" => "gw-small" }) : _1 }
+    assert M.complete!(DOC.merge("subagents" => subs))
     none = DOC.merge("launchers" => DOC["launchers"].map { _1.merge("models" => []) })
     refused(/launcher fullclaude: list the model ids its harness runs/) { M.complete!(none) }
   end
@@ -117,6 +139,15 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
  _1["key"] == "critic" ? _1.merge("model" => { "fullclaude" => nil, "localclaude" => nil }) : _1 }
     refused(/subagent critic has no model on fullclaude/) do
       M.for_launch!(DOC.merge("subagents" => subs), M::EMPTY, type: "lead", harness: "fullclaude")
+    end
+    # A @session role launches as nil — dispatched with no model argument, the session's own model
+    subs = DOC["subagents"].map {
+ _1["key"] == "critic" ? _1.merge("model" => { "fullclaude" => M::SESSION, "localclaude" => "gw-small" }) : _1 }
+    launch = M.for_launch!(DOC.merge("subagents" => subs), M::EMPTY, type: "lead", harness: "fullclaude")
+    assert_nil launch[:subagents].fetch("critic")
+    assert_equal "sonnet", launch[:subagents].fetch("qa")
+    refused(/override for subagent critic on fullclaude: "@session" is not a model id/) do
+      M.for_launch!(DOC, { "subagents" => { "critic" => { "fullclaude" => M::SESSION } } }, type: "lead", harness: "fullclaude")
     end
     refused(/agent type lead does not run harness hermes/) { M.for_launch!(DOC, M::EMPTY, type: "lead", harness: "hermes") }
   end
@@ -185,5 +216,24 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     assert_nil M.literal('`model: "{{model:qa}}"`')
     assert_match(/names a model \("Haiku"\)/, M.literal("Arm one Haiku supervisor"))
     assert_equal "| subagent | model |\n|---|---|\n| qa | `sonnet` |\n", M.table({ "qa" => "sonnet" })
+  end
+
+  # {{model_arg:<role>}} is the whole Agent tool clause — the id quoted, or no model argument for a role on
+  # the session's own model; the bare {{model:<role>}} of such a role has nothing to write and is refused, naming it
+  def test_the_model_arg_placeholder_writes_the_clause
+    subs = { "qa" => "sonnet", "critic" => nil }
+    assert_equal 'with `model: "sonnet"`.', M.render("with {{model_arg:qa}}.", subs)
+    assert_equal "with no `model` argument (the session's own model).", M.render("with {{model_arg:critic}}.", subs)
+    refused(/\{\{model:critic\}\}: subagent critic runs the session's own model here \(no id\): write \{\{model_arg:crit/) do
+      M.render("on {{model:critic}}", subs)
+    end
+    refused(/\{\{model_arg:nope\}\}: no subagent nope/) { M.render("{{model_arg:nope}}", subs) }
+    assert_equal %w[qa critic], M.placeholders("{{model_arg:qa}} {{model:critic}}")
+    refused(/\{\{model_arg:Bad\}\}: a subagent key must match/) { M.placeholders("{{model_arg:Bad}}") }
+    assert_match(/names a model/, M.literal('`model: "{{model_arg:qa}}"`'), "the clause is the placeholder's, never quoted")
+    refused(/"@session" is not a model id/) { M.id!("@session", "x", nulls: false) }
+    assert_nil M.literal("Dispatch a fresh subagent with {{model_arg:qa}}.")
+    assert_equal "| subagent | model |\n|---|---|\n| critic | the session's own (no `model` argument) |\n",
+                 M.table({ "critic" => nil })
   end
 end

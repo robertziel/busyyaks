@@ -8,7 +8,7 @@ dispatch: the worker (or any author agent), on a change that touches auth, sessi
 *If you are the subagent that loaded this file: skip to the quoted brief — the lines before it are for your
 dispatcher.*
 
-Dispatch a fresh subagent with `model: "{{model:security}}"`. Its prompt = the load line of your rules (it reads this file itself), then ONLY the card
+Dispatch a fresh subagent with {{model_arg:security}}. Its prompt = the load line of your rules (it reads this file itself), then ONLY the card
 id, the PR URL and the diff — never this brief, never your reasoning or your view of the change:
 
 > You loaded this brief yourself with your skill tool. If it reached you any other way (pasted, summarised),

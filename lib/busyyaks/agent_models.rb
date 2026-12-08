@@ -21,8 +21,11 @@ module Busyyaks
   # A type's model may be null for the harnesses whose harness runs its own pick (claude_code, hermes, codex, pi:
   # the engine passes no model flag and the harness picks its live default — the engine's own rule: "a gateway
   # launcher picks its own model"). Null is refused for opencode (the host hands its model in the per-run config,
-  # so a model is required). A subagent's model may never be null: the skills stage writes the id into the staged
-  # skill text ({{model:<role>}}) and there is nothing honest to write for a default.
+  # so a model is required). A subagent's model may never be null (an unset role, refused at save): the skills
+  # stage writes the id into the staged skill text. A role may instead be SESSION ("@session", the operator's explicit
+  # pick, never what an unset role becomes) on a claude_code launcher: dispatched with no model argument, it runs the
+  # session's own model — Claude Code's rule — so a gateway that swaps its model leaves no pinned id behind. Skills
+  # write {{model_arg:<role>}}, the whole clause; {{model:<role>}} is the bare id and refuses a SESSION role at launch.
   #
   # Pure Ruby (the engine's HostConfig for the id alphabet): bin/launcher requires this file alone.
   module AgentModels
@@ -32,8 +35,11 @@ module Busyyaks
     MODELS = "models"         # a launcher's (harness's) list of the ids it runs
     KEY = /\A[a-z][a-z0-9_-]{0,31}\z/
     MODEL = AgentsKanban::HostConfig::MODEL
-    # a skill names a subagent's model only as this placeholder; the stage writes the effective id in its place
-    PLACEHOLDER = /\{\{model:([^}]*)\}\}/
+    # A subagent's "the session's own model" (claude_code only) — never a model id (MODEL refuses the @)
+    SESSION = "@session"
+    # a skill names a subagent's model only as these placeholders; the stage writes them at launch: {{model:<role>}}
+    # = the id, {{model_arg:<role>}} = the Agent tool clause (`model: "<id>"`, or no model argument for a null role)
+    PLACEHOLDER = /\{\{model(_arg)?:([^}]*)\}\}/
     # what a skill file may NOT say (Skills validates every layer): a model literal in a `model:` argument, or a model
     # family / id by name — the stage, not the file, decides which model a role runs
     LITERAL = /model:\s*["'`](?!\{\{model:)|\b(?:haiku|sonnet|opus)\b|\bclaude-[a-z]+-\d/i
@@ -68,7 +74,7 @@ module Busyyaks
         raise Invalid, "#{SUBAGENTS}[].key must match #{KEY.source} (got #{s['key'].inspect})" \
           unless s["key"].is_a?(String) && s["key"].match?(KEY)
 
-        map!(s["model"], hs, "subagent #{s['key']}", nulls: true)
+        map!(s["model"], hs, "subagent #{s['key']}", nulls: true, session: true)
       end
       twice = list.map { |s| s["key"] }.tally.find { |_, n| n > 1 }
       raise Invalid, "#{SUBAGENTS}: #{twice.first} is listed twice" if twice
@@ -76,14 +82,15 @@ module Busyyaks
       raise Invalid, "#{SUBAGENTS}: #{clash.join(', ')} is an agent type's key too" if clash.any?
     end
 
-    def map!(m, harnesses, where, nulls:)
+    def map!(m, harnesses, where, nulls:, session: false)
       raise Invalid, "#{where}: model must map each harness (#{harnesses.join(', ')}) to an id" \
         unless m.is_a?(Hash) && m.keys.sort == harnesses.sort
-      m.each { |h, id| id!(id, "#{where} on #{h}", nulls: nulls) }
+      m.each { |h, id| id!(id, "#{where} on #{h}", nulls: nulls, session: session) }
     end
 
-    def id!(id, where, nulls:)
+    def id!(id, where, nulls:, session: false)
       return if id.nil? && nulls
+      return if session && id == SESSION
       return if id.is_a?(String) && id.match?(MODEL)
 
       raise Invalid, "#{where}: no model set" if id.nil?
@@ -106,7 +113,8 @@ module Busyyaks
     # The save rules (Settings, bin/agent-settings import): every launcher lists the ids its harness runs, every type
     # × harness it runs has an id or is null (the harness's own pick — a harness the engine passes no model flag for,
     # e.g. claude_code / hermes / codex / pi; an opencode launcher needs one, its host hands the model in the config),
-    # and every role × harness has an id. → doc; else Invalid naming the first hole.
+    # and every role × harness has an id or, on a claude_code launcher, SESSION (the session's own model).
+    # → doc; else Invalid naming the first hole.
     def complete!(doc)
       shape!(doc)
       runs = harnesses(doc)
@@ -115,18 +123,30 @@ module Busyyaks
       global(doc).each do |level, keys|
         keys.each do |k, per|
           per.each do |h, id|
-            if level == "types" && id.nil?
-              next if kind_passes_no_model?(kinds.fetch(h)) # the harness picks its own
-
-              raise Invalid, "agent type #{k} on #{h}: this launcher hands its model to the host (an opencode launcher), " \
-                             "so a type needs one"
-            end
+            next if level == "types" && id.nil? && null_ok!(k, h, kinds.fetch(h))
+            next if level == "subagents" && id == SESSION && session_ok!(k, h, kinds.fetch(h))
 
             runs!(runs, h, id, "#{level == 'types' ? 'agent type' : 'subagent'} #{k} on #{h}")
           end
         end
       end
       doc
+    end
+
+    # A type with no model: the harness's own pick, on a harness that picks its own
+    def null_ok!(key, harness, kind)
+      return true if kind_passes_no_model?(kind)
+
+      raise Invalid, "agent type #{key} on #{harness}: this launcher hands its model to the host (an opencode " \
+                     "launcher), so a type needs one"
+    end
+
+    # A role on the session's own model: dispatched with no model argument, which is Claude Code's rule only
+    def session_ok!(key, harness, kind)
+      return true if kind == "claude_code"
+
+      raise Invalid, "subagent #{key} on #{harness}: #{SESSION} (the session's own model) is for a claude_code " \
+                     "launcher only; a #{kind} launcher needs a model id"
     end
 
     # The engine passes no model flag for these kinds (its `words` omits the flag for a nil model): the harness picks
@@ -184,25 +204,36 @@ module Busyyaks
       doc.merge("agent_types" => doc.fetch("agent_types").map { |t| t.merge("model" => eff.fetch(t["key"])) })
     end
 
-    # What one launch runs: {model, subagents: {role → id}} for (type, harness) — a type with no model: nil, the
-    # harness's own pick (the engine passes no model flag); a role with no model is refused, naming the pair
+    # What one launch runs: {model, subagents: {role → id or nil}} for (type, harness) — a type with no model: nil,
+    # the harness's own pick (the engine passes no model flag); a SESSION role: nil, dispatched with no model argument
+    # (claude_code only: a revision saved otherwise is refused here too); a role with no model is refused, naming it
     def for_launch!(doc, ov, type:, harness:)
       eff = effective(doc, ov)
       per = eff["types"].fetch(type) { raise Invalid, "no agent type #{type}" }
       raise Invalid, "agent type #{type} does not run harness #{harness}" unless per.key?(harness)
 
-      model = per[harness]
+      kind = doc.fetch("launchers").find { |l| l["key"] == harness }&.dig("kind")
       subs = eff["subagents"].to_h do |r, p|
-        [r, p[harness] || raise(Invalid, "subagent #{r} has no model on #{harness}: set it on Settings → Agents & launchers")]
+        id = p[harness] or raise Invalid, "subagent #{r} has no model on #{harness}: set it on Settings → Agents & launchers"
+        [r, id == SESSION && session_ok!(r, harness, kind) ? nil : id]
       end
-      { model: model, subagents: subs }
+      { model: per[harness], subagents: subs }
     end
 
-    # A skill text with each {{model:<role>}} replaced by the role's id; a role the table lacks → Invalid
+    SESSION_ARG = "no `model` argument (the session's own model)"
+
+    # A skill text with each placeholder written — subagents: {role → id, or nil = the session's own model}:
+    # {{model:<role>}} → the id (a session role refused: the bare id has nothing to say), {{model_arg:<role>}} →
+    # `model: "<id>"` or SESSION_ARG; a role the table lacks → Invalid
     def render(text, subagents)
       utf8!(text).gsub(PLACEHOLDER) do
-        role = Regexp.last_match(1)
-        subagents.fetch(role) { raise Invalid, "{{model:#{role}}}: no subagent #{role} (#{subagents.keys.join(', ')})" }
+        arg, role = Regexp.last_match.captures
+        tag = "{{model#{arg}:#{role}}}"
+        id = subagents.fetch(role) { raise Invalid, "#{tag}: no subagent #{role} (#{subagents.keys.join(', ')})" }
+        next(id ? "`model: \"#{id}\"`" : SESSION_ARG) if arg
+        next id if id
+
+        raise Invalid, "#{tag}: subagent #{role} runs the session's own model here (no id): write {{model_arg:#{role}}}"
       end
     end
 
@@ -215,14 +246,16 @@ module Busyyaks
 
     # The roles a text's placeholders name; a malformed one → Invalid
     def placeholders(text)
-      utf8!(text).scan(PLACEHOLDER).flatten.each do |r|
-        raise Invalid, "{{model:#{r}}}: a subagent key must match #{KEY.source}" unless r.match?(KEY)
+      utf8!(text).scan(PLACEHOLDER).map do |arg, r|
+        raise Invalid, "{{model#{arg}:#{r}}}: a subagent key must match #{KEY.source}" unless r.match?(KEY)
+
+        r
       end
     end
 
     # The entry skill's table: which model each subagent role runs in this session
     def table(subagents)
-      rows = subagents.map { |r, id| "| #{r} | `#{id}` |" }
+      rows = subagents.map { |r, id| "| #{r} | #{id ? "`#{id}`" : "the session's own (no `model` argument)"} |" }
       "| subagent | model |\n|---|---|\n#{rows.join("\n")}\n"
     end
 
@@ -254,7 +287,7 @@ module Busyyaks
     def literal(text)
       m = text.match(LITERAL) or return nil
 
-      "names a model (#{m[0].strip.inspect}): a skill gives a subagent's model only as {{model:<role>}}"
+      "names a model (#{m[0].strip.inspect}): a skill gives a subagent's model only as {{model_arg:<role>}} or {{model:<role>}}"
     end
   end
 end

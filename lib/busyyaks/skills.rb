@@ -272,7 +272,7 @@ end
     SHELL_INLINE = /!`/
 
     # What every skill text is checked for: no !`…` line, no model of its own (a subagent's model is the
-    # settings', given as {{model:<role>}} and written at launch — AgentModels), well-formed placeholders
+    # settings', given as {{model_arg:<role>}} / {{model:<role>}} and written at launch — AgentModels), well-formed placeholders
     def text_rules!(path, text)
       no_shell_inline!(path, text)
       text.each_line.with_index(1) do |line, n|
@@ -630,7 +630,7 @@ end
     # The entry skill's markdown body: core, then each layer's agents/<type>.md, then the on-demand skills by their
     # delivered names (the Skill tool / the CLI loads those when the work needs them)
     # subagents: {role → model id} this session's harness runs for that project — the table below core, and
-    # every {{model:<role>}} of the staged texts written as its id (AgentModels.render)
+    # every {{model_arg:<role>}} / {{model:<role>}} of the staged texts written (AgentModels.render)
     def entry_body(selection, delivery, subagents:)
       t = selection.type
       out = +"# busyyaks session (agent type #{t})\n\n"
@@ -645,8 +645,9 @@ end
       end
       if subagents.any?
         out << "\n## Subagent models\n\n"
-        out << "Every subagent you dispatch runs the model its role has here (pass it as the Agent tool's `model`); a " \
-               "helper whose role is not listed is the operator's to add on Settings — ask, never pick one.\n\n"
+        out << "Every subagent you dispatch runs the model its role has here (pass it as the Agent tool's `model`; a " \
+               "role on this session's own model gets no `model` argument); a helper whose role is not listed is the " \
+               "operator's to add on Settings — ask, never pick one.\n\n"
         out << AgentModels.table(subagents)
       end
       if selection.skills.any?
@@ -661,7 +662,8 @@ end
     end
 
     # Writes the stage (a fresh dir, 0700) → the receipt [{name, source, sha, load}] (the entry skill last)
-    # subagents: {role → model id} (entry_body); a {{model:<role>}} naming a role it lacks → Invalid (nothing staged)
+    # subagents: {role → model id, or nil = the session's} (entry_body); a placeholder naming a role it lacks → Invalid
+    # (nothing staged)
     def stage!(selection, dest, delivery, subagents:)
       FileUtils.rm_rf(dest)
       FileUtils.mkdir_p(dest, mode: 0o700)

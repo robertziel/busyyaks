@@ -15,6 +15,9 @@ export type Launcher = {
   // the model ids its harness runs (busyyaks's key): every model a type or subagent names for it is one
   models: string[];
 };
+// a subagent's "the session's own model" (claude_code launchers only; never a model id, which refuses "@")
+export const SESSION = "@session";
+
 // a subagent role a session dispatches (qa, reviewer, …) and its model on every launcher (harness)
 export type Subagent = { key: string; model: Record<string, string | null> };
 export type Model = string | null | Record<string, string | null>;

@@ -1,9 +1,11 @@
 // Settings → Agents & launchers → Subagent models: the roles a session dispatches (qa, reviewer, critic, …)
-// and the model each runs on every launcher (harness). The skills name a role only as {{model:<role>}}; the launch
-// writes the id chosen here. The server refuses a role with no model on a launcher, naming it.
+// and the model each runs on every launcher (harness). The skills name a role as {{model_arg:<role>}}; the launch
+// writes the id chosen here. On a claude_code launcher the role may run the session's own model, an
+// explicit pick (SESSION, "@session": dispatched with no model argument) — never what an unpicked cell becomes;
+// the server refuses an unpicked cell, and @session on any other launcher, naming it.
 
 import { t as tr } from "../i18n/settings";
-import { modelChoices, newSubagent, type Launcher, type SubagentDraft } from "../lib/agentSettings";
+import { modelChoices, newSubagent, SESSION, type Launcher, type SubagentDraft } from "../lib/agentSettings";
 import { ModelSelect } from "./AgentTypes";
 
 export function SubagentModels({
@@ -48,6 +50,7 @@ export function SubagentModels({
                       value={s.models[l.key] ?? ""}
                       ids={modelChoices(launchers, l.key, s.models[l.key] ?? "")}
                       label={tr("agents.subagentModelOn", { key: s.key, launcher: l.key })}
+                      extra={l.kind === "claude_code" ? { value: SESSION, label: tr("agents.subagentSession") } : null}
                       onChange={(v) => set(i, { ...s, models: { ...s.models, [l.key]: v } })}
                     />
                   </td>

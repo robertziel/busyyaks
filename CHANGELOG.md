@@ -27,6 +27,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A repo listed in `launch.trusted_paths` that was moved or deleted no longer keeps the launcher from starting (every launch failed with "launcher not reachable"): it is not trusted and is named in the launcher's log and in a launch's refusal; the other repos launch as before.
+- A gateway launcher whose gateway swaps its model no longer strands every launch on a pinned id: a subagent role may now run the session's own model on a `claude_code` launcher (Settings → Agents & launchers → Subagent models: *session's model*, `@session` in `bin/model-settings`), dispatched with no model argument; an unset role is still refused. A skill names such a role as `{{model_arg:<role>}}`; a project skill that still writes the bare `{{model:<role>}}` for it refuses the launch, naming the role. Together with an agent type's *harness default*, a session and its subagents follow whatever the gateway serves. Your own skills: write `{{model_arg:<role>}}` (the whole `model: "<id>"` clause); a bare `{{model:<role>}}` of a role on the session's model is refused at launch, naming it.
 - `bin/setup` runs on macOS: it read owners and modes with GNU `stat -c`, which a Mac refuses (`stat: illegal
   option -- c`); it now uses `stat -f` there.
 - `minimatch` 11.0.10 (was 11.0.9, a lint tool's dependency, not in the app's bundle): fixes GHSA-3924-r96c-gp9w.
