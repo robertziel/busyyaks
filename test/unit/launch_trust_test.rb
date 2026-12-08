@@ -31,7 +31,7 @@ class LaunchTrustTest < Minitest::Test
   end
 
   def created = T::Created.new(T.state_dir!(@state, mounted: { "PROJECTS_ROOT" => @root }, uid: Process.uid))
-  def trusted = T.host_paths!(["/projects/g/app"], container_root: "/projects", projects_root: @root)
+  def trusted = T.host_paths!(["/projects/g/app"], container_root: "/projects", projects_root: @root).first
   def repo(name) = File.join(@root, "g", name)
 
   def test_a_trusted_path_is_trusted_exactly
@@ -67,7 +67,6 @@ class LaunchTrustTest < Minitest::Test
       assert_raises(T::Invalid, v.inspect) { T.parse!(v) }
     end
     assert_raises(T::Invalid) { T.under_mount!(["/elsewhere/x"], "/projects") }
-    assert_raises(T::Invalid) { T.host_paths!(["/projects/g/missing"], container_root: "/projects", projects_root: @root) }
     File.symlink(@tmp, File.join(@root, "g/out"))
     e = assert_raises(T::Invalid) { T.host_paths!(["/projects/g/out"], container_root: "/projects", projects_root: @root) }
     assert_match(/outside PROJECTS_ROOT/, e.message)
@@ -110,6 +109,33 @@ class LaunchTrustTest < Minitest::Test
     refute File.exist?(File.join(@tmp, "pwned"))
     launcher = File.read(File.expand_path("../../bin/launcher", __dir__))
     assert_includes launcher, "*Busyyaks::LaunchTrust.clone_argv(url, dir)"
+  end
+
+  # a listed repo that was moved or deleted is not trusted and named, and stops nothing: the others stay trusted
+  def test_a_missing_trusted_path_is_reported_not_fatal
+    got = T.host_paths!(["/projects/g/gone", "/projects/g/app"], container_root: "/projects", projects_root: @root)
+    assert_equal [[File.realpath(repo("app"))], [File.join(File.realpath(@root), "g/gone")]], got
+    git!("init", "-q", File.join(@root, "g/gone")) # restored after the start: still not trusted until a restart
+    reason = T.refusal(File.join(@root, "g/gone"), trusted: got[0], created: created, missing: got[1])
+    assert_match(/in config\/busyyaks.yml launch.trusted_paths but did not exist when the launcher started: restart/, reason)
+    assert_nil T.refusal(repo("app"), trusted: got[0], created: created, missing: got[1])
+  end
+
+  # only a path that does not exist is reported: anything else wrong with an entry still stops the start — a file in
+  # the way (ENOTDIR), a symlink loop (ELOOP), a missing leaf behind a symlink out of PROJECTS_ROOT
+  def test_only_a_missing_path_is_not_fatal
+    File.write(File.join(@root, "g/file"), "")
+    e = assert_raises(T::Invalid) { T.host_paths!(["/projects/g/file/x"], container_root: "/projects", projects_root: @root) }
+    assert_match(/Not a directory/, e.message)
+    File.symlink(File.join(@root, "g/loop"), File.join(@root, "g/loop"))
+    e = assert_raises(T::Invalid) { T.host_paths!(["/projects/g/loop"], container_root: "/projects", projects_root: @root) }
+    assert_match(/Too many levels of symbolic links/, e.message)
+    File.symlink(@tmp, File.join(@root, "g/out"))
+    e = assert_raises(T::Invalid) { T.host_paths!(["/projects/g/out/gone"], container_root: "/projects", projects_root: @root) }
+    assert_match(/resolves to .*gone, outside PROJECTS_ROOT/, e.message)
+    two = T.host_paths!(%w[/projects/g/b /projects/g/app /projects/g/a], container_root: "/projects", projects_root: @root)
+    assert_equal %w[b a].map { File.join(File.realpath(@root), "g", _1) }, two[1], "each missing one, in the file's order"
+    assert_nil T.refusal(repo("app"), trusted: two[0], created: created), "missing: defaults to none"
   end
 
   # a trusted path is a repo root: a group dir of repos is refused at start

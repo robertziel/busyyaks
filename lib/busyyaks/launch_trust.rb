@@ -49,27 +49,45 @@ module Busyyaks
       paths
     end
 
-    # The host side: each container path → its real host path, which must exist, be a dir and lie inside PROJECTS_ROOT.
+    # The host side: each container path → its real host path, which must be a dir inside PROJECTS_ROOT holding a
+    # .git. Returns [trusted, missing]: a path that does not exist (the repo was moved or deleted) is not trusted and
+    # goes into `missing`, resolved as far as it exists. It stops nothing: the launcher serves every other repo and
+    # names it at start and in a launch's refusal. Any other bad entry (outside PROJECTS_ROOT, not a dir, not a repo
+    # root) raises.
     def host_paths!(paths, container_root:, projects_root:)
       root = File.realpath(projects_root)
-      paths.map do |p|
+      missing = []
+      trusted = paths.filter_map do |p|
         host = File.join(projects_root, p.delete_prefix("#{container_root}/"))
         real = begin
           File.realpath(host)
+        rescue Errno::ENOENT
+          missing << inside!(p, resolve(host), root) # its real path once it is back: what a launch's refusal compares
+          next
         rescue SystemCallError => e
           raise Invalid, "launch.trusted_paths #{p} (#{host}): #{e.message}"
         end
-        unless real.start_with?("#{root}/")
-          raise Invalid, "launch.trusted_paths #{p} resolves to #{real}, outside PROJECTS_ROOT #{root}"
-        end
-        raise Invalid, "launch.trusted_paths #{p} (#{real}) is not a directory" unless File.directory?(real)
-        # a repo root (a .git dir, or the .git file of a worktree): never a group dir of repos
-        unless File.exist?(File.join(real, ".git"))
-          raise Invalid, "launch.trusted_paths #{p} (#{real}) is not a git repo root (no .git)"
-        end
-
-        real
+        repo_root!(p, real, root)
       end
+      [trusted, missing]
+    end
+
+    # a missing entry is checked as far as it exists: a symlink on the way out of PROJECTS_ROOT still stops the start
+    def inside!(path, real, root)
+      return real if real.start_with?("#{root}/")
+
+      raise Invalid, "launch.trusted_paths #{path} resolves to #{real}, outside PROJECTS_ROOT #{root}"
+    end
+
+    def repo_root!(path, real, root)
+      inside!(path, real, root)
+      raise Invalid, "launch.trusted_paths #{path} (#{real}) is not a directory" unless File.directory?(real)
+      # a repo root (a .git dir, or the .git file of a worktree): never a group dir of repos
+      unless File.exist?(File.join(real, ".git"))
+        raise Invalid, "launch.trusted_paths #{path} (#{real}) is not a git repo root (no .git)"
+      end
+
+      real
     end
 
     # .env LAUNCHER_STATE_DIR: absolute, created 0700, this uid's, never open to group / other, and not inside (or
@@ -250,9 +268,13 @@ module Busyyaks
     end
 
     # nil = trust it (the launcher answers the prompt), else why the prompt stays on screen. A clone is never trusted.
-    def refusal(dir, trusted:, created:)
+    def refusal(dir, trusted:, created:, missing: [])
       real = File.realpath(dir)
       return nil if trusted.include?(real) || created.include?(real)
+      if missing.include?(real)
+        return "#{real} is in config/busyyaks.yml launch.trusted_paths but did not exist when the launcher started: " \
+               "restart the launcher to trust it; the trust prompt is left for you"
+      end
 
       "#{real} is not in config/busyyaks.yml launch.trusted_paths and was not made by the launcher's git init: " \
         "the trust prompt is left for you"
