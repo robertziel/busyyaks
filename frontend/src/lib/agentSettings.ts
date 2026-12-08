@@ -122,7 +122,8 @@ export function toDraft(doc: AgentDoc): Draft {
   };
 }
 
-// a map naming exactly the type's launchers (the engine's rule); "" → null, which the save refuses naming the pair
+// a map naming exactly the type's launchers (the engine's rule); "" → null — the harness's own pick for a type
+// on a harness that picks its own (the engine passes no model flag); refused at the save for roles and opencode
 function modelFrom(t: TypeDraft): Model {
   return Object.fromEntries(t.launchers.map((l) => [l, (t.models[l] ?? "").trim() || null]));
 }

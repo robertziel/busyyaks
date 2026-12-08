@@ -994,7 +994,8 @@ def launch(req)
   rescue Busyyaks::ProjectAgents::Invalid, Busyyaks::Skills::Invalid => e
     raise ArgumentError, "agent types: #{e.message}"
   end
-  # the models: the type and every subagent have one on this harness, or nothing starts
+  # the models (card 744): every subagent has one on this harness (a type with none: the harness's own pick, the
+  # engine passes no model flag) — a missing role refuses the launch before tmux starts
   models = launch_models(req["settings"], overrides, t, launcher)
   # the session's skills: selected, validated, staged as a copy — any failure refuses the launch, nothing started
   stage = File.join(STAGES, name)

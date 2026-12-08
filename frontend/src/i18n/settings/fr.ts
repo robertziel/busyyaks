@@ -68,6 +68,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "agents.launchersGroup": "lanceurs de {key}",
   "agents.modelOn": "modèle sur {launcher}",
   "agents.modelPick": "choisir un modèle",
+  "agents.modelDefault": "défaut du harness",
   "agents.launchableTitle":
     "désactivé = la barre de lancement ne le propose jamais : seul le kanban_spawn de son lead en démarre un (un worker pour une carte)",
   "agents.launchable": "dans la barre de lancement",

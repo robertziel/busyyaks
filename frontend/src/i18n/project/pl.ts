@@ -421,7 +421,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "models.notRun": "nie działa na tym launcherze",
   "models.cellLabel": "{key} na {harness}",
   "models.global": "globalnie · {id}",
-  "models.globalNone": "globalnie · nie ustawiono",
+  "models.globalNone": "globalnie · domyślny harnessu",
   "models.overridden": "nadpisano",
   "models.clear": "Wyczyść",
   "models.clearLabel": "wyczyść nadpisanie {key} na {harness}",

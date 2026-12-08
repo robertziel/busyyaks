@@ -224,27 +224,34 @@ built-in colours. `config/kanban.example.yml` maps them all; a re-vendor that ad
 ## Models per harness
 
 Every agent type and every subagent role runs a model chosen per launcher (= harness: a Claude Code launcher, one
-backed by a self-hosted model server, and `hermes` are different harnesses with different model ids). Nothing picks a model for you.
+backed by a self-hosted model server, and `hermes` are different harnesses with different model ids). Nothing picks a model for you — except a type left unset on a launcher whose harness picks its own: the engine passes no model flag and the harness starts its live default (a gateway's served model, the CLI's own default).
 
 | level | where | edited on | tool |
 |---|---|---|---|
 | a launcher's model ids | `launchers[].models` (the ids that harness runs) | Settings → Agents & launchers → Launchers | `bin/model-settings show \| import` |
-| global, per agent type | `agent_types[].model` = `{launcher: id}` | the type's drawer | same |
+| global, per agent type | `agent_types[].model` = `{launcher: id \| null}` | the type's drawer — the chip names the harness default when unset | same |
 | global, per subagent | `subagents[]` = `{key, model: {launcher: id}}` (qa, reviewer, critic, security, design, audit, supervisor) | Settings → Agents & launchers → Subagent models | same |
-| per project | table `project_models` (revisions; newest = current) — only the pairs it overrides | a project's Settings tab → Models (Clear = back to global) | `bin/model-settings show \| import --project <slug>` |
+| per project | table `project_models` (revisions; newest = current) — only the pairs it overrides, always an id | a project's Settings tab → Models (Clear = back to global) | `bin/model-settings show \| import --project <slug>` |
 
-- Effective model = the project's override, else the global one. `bin/launcher` passes it (`--model` / `-m`) and writes
+- Effective model = the project's override, else the global one. `bin/launcher` passes it (`--model` / `-m`) when set, and writes
   each subagent's id into the skills a session gets (a skill names a role only as `{{model:<role>}}`; one that names a
   model is refused by `lib/busyyaks/skills.rb` — any layer, a project's `.busyyaks/skills` included, and prose too:
   a skill that writes `opus`, `sonnet`, `haiku` or a `claude-<name>-<n>` id anywhere is refused at launch, naming it).
+- A type's model is `null` on a launcher of kind `claude_code` / `hermes` / `codex` / `pi` when you leave it unset
+  (the harness picks its own — the engine passes no model flag). A subagent's model is never `null`: the skills
+  stage writes the id into the staged skill text, and there is nothing honest to write for a default. An opencode
+  type is never `null` either: OpenCode hands its model to the host in the per-run config
+  (`OPENCODE_CONFIG`), so a missing model cannot launch — the save is refused.
 - A model id is a letter or digit, then letters, digits and `. _ : / -` (≤ 81 chars): `opus`, `qwen3.8:latest`,
   `Qwen/Qwen3.8-27B` pass; a leading `-` or `/` never does (no option or absolute path hides in one; no path is built from an id).
 - A launcher's `models` is the list you type: busyyaks never asks the harness, so an id it cannot run (a typo) is
   accepted on save and fails in the harness at launch.
-- Refused: a save leaving a type × launcher or subagent × launcher with no model, an id not on that launcher's
-  `models`, an override for an unknown type / role; a launch whose pair has no model (before tmux starts).
+- Refused: a type × launcher left unset on an opencode launcher; a subagent × launcher with no model, an id not on that launcher's
+  `models`, an override for an unknown type / role or with a blank id; a launch whose pair has no model (before tmux starts).
+  A type × launcher with no model on a harness that picks its own is accepted and runs the harness's own pick.
 - **Upgrading**: the migration adds `models: []` to every launcher and the seven subagent roles with no model — so
-  every launch is refused, naming the pair, until the models are set. In the same window, before starting the
+  every launch is refused, naming the pair, until the models are set (a type left unset on a harness that picks its
+  own runs that harness's default; on an opencode launcher it is refused). In the same window, before starting the
   launcher: `docker compose exec -T web bin/model-settings show > data/backups/models-<date>.yml`, fill the ids
   (`config/agents.template.yml` shows the shape: Opus for lead and worker, Sonnet for the rest, Haiku for the
   supervisor), `docker compose exec -T web bin/model-settings import < that file` (the file carries all three keys, `harnesses`,

@@ -64,6 +64,7 @@ export const de: Translation<typeof en, "de"> = {
   "agents.launchersGroup": "Launcher von {key}",
   "agents.modelOn": "Modell auf {launcher}",
   "agents.modelPick": "Modell wählen",
+  "agents.modelDefault": "Harness-Standard",
   "agents.launchableTitle":
     "aus = die Launch-Leiste bietet ihn nie an: nur kanban_spawn seines Leads startet einen (ein Worker für eine Karte)",
   "agents.launchable": "in der Launch-Leiste",

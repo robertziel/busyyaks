@@ -64,6 +64,7 @@ export const en = {
   "agents.launchersGroup": "{key} launchers",
   "agents.modelOn": "model on {launcher}",
   "agents.modelPick": "pick a model",
+  "agents.modelDefault": "harness default",
   "agents.launchableTitle":
     "off = the Launch bar never offers it: only its lead's kanban_spawn starts one (a worker for a card)",
   "agents.launchable": "on the Launch bar",
