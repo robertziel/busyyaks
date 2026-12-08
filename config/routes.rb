@@ -133,6 +133,8 @@ module Busyyaks
     post "/api/settings/terminal", to: "api.terminal_settings.save"
     get "/api/settings/install", to: "api.install_settings.show" # Settings → Install: every .env key, via the launcher (#777)
     post "/api/settings/install", to: "api.install_settings.change"
+    get "/api/settings/sandbox", to: "api.sandbox_settings.show"     # launch.sandbox: checks + enable, never off
+    post "/api/settings/sandbox", to: "api.sandbox_settings.change"
     get "/api/settings/dictation", to: "api.dictation_settings.show"   # Settings → Dictation: what the mic runs (card 634)
     post "/api/settings/dictation", to: "api.dictation_settings.save"
     post "/api/settings/dictation/test", to: "api.dictation_settings.test"

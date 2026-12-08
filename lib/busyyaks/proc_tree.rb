@@ -15,6 +15,7 @@ module Busyyaks
       @procs = procfs.processes
       @kids = procfs.children(@procs)
       @boxes = {}
+      @entered = {} # a box process → the --cwd of the `incus exec` the walk reached it through
     end
 
     attr_reader :procs
@@ -22,10 +23,21 @@ module Busyyaks
     # Of a process's argv only an `incus` process's is read (its exec target); every other process is followed by its
     # parent link alone.
     def children(pid)
-      lxc = @procs[pid]&.comm == Sandbox::IncusExec::COMM ? Sandbox::IncusExec.target(@procfs.argv(pid)) : nil
+      argv = exec?(pid) ? @procfs.argv(pid) : nil
+      lxc = argv && Sandbox::IncusExec.target(argv)
       own = @kids.fetch(pid, [])
-      lxc ? own + box_roots(lxc) : own
+      own.each { |k| @entered[k] ||= @entered[pid] } if @entered.key?(pid)
+      return own unless lxc
+
+      roots = box_roots(lxc)
+      roots.each { |r| @entered[r] ||= Sandbox::IncusExec.cwd(argv) }
+      own + roots
     end
+
+    # where a process works: a host process's cwd link; a process in a coi box (reached through the pane's `incus
+    # exec`) → that exec's --cwd, the box's workspace — its own link is another user namespace's, unreadable here.
+    # Ask after children / walk reached it.
+    def cwd(pid) = @entered.key?(pid) ? @entered[pid] : @procfs.cwd(pid)
 
     # root and everything under it, root first
     def walk(root)
@@ -44,6 +56,13 @@ module Busyyaks
     end
 
     private
+
+    # an `incus` process ON THE HOST: a process in a box may call itself incus and say any argv — it is never read as
+    # the pane's exec
+    def exec?(pid)
+      @procs[pid]&.comm == Sandbox::IncusExec::COMM && !@entered.key?(pid) &&
+        !Sandbox::IncusExec.boxed?(@procfs.cgroup(pid))
+    end
 
     def box_roots(lxc)
       @boxes[lxc] ||= begin

@@ -8,6 +8,7 @@ export const de: Translation<typeof en, "de"> = {
   "step.git": "Git-Host",
   "step.links": "Links",
   "step.agents": "Agenten",
+  "step.sandbox": "Sandbox",
   "step.summary": "Übersicht",
   "step.needsAttention": "braucht Aufmerksamkeit",
   "step.unsaved": "nicht gespeichert",
@@ -22,7 +23,10 @@ export const de: Translation<typeof en, "de"> = {
   "copy.command": "Kopieren: {cmd}",
   "restart.then": "dann",
   "checks.ok": "{ok}/{total} ok",
-  "checks.failed": { one: "· {n} fehlgeschlagen", other: "· {n} fehlgeschlagen" },
+  "checks.failed": {
+    one: "· {n} fehlgeschlagen",
+    other: "· {n} fehlgeschlagen",
+  },
   "checks.continueAnyway": "Trotzdem weiter",
   "checks.start": "Einrichtung starten",
   "checks.checking": "Prüfe…",
@@ -41,6 +45,8 @@ export const de: Translation<typeof en, "de"> = {
     "Speichern oder verwerfen Sie zuerst die Änderungen im Schritt Agenten — eine neue Sprache lädt die Seite neu.",
   "links.note":
     "der Terminal-Link und der iTerm-Befehl, die jede Agenten-Sitzungszeile zeigt · jeder verweist auf dein eigenes Tool oder deinen Host · später: Zahnrad → Terminal",
+  "sandbox.note":
+    "empfohlen · jede Agent-Sitzung in einem eigenen coi-Container · später: Einstellungen → Agenten & Launcher",
   "git.note":
     "optional · Sterne, Follows, der Feed, gemergte PRs und PR-/CI-Abfragen · später: Einstellungen → Git-Hosts",
   "projects.dir": "Projektordner",
@@ -58,7 +64,10 @@ export const de: Translation<typeof en, "de"> = {
   "browse.up": "nach oben",
   "browse.empty": "keine Unterordner",
   "browse.truncated": "die ersten {n} angezeigt",
-  "browse.repos": { one: "{n} Git-Repo direkt hier", other: "{n} Git-Repos direkt hier" },
+  "browse.repos": {
+    one: "{n} Git-Repo direkt hier",
+    other: "{n} Git-Repos direkt hier",
+  },
   "browse.git": "git",
   "browse.reading": "lese…",
   "browse.cancel": "Abbrechen",
@@ -150,8 +159,14 @@ export const de: Translation<typeof en, "de"> = {
   "rows.noLabel": "jeder Launcher braucht eine Bezeichnung",
   "rows.noDefault": "wählen Sie den Standard-Launcher",
   "agents.viaShell": "{words} (über die Shell)",
-  "agents.typesChange": { one: "{n} Agententyp ändert sich", other: "{n} Agententypen ändern sich" },
-  "agents.followLead": { one: "{n} folgt dem Lead", other: "{n} folgen dem Lead" },
+  "agents.typesChange": {
+    one: "{n} Agententyp ändert sich",
+    other: "{n} Agententypen ändern sich",
+  },
+  "agents.followLead": {
+    one: "{n} folgt dem Lead",
+    other: "{n} folgen dem Lead",
+  },
   "agents.kindNoHarness": "{kind} (kein Harness in config/harnesses.yml)",
   "agents.notAllowed": "auf diesem Host nicht erlaubt",
   "agents.defaultMove": "Standard {from} → {to}",
@@ -173,7 +188,10 @@ export const de: Translation<typeof en, "de"> = {
   "agents.colKey": "Schlüssel",
   "agents.colLabel": "Bezeichnung",
   "agents.colDefault": "Standard",
-  "agents.groupRows": { one: "{label} · {n} Zeile", other: "{label} · {n} Zeilen" },
+  "agents.groupRows": {
+    one: "{label} · {n} Zeile",
+    other: "{label} · {n} Zeilen",
+  },
   "agents.useAria": "{key} nutzen",
   "agents.keyAria": "Schlüssel von {key}",
   "agents.labelAria": "Bezeichnung von {key}",

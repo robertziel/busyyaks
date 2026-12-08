@@ -9,6 +9,10 @@
 #                      paths that are EMPTY (LAUNCHER_RUN_DIR, GIT_EXCLUDES_FILE; host_paths below), then lists every
 #                      key compose requires that is still empty: fill those in .env.
 #   bin/setup --projects-root DIR   the same, and PROJECTS_ROOT = DIR's real path when empty: nothing left to fill.
+#   bin/setup --no-sandbox   (with or without --projects-root) the config it copies gets launch.sandbox: null —
+#                      sessions on this host, as you (the example's default: each in its own coi container;
+#                      `yaks sandbox setup` readies the host for it). An existing config must say null already: turning
+#                      the sandbox off is the operator's own edit of config/busyyaks.yml, never this script's.
 #   bin/setup secrets  only the secrets of an existing .env: a missing line appended, an empty one written, a set one
 #                      kept; and ./custom made when missing (what `yaks update` runs: a version that adds a secret or
 #                      a dir never stops an update).
@@ -234,6 +238,14 @@ host_paths() {
   fi
 }
 
+# --no-sandbox on a config just copied: the example's one launch.sandbox line → null (sessions on this host)
+host_sandbox() {
+  sed 's/^  sandbox: {.*}$/  sandbox: null/' config/busyyaks.yml > config/busyyaks.yml.new
+  cat config/busyyaks.yml.new > config/busyyaks.yml && rm config/busyyaks.yml.new
+  grep -qx '  sandbox: null' config/busyyaks.yml || die "config/busyyaks.yml: no launch.sandbox line to set to null"
+  say "wrote    launch.sandbox: null (--no-sandbox: agent sessions run on this host, as you: your keys, tokens, .env files and the Docker socket)"
+}
+
 init() {
   fresh=
   for pair in .env.example:.env config/busyyaks.example.yml:config/busyyaks.yml config/kanban.example.yml:config/kanban.yml; do
@@ -248,8 +260,12 @@ init() {
         fresh=1
       fi
       [ "$to" != config/busyyaks.yml ] || collector_home
+      [ "$to" != config/busyyaks.yml ] || [ -z "$no_sandbox" ] || host_sandbox
     fi
   done
+  if [ -n "$no_sandbox" ] && ! grep -qx '  sandbox: null' config/busyyaks.yml; then
+    die "--no-sandbox: config/busyyaks.yml already sets launch.sandbox — to run sessions on this host, set it to null there yourself"
+  fi
   bad_shape=$(shape)
   [ -z "$bad_shape" ] || die "$env_file: $(printf '%s' "$bad_shape" | paste -sd ';' | sed 's/;/; /g') — fix it, then run bin/setup again"
   if [ "$(file_mode "$env_file")" != 600 ]; then
@@ -463,14 +479,18 @@ SHAPE
   say "Next: docker compose up -d --build --wait web mcp scanner github notifier writer"
 }
 
-projects_root=
+usage() { say "usage: bin/setup [--projects-root DIR] [--no-sandbox] | check | secrets" >&2; exit 2; }
+projects_root='' no_sandbox=''
 case "${1:-}" in
-  '') init ;;
-  --projects-root)
-    if [ "$#" -ne 2 ] || [ -z "$2" ]; then say "usage: bin/setup [--projects-root DIR | check | secrets]" >&2; exit 2; fi
-    projects_root=$2
+  check) [ "$#" -eq 1 ] || usage; check ;;
+  secrets) [ "$#" -eq 1 ] || usage; [ -f "$env_file" ] || die "$env_file is missing: run bin/setup"; secrets; custom_dir ;;
+  *)
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --projects-root) { [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$projects_root" ]; } || usage; projects_root=$2; shift 2 ;;
+        --no-sandbox) [ -z "$no_sandbox" ] || usage; no_sandbox=1; shift ;;
+        *) usage ;;
+      esac
+    done
     init ;;
-  check) check ;;
-  secrets) [ -f "$env_file" ] || die "$env_file is missing: run bin/setup"; secrets; custom_dir ;;
-  *) say "usage: bin/setup [--projects-root DIR | check | secrets]" >&2; exit 2 ;;
 esac

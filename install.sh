@@ -32,11 +32,12 @@ REPO=${BUSYYAKS_REPO:-https://github.com/robertziel/busyyaks}
 
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
-usage() { die "usage: install.sh --projects-root DIR [--dir DIR] [--version TAG] [--assets DIR]"; }
+usage() { die "usage: install.sh --projects-root DIR [--dir DIR] [--version TAG] [--assets DIR] [--no-sandbox]"; }
 
-projects_root='' dir='' version='' assets=''
+projects_root='' dir='' version='' assets='' no_sandbox=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --no-sandbox) no_sandbox=1; shift ;;
     --projects-root | --dir | --version | --assets)
       if [ "$#" -lt 2 ] || [ -z "$2" ]; then usage; fi
       case "$1" in
@@ -134,13 +135,30 @@ bin=$dir/libexec/busyyaks tmux=$dir/libexec/tmux
 mkdir -p "$cache"
 export BUSYYAKS_BIN="$bin" TEBAKO_HOME="$cache/tebako"
 cd "$dir"
-bin/setup --projects-root "$projects_root"
+if [ -n "$no_sandbox" ]; then
+  bin/setup --projects-root "$projects_root" --no-sandbox
+else
+  bin/setup --projects-root "$projects_root"
+fi
 # launch.tmux (config/busyyaks.yml, required): the bundled tmux, by its absolute path
 awk -v t="$tmux" '/^launch:/ { l = 1 } /^[^[:space:]#]/ && !/^launch:/ { l = 0 }
   l && /^  tmux:/ { print "  tmux: " t; done = 1; next } { print } END { exit !done }' config/busyyaks.yml > config/busyyaks.yml.new \
   || { rm -f config/busyyaks.yml.new; die "config/busyyaks.yml has no launch.tmux line to set"; }
 cat config/busyyaks.yml.new > config/busyyaks.yml && rm config/busyyaks.yml.new
 bin/setup check
+
+# 4b. the sandbox (config/busyyaks.yml launch.sandbox; coi unless --no-sandbox): the pinned coi, the incus-admin group,
+# the Incus project, the profile, the base image, coi health — each only when its check fails; it may ask for sudo.
+# Stops here when the host cannot run it: never a stack whose sessions would be refused at every launch.
+# Its stdin is the terminal, never ours: `curl … | sh` makes ours the script itself (a prompt would read the script,
+# and a step that asks would be refused). No terminal → /dev/null: a host already set up passes, a step that asks stops.
+sandbox_not_ready="the sandbox is not ready (above): fix it and run install.sh again — or install.sh --no-sandbox on a new install (sessions on this host, as you)"
+# (a subshell: a failed redirect on a special builtin ends the shell running it — here only the subshell)
+if (exec < /dev/tty) 2>/dev/null; then
+  BUSYYAKS_HOME="$dir" "$bin" yaks sandbox setup < /dev/tty || die "$sandbox_not_ready"
+else
+  BUSYYAKS_HOME="$dir" "$bin" yaks sandbox setup < /dev/null || die "$sandbox_not_ready"
+fi
 
 # 5. the stack
 say "docker compose up (the image builds here: a few minutes the first time)"

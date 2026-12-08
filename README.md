@@ -187,6 +187,54 @@ deploy/install-collector.sh      # bin/collector --check, then the unit; waits f
 deploy/install-launcher.sh       # the launcher reads the collector's paths at its start
 ```
 
+## Isolation and security
+
+An agent session runs commands you did not type: its dependencies' install scripts, the code it writes, whatever a
+prompt in a README talks it into. Where it runs decides what that code can reach. **`sandbox: coi` is the default**
+for a new install; `install.sh --no-sandbox` (or `bin/setup --no-sandbox`) is the explicit choice to run sessions on
+this host instead.
+
+| | `launch.sandbox: null` (on this host) | `launch.sandbox: {kind: coi, …}` |
+|---|---|---|
+| runs as | you, in your tmux | the `code` user (uid 1000) in its own [coi](https://github.com/coipond/coi) system container (Incus), one per session; root, systemd and Docker stay inside the box |
+| your SSH keys, `gh` / cloud tokens, every `.env` | readable | not in the box |
+| Docker | the host's socket = **root on this host** | its own Docker inside the box |
+| network | everything you can reach | the coi profile's allowlist (`deploy/coi/profile.example.toml`), watched by coi's monitor |
+| the repo | read-write, as you | the repo mounted at its host path; git hooks and git config read-only |
+| after the session | whatever it left running or installed | the box is deleted |
+
+The host is made ready by **`yaks sandbox setup`** (`install.sh` runs it): each step only when its check fails, in
+this order — coi (a pinned release: its installer and binary checked by sha256, `deploy/coi/pin`; it asks for
+**sudo** for Incus, nftables and the `incus-admin` group, then a log out / in), the Incus project, the profile, the
+base image (`coi build`, 5–10 min), `coi health` — then the 7 checks; a step that cannot pass stops it with the reason
+and the fix, and the install stops with it (the stack never starts with a sandbox its sessions would be refused by).
+`yaks sandbox check` runs the checks only.
+
+An install from before (`sandbox: null`) turns it on from the web — `/hello`'s **Sandbox** step, or Settings → Agents
+& launchers: bin/launcher runs the same checks (each failure with its fix, or `yaks sandbox setup` on the host),
+installs the example profile, lists the launchers coi would refuse, then rewrites `launch.sandbox` in
+`config/busyyaks.yml` and restarts. Or by hand: `docs/DEPLOY.md` § Sandbox. **Off is host-only** (set it back to
+`null` and restart the launcher): the web may narrow what an agent reaches, never widen it.
+
+Known limits:
+
+- Only plain `claude_code` launchers run in a box; Hermes, Pi, OpenCode, Codex and `via_shell` launchers are refused
+  at launch, never started on the host instead. The Sandbox panel lists which of yours that hits.
+- **No `git push` / PR from a box unless you grant it** — the cost of the default: configure `github_bots` (a 1-hour
+  token for one repo, per session; `docs/DEPLOY.md` § GitHub bots) or a credential in the coi profile (never your host's
+  `gh` login) — `docs/DEPLOY.md` § Sandbox.
+- A host where Incus cannot run (WSL, a container without nesting, macOS) installs with `--no-sandbox`.
+- Not carried into a box yet: Claude Code's status record (the sidebar shows the session, its state unknown) and its
+  transcripts (no comment metrics for a boxed session).
+- Sessions already running when you enable it stay where they started.
+- What works in a box, measured on a real coi box by `scripts/ci/sandbox-e2e`: the board's tools (MCP through a proxy
+  device, the session's bearer), card comments and answers typed into the session, its skills, git in a worktree, the
+  agents sidebar (the agent found through the pane, its repo from the box's workspace). Agents talk through the board
+  (comments, pings) and their own subagents — both work; Claude Code's messages between *separate* sessions do not
+  reach into a box (each has its own `~/.claude`). An agent knows its tmux session from its launch prompt (no tmux in
+  the box to ask). coi leaves empty `.claude/` and `.codex/` placeholders in the repo (untracked). After the agent
+  exits, its pane is a shell on the host, as you.
+
 ---
 
 ## Install
@@ -203,6 +251,7 @@ curl -fsSL https://raw.githubusercontent.com/robertziel/busyyaks/main/install.sh
 | 1 | the release's source → `~/.local/share/busyyaks` (`--dir`), at the latest release (`--version`) |
 | 2 | `libexec/busyyaks` (launcher, collector, `yaks`: one executable with its own Ruby) + `libexec/tmux` (static), checked against the release's `SHA256SUMS` |
 | 3 | `bin/setup --projects-root …`: secrets, host paths — nothing left to fill; `launch.tmux` = the bundled tmux |
+| 3b | `yaks sandbox setup`: the host ready for `launch.sandbox: coi` ([Isolation and security](#isolation-and-security)) — may ask for sudo, stops the install when a check cannot pass; `--no-sandbox` = sessions on this host instead |
 | 4 | `docker compose up` (the image builds here, a few minutes the first time) |
 | 5 | the collector + launcher as systemd user units, `~/.local/bin/yaks` |
 
@@ -278,6 +327,7 @@ session through the launcher, the launch bar starts sessions with it, and the ag
 through it:
 
 ```bash
+bin/yaks sandbox setup        # launch.sandbox: coi (the default) — or `sandbox: null` in config/busyyaks.yml first
 deploy/install-collector.sh   # bin/collector at config/busyyaks.yml agents.collector (set `collector: none` to skip it)
 deploy/install-launcher.sh
 ```

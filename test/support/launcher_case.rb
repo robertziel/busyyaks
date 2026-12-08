@@ -31,7 +31,7 @@ module LauncherCase
   # once" is told from one on the clock by its reason and its distance from this, never by the machine's speed
   START_SECONDS = 120
   COPY = %w[docker-compose.yml bin/launcher lib/busyyaks vendor/agents_kanban/ruby/lib config/engines.yml
-            config/harnesses.yml skills config/agent_presets.yml].freeze
+            config/harnesses.yml skills config/agent_presets.yml deploy/coi].freeze
 
   def setup
     make_dirs

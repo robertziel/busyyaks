@@ -25,6 +25,12 @@ docker compose run --rm --build test; s=$?; docker compose --profile test rm -sf
 | `install` · `install-pg` | busyyaks installed for real on SQLite / PostgreSQL (`scripts/ci/install-test install`): the README Quickstart as written, the image built, the stack up, `/up` + MCP, the collector / launcher / daily-timer installers against the real `systemctl --user`, `yaks doctor` + `server status`, the XDG desktop entry validated and the chooser opened in Chrome under Xvfb |
 | `update` · `update-pg` | the change's base (merge-base of HEAD and `CI_BASE_REF`) installed the same way, a note + a report written, `yaks update` refused on a dirty checkout and on a release that does not build, then that code's own `yaks update` to HEAD: migrations, a backup, the data kept (`scripts/ci/install-test update`) |
 
+`scripts/ci/sandbox-e2e <incus-project> [--open-network]` (no stage, a host with coi + Incus + the base image —
+`yaks sandbox setup`): `launch.sandbox: coi` end to end in a REAL coi box with no LLM — the real `bin/sandbox-run`, a
+fake agent, a fake board MCP on the loopback; it checks the board call and its bearer, a typed line, git in a worktree,
+none of the pane's environment inside, the collector's view of the boxed agent, the box deleted (`docs/DEPLOY.md`
+§ Sandbox). `--open-network` = coi's open network mode, for a host without nftables. It refuses without coi.
+
 The four machine stages run only by name (never in `all`); Jenkins runs `install` and `install-pg`, and `update` · `update-pg` join it in a follow-up (they install the change's base, which needs this card's fixes first). Each makes a disposable Linux machine for itself
 (`scripts/ci/machine-run`, image `scripts/ci/machine/Dockerfile`): a container with systemd as PID 1, a lingering user
 `ci` with its own systemd user manager and its own Docker daemon (on the **cgroupfs** cgroup driver, where a reader's

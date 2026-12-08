@@ -7,6 +7,7 @@ export const en = {
   "step.git": "Git host",
   "step.links": "Links",
   "step.agents": "Agents",
+  "step.sandbox": "Sandbox",
   "step.summary": "Summary",
   "step.needsAttention": "needs attention",
   "step.unsaved": "unsaved",
@@ -42,6 +43,7 @@ export const en = {
   // Git host
   "links.note":
     "the Terminal link and the iTerm command every agent session row shows · each points at your own tool or host · later: settings cog → Terminal",
+  "sandbox.note": "recommended · each agent session in its own coi container · later: Settings → Agents & launchers",
   "git.note": "optional · stars, follows, the feed, merged PRs and PR / CI reads · later: settings cog → Git hosts",
   // Projects
   "projects.dir": "projects dir",
@@ -60,7 +62,10 @@ export const en = {
   "browse.up": "up",
   "browse.empty": "no subdirs",
   "browse.truncated": "first {n} shown",
-  "browse.repos": { one: "{n} git repo directly here", other: "{n} git repos directly here" },
+  "browse.repos": {
+    one: "{n} git repo directly here",
+    other: "{n} git repos directly here",
+  },
   "browse.git": "git",
   "browse.reading": "reading…",
   "browse.cancel": "Cancel",
@@ -160,8 +165,14 @@ export const en = {
   "rows.noDefault": "pick the default launcher",
   // the Agents step
   "agents.viaShell": "{words} (via shell)",
-  "agents.typesChange": { one: "{n} agent type changes", other: "{n} agent types change" },
-  "agents.followLead": { one: "{n} follows the lead", other: "{n} follow the lead" },
+  "agents.typesChange": {
+    one: "{n} agent type changes",
+    other: "{n} agent types change",
+  },
+  "agents.followLead": {
+    one: "{n} follows the lead",
+    other: "{n} follow the lead",
+  },
   "agents.kindNoHarness": "{kind} (no harness in config/harnesses.yml)",
   "agents.notAllowed": "not allowed on this host",
   "agents.defaultMove": "default {from} → {to}",

@@ -23,11 +23,11 @@ module Busyyaks
 
       # → [stdout, stderr, exit status] (the caller reports the program's own reason). env: added to ours. timeout:
       # seconds — past it the program's whole process group is killed and Refused names it (a stalled network call
-      # never holds the caller forever)
-      def capture_all(*argv, env: {}, timeout: nil)
-        return capture3(env, argv) unless timeout
+      # never holds the caller forever). clean: env is the program's whole environment, none of ours added
+      def capture_all(*argv, env: {}, timeout: nil, clean: false)
+        return capture3(env, argv, clean) unless timeout
 
-        Open3.popen3(env, resolve(argv), *argv.drop(1), pgroup: true) do |stdin, stdout, stderr, wait|
+        Open3.popen3(env, resolve(argv), *argv.drop(1), pgroup: true, unsetenv_others: clean) do |stdin, stdout, stderr, wait|
           stdin.close
           out = Thread.new { stdout.read }
           err = Thread.new { stderr.read }
@@ -70,8 +70,8 @@ module Busyyaks
 
       private
 
-      def capture3(env, argv)
-        out, err, status = Open3.capture3(env, resolve(argv), *argv.drop(1))
+      def capture3(env, argv, clean)
+        out, err, status = Open3.capture3(env, resolve(argv), *argv.drop(1), unsetenv_others: clean)
         [out, err, status.exitstatus || 1]
       end
 
@@ -85,7 +85,7 @@ module Busyyaks
         name = argv.first
         return name if name.start_with?("/") && File.file?(name) && File.executable?(name)
 
-        which(name) || raise(Refused, "#{name} not on PATH")
+        which(name) || raise(NotFound, "#{name} not on PATH")
       end
     end
   end

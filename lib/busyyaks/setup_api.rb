@@ -7,6 +7,7 @@ require_relative "clock"
 require_relative "daily_report_settings"
 require_relative "harnesses"
 require_relative "git_hosts"
+require_relative "kanban"
 
 module Busyyaks
   # The first-run hello screen (/hello): the boot checks, where the projects come from, and the agent
@@ -41,6 +42,15 @@ module Busyyaks
     # plan_id} → the checked plan / the started apply (Settings → Install, card 777); statuses as projects_root's
     def install_settings(step:, changes: nil, rotate: nil, clear: nil, plan_id: nil, launcher: LauncherClient)
       relay { launcher.install_settings(step: step, changes: changes, rotate: rotate, clear: clear, plan_id: plan_id) }
+    end
+
+    # GET /api/settings/sandbox → {current, file, check, enable, …} · POST {step: check|install_profile|enable,
+    # sandbox: {incus_project, profile}, plan_id} → the checked plan / the profile installed / the enable started
+    #. The agent settings revision in use goes with it: the launcher names the launchers coi would refuse.
+    # Statuses as projects_root's.
+    def sandbox(step:, sandbox: nil, plan_id: nil, launcher: LauncherClient)
+      settings = step == "status" ? nil : Kanban.config_revision
+      relay { launcher.sandbox(step: step, sandbox: sandbox, settings: settings, plan_id: plan_id) }
     end
 
     def relay

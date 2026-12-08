@@ -8,6 +8,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "step.git": "Host Git",
   "step.links": "Linki",
   "step.agents": "Agenci",
+  "step.sandbox": "Piaskownica",
   "step.summary": "Podsumowanie",
   "step.needsAttention": "wymaga uwagi",
   "step.unsaved": "niezapisane",
@@ -46,6 +47,7 @@ export const pl: Translation<typeof en, "pl"> = {
     "Proszę najpierw zapisać lub odrzucić zmiany w kroku Agenci — zmiana języka przeładowuje stronę.",
   "links.note":
     "link Terminal i polecenie iTerm w każdym wierszu sesji agenta · każdy wskazuje na własne narzędzie lub hosta · później: ikona ustawień → Terminal",
+  "sandbox.note": "zalecane · każda sesja agenta we własnym kontenerze coi · później: Ustawienia → Agenci i launchery",
   "git.note":
     "opcjonalne · gwiazdki, obserwowani, feed, scalone PR-y i odczyty PR / CI · później: ikona ustawień → Hosty Git",
   "projects.dir": "katalog projektów",

@@ -8,6 +8,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "step.git": "Hôte Git",
   "step.links": "Liens",
   "step.agents": "Agents",
+  "step.sandbox": "Bac à sable",
   "step.summary": "Résumé",
   "step.needsAttention": "à vérifier",
   "step.unsaved": "non enregistré",
@@ -22,7 +23,11 @@ export const fr: Translation<typeof en, "fr"> = {
   "copy.command": "Copier : {cmd}",
   "restart.then": "puis",
   "checks.ok": "{ok}/{total} ok",
-  "checks.failed": { one: "· {n} en échec", many: "· {n} en échec", other: "· {n} en échec" },
+  "checks.failed": {
+    one: "· {n} en échec",
+    many: "· {n} en échec",
+    other: "· {n} en échec",
+  },
   "checks.continueAnyway": "Continuer quand même",
   "checks.start": "Commencer",
   "checks.checking": "Vérification…",
@@ -42,6 +47,8 @@ export const fr: Translation<typeof en, "fr"> = {
     "Enregistrez ou abandonnez d’abord les modifications de l’étape Agents\u00a0: changer de langue recharge la page.",
   "links.note":
     "le lien Terminal et la commande iTerm que montre chaque ligne de session d'agent · chacun pointe vers votre propre outil ou hôte · plus tard : roue des réglages → Terminal",
+  "sandbox.note":
+    "recommandé · chaque session d’agent dans son propre conteneur coi · plus tard : Réglages → Agents et lanceurs",
   "git.note":
     "facultatif · étoiles, abonnements, le fil, PR fusionnées et lectures PR / CI · plus tard : roue des réglages → Hôtes Git",
   "projects.dir": "dossier des projets",
@@ -161,7 +168,11 @@ export const fr: Translation<typeof en, "fr"> = {
     many: "{n} types d’agent changent",
     other: "{n} types d’agent changent",
   },
-  "agents.followLead": { one: "{n} suit le lead", many: "{n} suivent le lead", other: "{n} suivent le lead" },
+  "agents.followLead": {
+    one: "{n} suit le lead",
+    many: "{n} suivent le lead",
+    other: "{n} suivent le lead",
+  },
   "agents.kindNoHarness": "{kind} (aucun harnais dans config/harnesses.yml)",
   "agents.notAllowed": "non autorisé sur cet hôte",
   "agents.defaultMove": "par défaut {from} → {to}",
@@ -184,7 +195,11 @@ export const fr: Translation<typeof en, "fr"> = {
   "agents.colKey": "clé",
   "agents.colLabel": "libellé",
   "agents.colDefault": "défaut",
-  "agents.groupRows": { one: "{label} · {n} ligne", many: "{label} · {n} lignes", other: "{label} · {n} lignes" },
+  "agents.groupRows": {
+    one: "{label} · {n} ligne",
+    many: "{label} · {n} lignes",
+    other: "{label} · {n} lignes",
+  },
   "agents.useAria": "utiliser {key}",
   "agents.keyAria": "clé de {key}",
   "agents.labelAria": "libellé de {key}",
@@ -224,7 +239,11 @@ export const fr: Translation<typeof en, "fr"> = {
   "summary.notReady": "Pas prêt",
   "summary.ready": "Prêt",
   "summary.setup": "Configuration",
-  "summary.issues": { one: "· {n} problème", many: "· {n} problèmes", other: "· {n} problèmes" },
+  "summary.issues": {
+    one: "· {n} problème",
+    many: "· {n} problèmes",
+    other: "· {n} problèmes",
+  },
   "summary.setUpBy": "configuré par {author} · {day}",
   "summary.finishing": "Finalisation…",
   "summary.openAnyway": "Ouvrir quand même",

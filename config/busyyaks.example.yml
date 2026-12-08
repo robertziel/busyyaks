@@ -147,18 +147,22 @@ launch:
   # prefers other candidates; not verified under pressure), none = no preference; session_memory_max: every OTHER
   # session's MemoryMax (<n>K|M|G, null = no cap). Restart the launcher after an edit.
   scopes: { lead_oomd: avoid, session_memory_max: null }
-  # where each session runs (required key; docs/DEPLOY.md § Sandbox). null = on this host, as your user: the agent has
-  # your keys, tokens, .env files and the host's Docker socket. Or each session in its own coi system container
-  # (https://github.com/coipond/coi, on Incus): root, systemd and its own Docker inside; your keys, tokens and
-  # environment never in it; egress, limits and monitoring as the coi profile says. Only plain claude_code launchers
-  # (via_shell: false) run in it so far — any other launcher is refused at launch, never started outside the box.
+  # where each session runs (required key; docs/DEPLOY.md § Sandbox). The default: each session in its own
+  # coi system container (https://github.com/coipond/coi, on Incus): root, systemd and its own Docker inside; your
+  # keys, tokens and environment never in it; egress, limits and monitoring as the coi profile says. `yaks sandbox
+  # setup` makes the host ready (install.sh runs it): the pinned coi, the incus-admin group, the Incus project, the
+  # profile, the base image, `coi health`. Only plain claude_code launchers (via_shell: false) run in it so far — any
+  # other launcher is refused at launch, never started outside the box. No git push from a box unless granted:
+  # github_bots below (a per-session, per-repo token), or a credential in the profile.
   #   coi / incus:    the programs (`coi` / `incus` on PATH, or an absolute path to a program of that name)
   #   incus_project:  the Incus project coi creates the containers in (the session's coi config sets it)
-  #   profile:        the coi profile every session runs under (~/.coi/profiles/<name>/config.toml; an example:
+  #   profile:        the coi profile every session runs under (~/.coi/profiles/<name>/config.toml; installed from
   #                   deploy/coi/profile.example.toml)
-  # Restart the launcher after an edit.
-  #   sandbox: { kind: coi, coi: coi, incus: incus, incus_project: default, profile: busyyaks }
-  sandbox: null
+  # null = on this host, as your user: the agent has your keys, tokens, .env files and the host's Docker socket
+  # (= root here). install.sh --no-sandbox / bin/setup --no-sandbox write null into a NEW config. From null, turn it on
+  # from the web (/hello's Sandbox step, or Settings → Agents & launchers: checks, profile, this line rewritten, launcher
+  # restarted). Off is host-only: set null here and restart the launcher (the web may only narrow what an agent reaches).
+  sandbox: { kind: coi, coi: coi, incus: incus, incus_project: default, profile: busyyaks }
   # the INVOCATIONS any agent launcher may be on this host, each exactly {kind, command, args, via_shell}.
   # The launchers + agent types are edited on Settings → Agents & launchers (the database); a launcher must equal one
   # of these entries, or it is refused when saved and when bin/launcher starts it — a dashboard user picks among them

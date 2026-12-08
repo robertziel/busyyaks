@@ -4,9 +4,12 @@ require "minitest/autorun"
 require "tmpdir"
 require "fileutils"
 require "json"
+require "socket"
+require "rbconfig"
 require_relative "../support/wait"
 require_relative "../support/host_program"
 require_relative "../../lib/busyyaks/sandbox"
+require_relative "../../lib/busyyaks/board_mcp"
 
 # bin/sandbox-run as the pane runs it, with a stub coi and incus on PATH: the holder up with the session's coi config,
 # the MCP device added, the agent run through `coi container exec` with its exit status passed on, and the holder
@@ -90,6 +93,82 @@ class SandboxRunProcessTest < Minitest::Test
     _, st = Wait.for("sandbox-run to exit", seconds: 120) { Process.waitpid2(@pid, Process::WNOHANG) }
     assert_equal 129, st.exitstatus
     assert_equal "holder stopped", calls.last
+  end
+
+  # The box boundary as an agent sees it, no LLM: a fake agent run through the box (the stub's
+  # exec hands it no environment, as a container would — that the REAL box leaks none of the pane's is proved only by
+  # scripts/ci/sandbox-e2e) reads the board's MCP config from its stage, calls the board with the session's bearer,
+  # and reads what is typed into the pane (a card comment, as the collector pastes it).
+  def test_a_boxed_agent_reaches_the_board_and_reads_what_is_typed_with_nothing_of_the_host
+    server = TCPServer.new("127.0.0.1", 0)
+    restage(server.addr[1])
+    stub("coi", <<~SH)
+      case "$1 $2" in
+        "run --profile") trap 'exit 0' TERM; while :; do sleep 1; done ;;
+        "container running") exit 0 ;;
+        "container exec") while [ "$1" != -- ]; do shift; done; shift; exec env -i PATH=/usr/bin:/bin "$@" ;;
+      esac
+    SH
+    agent = File.join(@base, "agent.rb")
+    File.write(agent, FAKE_AGENT)
+    out = File.join(@base, "agent.json")
+    env = { "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "MCP_TOKEN" => "host-secret", "TMUX" => "/tmp/tmux-1000/default,1,0" }
+    pane, stdin = IO.pipe # the pane's terminal: what the collector types
+    @pid = Process.spawn(*HostProgram.command(env, ROOT, "sandbox-run", @stage, "--", RbConfig.ruby, agent,
+                                              "--mcp-config", File.join(@stage, "mcp.json"), out, base: @base),
+                         in: pane, %i[out err] => [File.join(@base, "out"), "w"], pgroup: true)
+    pane.close
+    request = serve_one(server)
+    stdin.puts("[busyyaks] New comment on card #42 by the operator")
+    stdin.close
+    Wait.for("the agent to finish", seconds: 60) { File.exist?(out) }
+    seen = JSON.parse(File.read(out))
+    assert_equal "Bearer box-board-token", request[:auth]
+    assert_equal "tools/call", JSON.parse(request[:body])["method"]
+    assert_equal({ "ok" => "board" }, seen["answer"]["result"])
+    assert_equal "[busyyaks] New comment on card #42 by the operator", seen["typed"]
+  ensure
+    server&.close
+  end
+
+  FAKE_AGENT = <<~'RUBY'
+    require "json"; require "net/http"
+    cfg = JSON.parse(File.read(ARGV[ARGV.index("--mcp-config") + 1]))["mcpServers"]["busyyaks"]
+    uri = URI(cfg["url"])
+    body = JSON.generate(jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "kanban_comment" })
+    res = Net::HTTP.post(uri, body, cfg["headers"].merge("Content-Type" => "application/json"))
+    typed = $stdin.gets.to_s.chomp
+    File.write(ARGV.last, JSON.generate(answer: JSON.parse(res.body), typed: typed))
+  RUBY
+
+  def restage(port)
+    FileUtils.rm_rf(@stage)
+    FileUtils.mkdir_p(@stage)
+    Busyyaks::Sandbox.parse!(BOX).stage!(@stage, session: "by_app", dir: @base, mcp: { host: "127.0.0.1", port: port })
+    Busyyaks::BoardMcp.claude!(@stage, { url: "http://127.0.0.1:#{port}/mcp", token: "box-board-token" })
+  end
+
+  # one HTTP request on the board's port → {auth, body}; answers a JSON-RPC result
+  def serve_one(server)
+    conn = Wait.for("the agent's MCP call", seconds: 60) do
+      c = server.accept_nonblock(exception: false)
+      c == :wait_readable ? nil : c
+    end
+    head = []
+    loop do
+      line = conn.gets
+      break if line.nil? || line == "\r\n"
+
+      head << line
+    end
+    len = head.find { _1 =~ /\Acontent-length:/i }.split(":").last.to_i
+    auth = head.find { _1 =~ /\Aauthorization:/i }&.split(":", 2)&.last&.strip
+    body = conn.read(len)
+    reply = JSON.generate(jsonrpc: "2.0", id: 1, result: { ok: "board" })
+    conn.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{reply.bytesize}\r\n" \
+               "Connection: close\r\n\r\n#{reply}")
+    conn.close
+    { auth: auth, body: body }
   end
 
   def test_a_stage_without_a_plan_is_refused

@@ -1,0 +1,8 @@
+# The coi release `yaks sandbox setup` installs when coi is missing: its installer and its binary, each
+# checked against the sha256 here before it runs / once it is installed (coi's own installer downloads the binary
+# unchecked). From the release's checksums.txt (https://github.com/coipond/coi/releases); a new pin = a new release
+# read through (its install.sh too) and all four lines changed together.
+COI_VERSION=v0.18.0
+COI_INSTALLER_SHA256=2575cc7175f4e2f8e3a18dbe731d115e80f20d2d6c617e04bf49347e1af83356
+COI_BINARY_SHA256_amd64=f889a3be49d283c06256c125e6210ad47a106e73ad79a3bd198537158279c770
+COI_BINARY_SHA256_arm64=bb559c26b78baa710fc942eb2392a77a432880e3591786852fad342558bacaa2

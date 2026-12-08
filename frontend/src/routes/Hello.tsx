@@ -1,5 +1,5 @@
-// /hello — the setup wizard (re-enterable settings + harness detection). Six steps, any of them
-// reachable from the stepper and named in the URL (?step=checks|skin|projects|git|agents|summary): Checks (every check
+// /hello — the setup wizard (re-enterable settings + harness detection). Eight steps, any of them
+// reachable from the stepper and named in the URL (?step=checks|skin|projects|git|links|agents|sandbox|summary): Checks (every check
 // GET /api/setup ran; first run: the trotting yak ticks them in), Skin (this browser's skin, applied live), Projects
 // (the host dir — typed or picked from a host dir browser, checked and applied by bin/launcher; card 532), Git host
 // (optional, Settings → Git hosts' cards), Agents (the agent CLIs the launcher finds on the host — GET /api/setup/harnesses —
@@ -14,6 +14,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, apiGet, apiPost, invalidate, useResource } from "../api";
 import { CopyChip } from "../components/Copy";
 import { GitHosts } from "../components/GitHosts";
+import { Sandbox } from "../components/Sandbox";
 import { TerminalLinks } from "../components/TerminalLinks";
 import { SkinSwitch, skinName } from "../components/Skin";
 import { LangSwitch } from "../components/Lang";
@@ -271,6 +272,17 @@ function GitHost() {
       <StepHeading>{stepLabel("git")}</StepHeading>
       <p className="muted">{t("git.note")}</p>
       <GitHosts />
+    </section>
+  );
+}
+
+// where agent sessions run: on this host, or each in its own coi container — enable only, never off
+function SandboxStep() {
+  return (
+    <section className="hello-step">
+      <StepHeading>{stepLabel("sandbox")}</StepHeading>
+      <p className="muted">{t("sandbox.note")}</p>
+      <Sandbox bare />
     </section>
   );
 }
@@ -1420,6 +1432,11 @@ export function Hello() {
 
   const firstRun = data ? data.completed === null : true;
   const step = stepFrom(params.get("step"), !firstRun);
+  // a phone scrolls the stepper in its own box: the current step is brought into view on each change
+  const stepsRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    stepsRef.current?.querySelector("li.now")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [step]);
   useTitle(t("frame.title", { step: stepLabel(step) }));
 
   const agents = saved && data && saved.revision.id >= data.agents.revision.id ? saved : (data?.agents ?? null);
@@ -1583,7 +1600,7 @@ export function Hello() {
     <div className="hello">
       <header className="hello-top">
         <nav aria-label={t("frame.stepsNav")}>
-          <ol className="hello-steps">
+          <ol ref={stepsRef} className="hello-steps">
             {STEP_KEYS.map((s, i) => (
               <li
                 key={s}
@@ -1662,6 +1679,7 @@ export function Hello() {
             {step === "projects" && <Projects data={data} />}
             {step === "git" && <GitHost />}
             {step === "links" && <Links />}
+            {step === "sandbox" && <SandboxStep />}
             {step === "agents" && (
               <Agents
                 agents={agents}

@@ -4,6 +4,8 @@
 test/unit/cli_test.rb
 test/unit/cli_remote_test.rb
 test/unit/cli_chooser_test.rb
+test/unit/cli_sandbox_test.rb
+test/unit/sandbox_setup_test.rb
 test/integration/yaks_test.rb
 test/unit/env_file_test.rb
 test/unit/launcher_rules_test.rb

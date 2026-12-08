@@ -122,6 +122,30 @@ class SetupTest < Minitest::Test
     assert_equal 2, setup!("--projects-root").first
   end
 
+  # coi is the example's default; --no-sandbox writes null into the config it copies, never into one there
+  def test_no_sandbox_sets_a_new_config_to_the_host_and_never_turns_an_existing_one_off
+    config = File.join(@dir, "config/busyyaks.yml")
+    assert_equal 0, setup!.first
+    boxed = File.read(config)
+    assert_match(/^  sandbox: \{ kind: coi, .*\}$/, boxed)
+    FileUtils.rm_f(config)
+    code, out, err = setup!("--no-sandbox")
+    assert_equal [0, ""], [code, err]
+    assert_includes File.read(config).lines, "  sandbox: null\n"
+    assert_includes out, "wrote    launch.sandbox: null"
+    others = ->(text) { text.lines.reject { _1.start_with?("  sandbox:") } }
+    assert_equal others.(boxed), others.(File.read(config))
+    example = File.read(File.join(@dir, "config/busyyaks.example.yml"))
+    assert_equal 0, setup!("--no-sandbox").first # already null: kept
+    File.write(config, example)
+    code, _, err = setup!("--projects-root", @tmp, "--no-sandbox")
+    assert_equal 1, code
+    assert_includes err, "--no-sandbox: config/busyyaks.yml already sets launch.sandbox"
+    assert_equal example, File.read(config)
+    assert_equal 2, setup!("--no-sandbox", "--no-sandbox").first
+    assert_equal 2, setup!("check", "--no-sandbox").first
+  end
+
   # a second run keeps every file and every value already there; a set secret is never replaced
   def test_a_second_run_keeps_what_is_there
     setup!

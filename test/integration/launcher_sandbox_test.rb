@@ -51,6 +51,37 @@ class LauncherSandboxTest < Minitest::Test
     assert_includes File.read(File.join(s, "coi.toml")), %(session_name = "by_fresh_s")
   end
 
+  # an `incus exec` carries claude's whole argv into the box: a pane where only that wrapper runs (claude never came
+  # up in the box) must not pass the start check (measured on a real coi box)
+  def test_a_wrapper_with_claudes_argv_and_no_claude_in_the_box_does_not_start
+    restart(4, sandbox: BOX)
+    ask("op" => "create", "root" => "/projects", "name" => "boxed", "url" => "")
+    FileUtils.cp(Open3.capture2("sh", "-c", "command -v bash").first.strip, File.join(@base, "incus"))
+    File.write(@pane, %(exec #{@base}/incus -c 'sleep 30; :' exec by-1a2b3c4d-1 --cwd /projects/boxed -- claude ) +
+                      %(--mcp-config "$3" --plugin-dir "$2" --remote-control "$1"\n))
+    r = Elapsed.at_least(4, "launch.start_seconds 4 waited out") { launch("boxed") }
+    assert_equal [false, 422], r.values_at("ok", "status"), r.inspect
+    assert_match(/\Aby_boxed_s did not start: no claude --remote-control by_boxed_s after/, r["error"])
+  end
+
+  # claude up in the box but without one of busyyaks's flags, the exec beside it carrying both: the board's and the
+  # skills' checks read claude, never the wrapper's argv
+  def test_the_board_and_skills_checks_never_read_the_wrappers_flags
+    restart(4, sandbox: BOX)
+    FileUtils.cp(Open3.capture2("sh", "-c", "command -v bash").first.strip, File.join(@base, "incus"))
+    { "board" => [%(--plugin-dir "$2" --remote-control "$1"), /the agent runs without the board's MCP: no --mcp-config /],
+      "skills" => [%(--mcp-config "$3" --remote-control "$1"), /the agent runs without its skills: no --plugin-dir /], }
+      .each do |name, (claude_flags, refused)|
+        ask("op" => "create", "root" => "/projects", "name" => name, "url" => "")
+        File.write(@pane, %(#{@bin}/claude -c 'sleep 30; :' #{claude_flags} &\n) +
+                          %(exec #{@base}/incus -c 'sleep 30; :' exec by-1a2b3c4d-1 --cwd /projects/#{name} -- claude ) +
+                          %(--mcp-config "$3" --plugin-dir "$2" --remote-control "$1"\n))
+        r = launch(name)
+        assert_equal [false, 422], r.values_at("ok", "status"), "#{name}: #{r.inspect}"
+        assert_match(refused, r["error"], name)
+      end
+  end
+
   def test_a_shell_function_launcher_is_refused_before_anything_starts
     File.write(@tmux_log, "")
     r = ask("op" => "launch", "path" => "/projects/fresh", "session" => "by_fresh_s", "type" => "lead",
