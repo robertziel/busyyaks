@@ -400,7 +400,7 @@ export const en = {
   "models.notRun": "does not run on this launcher",
   "models.cellLabel": "{key} on {harness}",
   "models.global": "global · {id}",
-  "models.globalNone": "global · none set",
+  "models.globalNone": "global · harness default",
   "models.overridden": "override",
   "models.clear": "Clear",
   "models.clearLabel": "clear the override of {key} on {harness}",

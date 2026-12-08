@@ -38,7 +38,23 @@ r["error"])
     refute_includes tmux_calls, "kill-session"
   end
 
-  # no overrides carried, an override the settings refuse, or a type / subagent with no model on that harness
+  # card 744: a type with no model on its harness: the harness's own pick — no model flag on the argv, the launch runs
+  def test_a_launch_with_no_model_runs_the_harness_own_pick
+    ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
+    nulls = AGENTS.merge("agent_types" => AGENTS["agent_types"].map do |t|
+      t["key"] == "lead" ? t.merge("model" => t["model"].merge("fullclaude" => nil)) : t
+    end)
+    r = lead_launch("settings" => { "id" => 2, "doc" => nulls })
+    assert r["ok"], r.inspect
+    started = tmux_calls.lines.find { |l| l.start_with?("new-session") }
+    refute_includes started, "--model", "no model flag: the harness picks its own model"
+    assert_includes started, "claude --permission-mode bypassPermissions ", "the launch's own argv"
+    entry = File.read(File.join(@base, "state/skills/by_fresh_s/skills/session/SKILL.md"))
+    assert_includes entry, "Arm ONE supervisor (`model: \"haiku\"`)", "each role's id stays pinned"
+    refute_includes entry, "{{model:", "no placeholder left"
+  end
+
+  # card 744: no overrides carried, an override the settings refuse, or a subagent with no model on that harness
   # → refused before tmux starts or anything is staged
   def test_a_launch_without_a_model_for_its_pair_is_refused_before_tmux
     ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
@@ -46,11 +62,6 @@ r["error"])
     assert_match(/models \{id, doc\} are required/, r["error"])
     r = lead_launch("models" => { "id" => 4, "doc" => { "types" => { "lead" => { "fullclaude" => "gpt-x" } } } })
     assert_match(/revision 1: override for agent type lead on fullclaude: gpt-x is not a model the fullclaude/, r["error"])
-    nulls = AGENTS.merge("agent_types" => AGENTS["agent_types"].map do |t|
-      t["key"] == "lead" ? t.merge("model" => t["model"].merge("fullclaude" => nil)) : t
-    end)
-    r = lead_launch("settings" => { "id" => 2, "doc" => nulls })
-    assert_equal "models: agent type lead has no model on fullclaude: set it on Settings → Agents & launchers", r["error"]
     subs = AGENTS["subagents"].map { |x| x["key"] == "qa" ? x.merge("model" => x["model"].merge("fullclaude" => nil)) : x }
     r = lead_launch("settings" => { "id" => 3, "doc" => AGENTS.merge("subagents" => subs) })
     assert_equal "models: subagent qa has no model on fullclaude: set it on Settings → Agents & launchers", r["error"]

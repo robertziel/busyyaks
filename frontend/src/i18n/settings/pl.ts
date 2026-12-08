@@ -69,6 +69,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "agents.launchersGroup": "launchery: {key}",
   "agents.modelOn": "model na {launcher}",
   "agents.modelPick": "wybierz model",
+  "agents.modelDefault": "domyślny harnessu",
   "agents.launchableTitle":
     "wyłączone = pasek Launch nigdy go nie oferuje: uruchamia go tylko kanban_spawn jego lidera (wykonawca dla karty)",
   "agents.launchable": "na pasku Launch",

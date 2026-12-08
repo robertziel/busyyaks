@@ -18,6 +18,12 @@ module Busyyaks
   # Effective = the project's override for (key, harness) when set, else the global one — the defined inheritance; a
   # pair with neither is refused (at save and at launch), never filled from another.
   #
+  # A type's model may be null for the harnesses whose harness runs its own pick (claude_code, hermes, codex, pi:
+  # the engine passes no model flag and the harness picks its live default — the engine's own rule: "a gateway
+  # launcher picks its own model"). Null is refused for opencode (the host hands its model in the per-run config,
+  # so a model is required). A subagent's model may never be null: the skills stage writes the id into the staged
+  # skill text ({{model:<role>}}) and there is nothing honest to write for a default.
+  #
   # Pure Ruby (the engine's HostConfig for the id alphabet): bin/launcher requires this file alone.
   module AgentModels
     class Invalid < StandardError; end
@@ -98,18 +104,34 @@ module Busyyaks
     end
 
     # The save rules (Settings, bin/agent-settings import): every launcher lists the ids its harness runs, every type
-    # × harness it runs and every role × harness has one of them. → doc; else Invalid naming the first hole.
+    # × harness it runs has an id or is null (the harness's own pick — a harness the engine passes no model flag for,
+    # e.g. claude_code / hermes / codex / pi; an opencode launcher needs one, its host hands the model in the config),
+    # and every role × harness has an id. → doc; else Invalid naming the first hole.
     def complete!(doc)
       shape!(doc)
       runs = harnesses(doc)
       runs.each { |h, ids| raise Invalid, "launcher #{h}: list the model ids its harness runs (#{MODELS})" if ids.empty? }
+      kinds = doc.fetch("launchers").to_h { |l| [l["key"], l["kind"]] }
       global(doc).each do |level, keys|
         keys.each do |k, per|
-          per.each { |h, id| runs!(runs, h, id, "#{level == 'types' ? 'agent type' : 'subagent'} #{k} on #{h}") }
+          per.each do |h, id|
+            if level == "types" && id.nil?
+              next if kind_passes_no_model?(kinds.fetch(h)) # the harness picks its own
+
+              raise Invalid, "agent type #{k} on #{h}: this launcher hands its model to the host (an opencode launcher), " \
+                             "so a type needs one"
+            end
+
+            runs!(runs, h, id, "#{level == 'types' ? 'agent type' : 'subagent'} #{k} on #{h}")
+          end
         end
       end
       doc
     end
+
+    # The engine passes no model flag for these kinds (its `words` omits the flag for a nil model): the harness picks
+    # its live default. opencode hands its model to the host instead (its per-run config), so a null cannot be saved.
+    def kind_passes_no_model?(kind) = %w[claude_code hermes codex pi].include?(kind)
 
     def runs!(runs, harness, id, where)
       id!(id, where, nulls: false)
@@ -162,15 +184,14 @@ module Busyyaks
       doc.merge("agent_types" => doc.fetch("agent_types").map { |t| t.merge("model" => eff.fetch(t["key"])) })
     end
 
-    # What one launch runs: {model: id, subagents: {role → id}} for (type, harness) — refused naming the first pair with
-    # no model (a type or role the operator has not set for this harness)
+    # What one launch runs: {model, subagents: {role → id}} for (type, harness) — a type with no model: nil, the
+    # harness's own pick (the engine passes no model flag); a role with no model is refused, naming the pair
     def for_launch!(doc, ov, type:, harness:)
       eff = effective(doc, ov)
       per = eff["types"].fetch(type) { raise Invalid, "no agent type #{type}" }
       raise Invalid, "agent type #{type} does not run harness #{harness}" unless per.key?(harness)
 
-      model = per[harness] or raise Invalid, "agent type #{type} has no model on #{harness}: set it on Settings → " \
-                                             "Agents & launchers"
+      model = per[harness]
       subs = eff["subagents"].to_h do |r, p|
         [r, p[harness] || raise(Invalid, "subagent #{r} has no model on #{harness}: set it on Settings → Agents & launchers")]
       end

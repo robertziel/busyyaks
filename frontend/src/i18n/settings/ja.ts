@@ -64,6 +64,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.launchersGroup": "{key} のランチャー",
   "agents.modelOn": "{launcher} のモデル",
   "agents.modelPick": "モデルを選択",
+  "agents.modelDefault": "ハーネスのデフォルト",
   "agents.launchableTitle":
     "オフ = 起動バーには表示されません: リードの kanban_spawn だけが起動します (カード用のワーカー)",
   "agents.launchable": "起動バーに表示",

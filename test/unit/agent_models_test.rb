@@ -69,11 +69,31 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     refused(/overrides.types must be a mapping/) { M.overrides!(DOC, { "types" => [] }) }
   end
 
+  # a type with no model on a harness the engine passes no model flag for (claude_code here): the harness's own
+  # pick — the save runs it, naming nothing
+  def test_a_save_accepts_a_type_with_no_model_on_a_harness_that_picks_its_own
+    d = with_type("worker", { "fullclaude" => "opus", "localclaude" => nil })
+    assert_same d, M.complete!(d)
+    d = with_type("lead", nil)
+    assert_same d, M.complete!(d)
+  end
+
+  # an opencode launcher hands its model to the host in the per-run config: a null there can never launch, so the save refuses
+  def test_a_save_refuses_a_type_with_no_model_on_an_opencode_launcher
+    oc = { "key" => "oc", "label" => "oc", "kind" => "opencode", "command" => "opencode", "args" => [],
+           "via_shell" => false, "models" => ["anthropic/claude-x"], }
+    doc = { "launchers" => [oc],
+            "agent_types" => [{ "key" => "plain", "label" => "Plain", "launchers" => ["oc"], "model" => { "oc" => nil },
+                                 "prompt" => nil, "agent_name" => "claude-{session}", "session_name" => "by_{slug}",
+                                 "takes" => [], "max" => 0, "max_per_project" => 0, }],
+            "subagents" => [], }
+    refused(/agent type plain on oc: this launcher hands its model to the host/) { M.complete!(doc) }
+    # an opencode type with a model runs
+    doc["agent_types"][0]["model"] = { "oc" => "anthropic/claude-x" }
+    assert_same doc, M.complete!(doc)
+  end
+
   def test_a_save_is_refused_naming_a_type_or_role_with_no_model_or_one_its_harness_does_not_run
-    refused(/agent type worker on localclaude: no model set/) do
-      M.complete!(with_type("worker", { "fullclaude" => "opus", "localclaude" => nil }))
-    end
-    refused(/agent type lead on fullclaude: no model set/) { M.complete!(with_type("lead", nil)) }
     refused(/agent type worker on localclaude: opus is not a model the localclaude harness runs/) do
       M.complete!(with_type("worker", { "fullclaude" => "opus", "localclaude" => "opus" }))
     end
@@ -84,11 +104,11 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     refused(/launcher fullclaude: list the model ids its harness runs/) { M.complete!(none) }
   end
 
-  def test_a_launch_is_refused_naming_the_pair_with_no_model
+  # a type with no model: the harness's own pick — its argv carries no model flag and the launch runs
+  def test_a_launch_of_a_type_with_no_model_runs_the_harness_own_pick
     seeded = with_type("worker", { "fullclaude" => nil, "localclaude" => "gw-large" })
-    refused(/agent type worker has no model on fullclaude: set it on Settings/) do
-      M.for_launch!(seeded, M::EMPTY, type: "worker", harness: "fullclaude")
-    end
+    launch = M.for_launch!(seeded, M::EMPTY, type: "worker", harness: "fullclaude")
+    assert_nil launch[:model], "nil model: the engine passes no model flag"
     assert_equal "gw-large", M.for_launch!(seeded, M::EMPTY, type: "worker", harness: "localclaude")[:model]
     # a project override fills it for that project only
     ov = { "types" => { "worker" => { "fullclaude" => "sonnet" } } }

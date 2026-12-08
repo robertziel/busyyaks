@@ -39,9 +39,11 @@ launchers:
 #                   lead's kanban_spawn starts one (the worker, for a card). Needs `under`
 #   launch_label    (optional) the Launch bar button's text ("Launch team lead"); absent = the label
 #   description     (optional, busyyaks's) one line, ≤ 200 characters: what Settings → Agents shows on the type's tile; no session reads it
-#   model           the model it runs on each launcher (harness): one id for every launcher, or a map launcher key →
-#                   id — each one its launcher's `models` lists (no type runs without one; a project may
-#                   override it on its Settings tab → Models)
+#   model           the model it runs on each launcher (harness): one id for every launcher, a map launcher key →
+#                   id — each one its launcher's `models` lists — or null: on a launcher of kind claude_code /
+#                   hermes / codex / pi the harness picks its own (the engine passes no model flag, e.g. a gateway
+#                   starts the model it serves); opencode has no such pick (the host hands the model in its
+#                   per-run config) and refuses a null. A project may override it on its Settings tab → Models
 #   prompt          typed after the start; placeholders {slug} {dir} {session} {agent} {type} {cards}. The prompts
 #                   name no column: every board's columns and transitions are the operator's (the Workflow editor),
 #                   so an agent reads where a card may go next from kanban_card's `transitions`. A prompt says
@@ -103,7 +105,8 @@ agent_types:
     max: 0
     max_per_project: 0
 # The subagents a session dispatches (its skills name each by key: `model: "{{model:qa}}"`, written as the id below
-# when the session starts) and the model each runs on every launcher. A project may override any of them.
+# when the session starts) and the model each runs on every launcher — never null (the skills stage writes the id
+# into the staged text). A project may override any of them.
 subagents:
   - { key: qa, model: { claude: sonnet } }
   - { key: reviewer, model: { claude: sonnet } }

@@ -401,7 +401,7 @@ export const de: Translation<typeof en, "de"> = {
   "models.notRun": "läuft nicht auf diesem Launcher",
   "models.cellLabel": "{key} auf {harness}",
   "models.global": "global · {id}",
-  "models.globalNone": "global · nichts gesetzt",
+  "models.globalNone": "global · Harness-Standard",
   "models.overridden": "überschrieben",
   "models.clear": "Zurücksetzen",
   "models.clearLabel": "Überschreibung von {key} auf {harness} zurücksetzen",

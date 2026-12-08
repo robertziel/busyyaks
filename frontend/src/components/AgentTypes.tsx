@@ -224,16 +224,22 @@ function TypeEditor({
             ))}
           </span>
         </div>
-        {t.launchers.map((k) => (
-          <label key={k}>
-            {tr("agents.modelOn", { launcher: k })}{" "}
-            <ModelSelect
-              value={t.models[k] ?? ""}
-              ids={choices(k, t.models[k] ?? "")}
-              onChange={(v) => onChange({ ...t, models: { ...t.models, [k]: v } })}
-            />
-          </label>
-        ))}
+        {t.launchers.map((k) => {
+          // card 744: a null model = the harness's own pick (the engine passes no model flag) — offered here and
+          // refused at the save for opencode, which hands its model to the host in the per-run config
+          const kind = data.doc.launchers.find((l) => l.key === k)?.kind;
+          return (
+            <label key={k}>
+              {tr("agents.modelOn", { launcher: k })}{" "}
+              <ModelSelect
+                value={t.models[k] ?? ""}
+                ids={choices(k, t.models[k] ?? "")}
+                defaultLabel={kind === "opencode" ? null : tr("agents.modelDefault")}
+                onChange={(v) => onChange({ ...t, models: { ...t.models, [k]: v } })}
+              />
+            </label>
+          );
+        })}
         <label title={tr("agents.launchableTitle")}>
           <span>
             <input
@@ -407,25 +413,30 @@ function Drawer({
   );
 }
 
-// one model of a launcher's harness ("" = none picked yet: the save is refused naming the pair)
+// card 744: one model of a launcher's harness. ids = the ids its harness runs; a "" value is unpicked for a role
+// (the save refuses it) or the harness's own pick for a type (the engine passes no model flag and the harness picks
+// its live default) — defaultLabel, when given, offers that as an explicit option
 export function ModelSelect({
   value,
   ids,
   onChange,
   label,
+  defaultLabel,
 }: {
   value: string;
   ids: string[];
   onChange: (v: string) => void;
   label?: string;
+  defaultLabel?: string | null;
 }) {
   return (
     <Select
       value={value}
       ariaLabel={label}
+      placeholder={tr("agents.modelPick")}
       onChange={onChange}
       options={[
-        ...(value === "" ? [{ value: "", label: tr("agents.modelPick") }] : []),
+        ...(defaultLabel ? [{ value: "", label: defaultLabel }] : []),
         ...ids.map((id) => ({ value: id, label: id })),
       ]}
     />

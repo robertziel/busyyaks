@@ -68,6 +68,7 @@ export const es: Translation<typeof en, "es"> = {
   "agents.launchersGroup": "lanzadores de {key}",
   "agents.modelOn": "modelo en {launcher}",
   "agents.modelPick": "elige un modelo",
+  "agents.modelDefault": "predeterminado del harness",
   "agents.launchableTitle":
     "desactivado = la barra de lanzamiento nunca lo ofrece: solo el kanban_spawn de su líder inicia uno (un trabajador para una tarjeta)",
   "agents.launchable": "en la barra de lanzamiento",
