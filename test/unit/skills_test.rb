@@ -644,6 +644,25 @@ e.message)
     end
   end
 
+  # a role on the session's own model (nil) — {{model_arg:<role>}} writes "no model argument", the entry
+  # table says so; busyyaks's own skills give every dispatch as {{model_arg:<role>}}, so a null role stages cleanly
+  def test_the_stage_writes_no_model_argument_for_a_role_on_the_sessions_model
+    dir = own
+    File.write(File.join(dir, "reviewer/SKILL.md"),
+"---\nname: reviewer\ndescription: d\n---\nDispatch with {{model_arg:reviewer}}.\n")
+    agent(dir, "worker", "Supervisor with {{model_arg:supervisor}}.\n")
+    sel, = plan(type: "worker")
+    dest = File.join(@tmp, "stage/s2")
+    S.stage!(sel, dest, S::ClaudeCode.new, subagents: { "reviewer" => nil, "supervisor" => "haiku" })
+    rev = File.read(File.join(S::ClaudeCode.new.skill_dir(dest, "reviewer"), "SKILL.md"))
+    assert_includes rev, "Dispatch with no `model` argument (the session's own model)."
+    entry = File.read(File.join(S::ClaudeCode.new.skill_dir(dest, S::ENTRY), "SKILL.md"))
+    assert_includes entry, 'Supervisor with `model: "haiku"`.'
+    assert_includes entry, "| reviewer | the session's own (no `model` argument) |"
+    own_skills = Dir[File.join(ROOT, "skills/busyyaks/**/*.md")].map { File.read(_1) }.join
+    refute_includes own_skills, "{{model:", "busyyaks's skills dispatch only through {{model_arg:<role>}}"
+  end
+
   # the lead's skill forbids Backlog work (the engine refuses it too) and reads "push tickets" as the cards
   # already past Backlog; it reaches every lead's entry skill
   def test_the_lead_never_prioritises_backlog_work

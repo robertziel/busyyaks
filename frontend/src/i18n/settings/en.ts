@@ -88,10 +88,11 @@ export const en = {
   "agents.launcherModelsPlaceholder": "ids, comma-separated",
   "agents.subagentsHeading": "Subagent models ({n})",
   "agents.subagentsHint":
-    "The subagents a session dispatches and the model each runs on every launcher. A skill names a role as {{model:<role>}}; a launch writes the model chosen here. A project can override any of them on its Settings tab.",
+    "The subagents a session dispatches and the model each runs on every launcher. A skill names a role as {{model_arg:<role>}}; a launch writes the model chosen here. On a claude_code launcher a role may run the session's own model: dispatched with no model, it follows whatever the session runs. A project can override any of them on its Settings tab.",
   "agents.colSubagent": "subagent",
   "agents.subagentKey": "subagent key",
   "agents.subagentModelOn": "{key} on {launcher}",
+  "agents.subagentSession": "session's model",
   "agents.addSubagent": "Add subagent",
   "agents.typesHeading": "Agent types · {n}",
   "agents.typesHint": "each type's faces wear its colour on every board · click a tile to edit it",

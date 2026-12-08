@@ -401,6 +401,7 @@ export const en = {
   "models.cellLabel": "{key} on {harness}",
   "models.global": "global · {id}",
   "models.globalNone": "global · harness default",
+  "models.globalSession": "global · session's model",
   "models.overridden": "override",
   "models.clear": "Clear",
   "models.clearLabel": "clear the override of {key} on {harness}",

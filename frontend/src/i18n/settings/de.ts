@@ -88,10 +88,11 @@ export const de: Translation<typeof en, "de"> = {
   "agents.launcherModelsPlaceholder": "IDs, kommagetrennt",
   "agents.subagentsHeading": "Subagenten-Modelle ({n})",
   "agents.subagentsHint":
-    "Die Subagenten, die eine Sitzung startet, und das Modell, auf dem jeder bei jedem Launcher läuft. Ein Skill nennt eine Rolle als {{model:<role>}}; ein Start schreibt das hier gewählte Modell. Ein Projekt kann jedes davon in seinem Tab Einstellungen überschreiben.",
+    "Die Subagenten, die eine Sitzung startet, und das Modell, auf dem jeder bei jedem Launcher läuft. Ein Skill nennt eine Rolle als {{model_arg:<role>}}; ein Start schreibt das hier gewählte Modell. Bei einem claude_code-Launcher kann eine Rolle auf dem eigenen Modell der Sitzung laufen: ohne Modell gestartet, folgt sie dem, was die Sitzung gerade nutzt. Ein Projekt kann jedes davon in seinem Tab Einstellungen überschreiben.",
   "agents.colSubagent": "Subagent",
   "agents.subagentKey": "Subagenten-Schlüssel",
   "agents.subagentModelOn": "{key} auf {launcher}",
+  "agents.subagentSession": "Modell der Sitzung",
   "agents.addSubagent": "Subagent hinzufügen",
   "agents.typesHeading": "Agententypen · {n}",
   "agents.typesHint":

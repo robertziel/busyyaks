@@ -88,10 +88,11 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.launcherModelsPlaceholder": "ID(カンマ区切り)",
   "agents.subagentsHeading": "サブエージェントのモデル ({n})",
   "agents.subagentsHint":
-    "セッションが起動するサブエージェントと、各ランチャーで実行されるモデル。スキルはロールを {{model:<role>}} と記述し、起動時にここで選んだモデルが書き込まれます。プロジェクトは設定タブで任意のものを上書きできます。",
+    "セッションが起動するサブエージェントと、各ランチャーで実行されるモデル。スキルはロールを {{model_arg:<role>}} と記述し、起動時にここで選んだモデルが書き込まれます。claude_code ランチャーでは、ロールがセッション自身のモデルで実行されることもあります。モデルを指定せずに起動すると、セッションが使っているモデルに従います。プロジェクトは設定タブで任意のものを上書きできます。",
   "agents.colSubagent": "サブエージェント",
   "agents.subagentKey": "サブエージェントキー",
   "agents.subagentModelOn": "{launcher} の {key}",
+  "agents.subagentSession": "セッションのモデル",
   "agents.addSubagent": "サブエージェントを追加",
   "agents.typesHeading": "エージェントタイプ · {n}",
   "agents.typesHint": "各タイプの顔はすべてのボードでその色になります · タイルをクリックして編集します",

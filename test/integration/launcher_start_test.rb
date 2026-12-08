@@ -50,7 +50,7 @@ r["error"])
     refute_includes started, "--model", "no model flag: the harness picks its own model"
     assert_includes started, "claude --permission-mode bypassPermissions ", "the launch's own argv"
     entry = File.read(File.join(@base, "state/skills/by_fresh_s/skills/session/SKILL.md"))
-    assert_includes entry, "Arm ONE supervisor (`model: \"haiku\"`)", "each role's id stays pinned"
+    assert_includes entry, "workers, dispatched with `model: \"haiku\"`", "each role's id stays pinned"
     refute_includes entry, "{{model:", "no placeholder left"
   end
 
@@ -69,6 +69,22 @@ r["error"])
     refute File.exist?(File.join(@base, "state/skills/by_fresh_s")), "nothing was staged"
   end
 
+  # a role on @session (a claude_code launcher) runs the session's own model — the launch goes on and
+  # busyyaks's skills dispatch it with no model argument, the entry table saying so
+  def test_a_role_on_the_sessions_model_is_dispatched_with_no_model_argument
+    ask("op" => "create", "root" => "/projects", "name" => "fresh", "url" => "")
+    subs = AGENTS["subagents"].map do |x|
+      %w[qa supervisor].include?(x["key"]) ? x.merge("model" => x["model"].merge("fullclaude" => "@session")) : x
+    end
+    r = lead_launch("settings" => { "id" => 3, "doc" => AGENTS.merge("subagents" => subs) })
+    assert r["ok"], r.inspect
+    entry = File.read(File.join(@base, "state/skills/by_fresh_s/skills/session/SKILL.md"))
+    assert_includes entry, "| qa | the session's own (no `model` argument) |"
+    assert_includes entry, "workers, dispatched with no `model` argument (the session's own model). Stuck"
+    qa = File.read(File.join(@base, "state/skills/by_fresh_s/skills/qa/SKILL.md"))
+    assert_includes qa, "Dispatch a fresh subagent with no `model` argument (the session's own model)."
+  end
+
   # a launch runs the effective model of its type on its harness for that project — the project's override
   # over the global one — and its skills say each subagent's, every placeholder written as the role's id
   def test_a_launch_runs_its_projects_effective_models
@@ -81,7 +97,7 @@ r["error"])
     entry = File.read(File.join(@base, "state/skills/by_fresh_s/skills/session/SKILL.md"))
     assert_includes entry, "| reviewer | `opus` |"
     assert_includes entry, "| qa | `sonnet` |", "the rest stay global"
-    assert_includes entry, "Arm ONE supervisor (`model: \"haiku\"`)", "the lead's skill, its placeholder written"
+    assert_includes entry, "workers, dispatched with `model: \"haiku\"`", "the lead's skill, its placeholder written"
     refute_includes entry, "{{model:"
   end
 

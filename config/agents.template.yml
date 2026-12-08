@@ -104,9 +104,10 @@ agent_types:
     takes: []
     max: 0
     max_per_project: 0
-# The subagents a session dispatches (its skills name each by key: `model: "{{model:qa}}"`, written as the id below
-# when the session starts) and the model each runs on every launcher — never null (the skills stage writes the id
-# into the staged text). A project may override any of them.
+# The subagents a session dispatches (its skills name each by key: {{model_arg:qa}}, written as `model: "<id below>"`
+# when the session starts) and the model each runs on every launcher — never null. On a claude_code launcher it may be
+# "@session": the role is dispatched with no model argument and runs the session's own model (a gateway launcher that
+# swaps its model then leaves no stale id behind); any other kind needs an id. A project may override any of them.
 subagents:
   - { key: qa, model: { claude: sonnet } }
   - { key: reviewer, model: { claude: sonnet } }

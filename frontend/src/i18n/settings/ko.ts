@@ -86,10 +86,11 @@ export const ko: Translation<typeof en, "ko"> = {
   "agents.launcherModelsPlaceholder": "ID(쉼표로 구분)",
   "agents.subagentsHeading": "하위 에이전트 모델 ({n})",
   "agents.subagentsHint":
-    "세션이 호출하는 하위 에이전트와 각 런처에서 실행되는 모델입니다. 스킬은 역할을 {{model:<role>}}로 지정하고, 실행 시 여기서 고른 모델이 기록됩니다. 프로젝트는 설정 탭에서 어느 것이든 재정의할 수 있습니다.",
+    "세션이 호출하는 하위 에이전트와 각 런처에서 실행되는 모델입니다. 스킬은 역할을 {{model_arg:<role>}}로 지정하고, 실행 시 여기서 고른 모델이 기록됩니다. claude_code 런처에서는 역할이 세션 자체의 모델로 실행될 수 있습니다. 모델 없이 호출하면 세션이 실행 중인 모델을 따릅니다. 프로젝트는 설정 탭에서 어느 것이든 재정의할 수 있습니다.",
   "agents.colSubagent": "하위 에이전트",
   "agents.subagentKey": "하위 에이전트 키",
   "agents.subagentModelOn": "{launcher}의 {key}",
+  "agents.subagentSession": "세션 모델",
   "agents.addSubagent": "하위 에이전트 추가",
   "agents.typesHeading": "에이전트 유형 · {n}",
   "agents.typesHint": "각 유형의 얼굴은 모든 보드에서 그 색상으로 표시됩니다 · 타일을 클릭하여 편집합니다",

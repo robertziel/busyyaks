@@ -180,17 +180,19 @@ class AgentSettingsTest < Minitest::Test
     assert_equal %w[lead worker team], S.template["agent_types"].map { |t| t["key"] }
   end
 
-  # each PR subagent the worker dispatches (QA, reviewer, critic, security, design) runs the model the settings give
-  # its role, never the worker's own: the brief names it only as {{model:<role>}} (no model of its own), and the stage
-  # of a launch writes the role's effective id there
+  # each PR subagent the worker dispatches (QA, reviewer, critic, security, design) runs the model
+  # the settings give its role, never the worker's own: the brief names it only as {{model_arg:<role>}} (the
+  # whole clause, no model of its own), and the stage of a launch writes the role's effective id there — or no model
+  # argument for a role on the session's own model
   def test_the_worker_dispatches_each_subagent_on_its_roles_model
     author = File.read(File.expand_path("../../skills/busyyaks/agents/worker.md", __dir__))
     %w[qa reviewer critic security design].each do |s|
       assert_match(/`#{s}` skill's/, author, s)
       brief = File.read(File.expand_path("../../skills/busyyaks/#{s}/SKILL.md", __dir__))
-      assert_match(/Dispatch a fresh subagent with `model: "\{\{model:#{s}\}\}"`/, brief, s)
-      assert_equal "Dispatch a fresh subagent with `model: \"sonnet\"`",
-                   Busyyaks::AgentModels.render(brief, SUBAGENT_MODELS)[/Dispatch a fresh subagent with `model: "[^"]+"`/], s
+      assert_match(/Dispatch a fresh subagent.* with \{\{model_arg:#{s}\}\}\./, brief, s)
+      assert_match(/ with `model: "sonnet"`\./, Busyyaks::AgentModels.render(brief, SUBAGENT_MODELS), s)
+      assert_match(/ with no `model` argument \(the session's own model\)\./,
+                   Busyyaks::AgentModels.render(brief, SUBAGENT_MODELS.merge(s => nil)), s)
     end
   end
 

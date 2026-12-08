@@ -422,12 +422,14 @@ export function ModelSelect({
   onChange,
   label,
   defaultLabel,
+  extra,
 }: {
   value: string;
   ids: string[];
   onChange: (v: string) => void;
   label?: string;
   defaultLabel?: string | null;
+  extra?: { value: string; label: string } | null;
 }) {
   return (
     <Select
@@ -437,7 +439,8 @@ export function ModelSelect({
       onChange={onChange}
       options={[
         ...(defaultLabel ? [{ value: "", label: defaultLabel }] : []),
-        ...ids.map((id) => ({ value: id, label: id })),
+        ...(extra ? [extra] : []),
+        ...ids.filter((id) => id !== extra?.value).map((id) => ({ value: id, label: id })),
       ]}
     />
   );

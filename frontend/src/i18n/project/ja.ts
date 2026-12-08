@@ -390,6 +390,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "models.cellLabel": "{harness} の {key}",
   "models.global": "グローバル · {id}",
   "models.globalNone": "グローバル · ハーネスのデフォルト",
+  "models.globalSession": "グローバル · セッションのモデル",
   "models.overridden": "上書き",
   "models.clear": "クリア",
   "models.clearLabel": "{harness} の {key} の上書きをクリア",

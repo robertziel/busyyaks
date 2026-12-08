@@ -69,7 +69,8 @@ class ProjectModelsTest < Minitest::Test
   end
 
   # the global save: a type with no model on a harness that picks its own (claude_code) is accepted — the harness's
-  # own pick; a subagent with no model is refused, naming it; an id the harness does not run is refused
+  # own pick; a subagent with no model is refused, naming it (the session's own model is a pick of its own,
+  # @session, never what an unset role becomes); an id the harness does not run is refused
   def test_the_global_save_accepts_a_type_without_a_model_and_refuses_a_subagent_without_one
     d = JSON.parse(JSON.generate(AgentSettingsFixture::DOC))
     d["agent_types"].find { _1["key"] == "team" }["model"] = { "fullclaude" => "sonnet", "localclaude" => nil }
@@ -81,6 +82,10 @@ class ProjectModelsTest < Minitest::Test
     status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
                                                    by: "op", db: db, commands: ALLOW)
     assert_equal [422, "subagent design on fullclaude: no model set"], [status, body[:error]]
+    d["subagents"].find { _1["key"] == "design" }["model"]["fullclaude"] = "@session"
+    status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
+                                                   by: "op", db: db, commands: ALLOW)
+    assert_equal 200, status, body.inspect
     d["subagents"].find { _1["key"] == "design" }["model"]["fullclaude"] = "gpt-x"
     status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
                                                    by: "op", db: db, commands: ALLOW)

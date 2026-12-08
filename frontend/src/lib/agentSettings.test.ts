@@ -15,6 +15,7 @@ import {
   invocationIndex,
   invocationLine,
   modelChoices,
+  SESSION,
   modelsOf,
   modelsText,
   newSubagent,
@@ -166,6 +167,15 @@ describe("agent settings form", () => {
     expect(modelChoices(d.launchers, "nope", "")).toEqual([]);
     expect(fromDraft(d).subagents).toEqual([{ key: "qa", model: { fullclaude: "sonnet", local: "gw-1" } }]);
     expect(newSubagent(d.launchers)).toEqual({ key: "", models: { fullclaude: "", local: "" } });
+  });
+
+  // "the session's own model" is a pick of its own (@session), kept apart from an unpicked cell (null)
+  it("a subagent on the session's own model round-trips as @session; an unpicked one stays null", () => {
+    const d = toDraft(doc);
+    d.subagents[0]!.models = { fullclaude: SESSION, local: "" };
+    const saved = fromDraft(d).subagents;
+    expect(saved).toEqual([{ key: "qa", model: { fullclaude: "@session", local: null } }]);
+    expect(toDraft({ ...doc, subagents: saved }).subagents[0]!.models).toEqual({ fullclaude: SESSION, local: "" });
   });
 
   it("renaming or removing a launcher follows through every subagent", () => {

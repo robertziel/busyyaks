@@ -422,6 +422,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "models.cellLabel": "{key} na {harness}",
   "models.global": "globalnie · {id}",
   "models.globalNone": "globalnie · domyślny harnessu",
+  "models.globalSession": "globalnie · model sesji",
   "models.overridden": "nadpisano",
   "models.clear": "Wyczyść",
   "models.clearLabel": "wyczyść nadpisanie {key} na {harness}",
