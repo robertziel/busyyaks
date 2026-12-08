@@ -615,11 +615,64 @@ the host's Docker socket (root on the host). `launch.sandbox: {kind: coi, …}` 
 of your credentials or environment, egress and monitoring as the coi profile says. The key is required; a deployment
 from before it adds `sandbox: null` under `launch:`.
 
-Host setup (once, needs sudo — coi's own installer does it: Incus, the `incus-admin` group, nftables and its sudoers
-rule):
+**coi is the default**: `config/busyyaks.example.yml` ships `{kind: coi, …, incus_project: default, profile:
+busyyaks}`, and `install.sh` runs `yaks sandbox setup` before the stack starts; `install.sh --no-sandbox` /
+`bin/setup --no-sandbox` write `sandbox: null` into the config they copy instead (an existing config is never changed:
+one that sets the sandbox is refused — turning it off is your edit). An existing config keeps what it says.
+
+**`yaks sandbox setup`** (`cli/yaks/sandbox.rb`; `yaks sandbox check` = the checks only): reads `launch.sandbox`
+(`null` → says what a session reaches, nothing to do), runs the checks below, takes the first that fails, runs its one
+fix, checks again — each fix at most once; one that did not take stops it with the check's reason and fix (exit 1).
+Before any check runs, `setup` and `check` hash the `coi` the config names: one that is not the pinned release is never
+run (remove it; `setup` then installs the pinned one). The checks run with only `PATH` and `HOME`, as the launcher's do.
+`install.sh` runs it on `/dev/tty` (under `curl … | sh` its own stdin is the script), or on `/dev/null` with no
+terminal: a ready host passes, a step that asks stops.
+
+| failing | fix it runs |
+|---|---|
+| coi | the release `deploy/coi/pin` names: its binary downloaded and refused unless its sha256 is the pinned one (coi's installer downloads it again unchecked and installs it with sudo and a capability — so it is checked before the installer runs); coi's `install.sh` at that tag, refused unless its sha256 is pinned, run in this terminal with `VERSION=<tag> INSTALL_DIR=/usr/local/bin` (it asks for **sudo**: Incus, nftables, the `incus-admin` group, its sudoers rule; and which build — take the pre-built binary); then `/usr/local/bin/coi` refused unless its sha256 is the release's and it is the `coi` the config names. No terminal → refused (it asks questions) |
+| Incus | none: what coi's installer leaves undone is yours (the check's fix) |
+| incus-admin | none: in the group but not in this login → "log out and in"; not in it → the `usermod` line |
+| Incus project | `incus project create <p> -c features.images=false -c features.profiles=false` |
+| profile | Install profile (below); a profile there that fails validation → stops with coi's errors |
+| base image | `coi build` |
+| coi health | `coi health --fix --profile <p>` (on a terminal: its fixes may ask for sudo) |
+
+A new pin = a newer coi release read through (its `install.sh` too) and all four lines of `deploy/coi/pin` changed
+together, from the release's `checksums.txt`.
+
+**From the web** (`/hello`'s Sandbox step, or Settings → Agents & launchers): give the Incus project and the profile name (`coi` and `incus` are the programs
+on the launcher's PATH — the web never names a program it runs; another path is a host edit), **Check**,
+**Install profile** if it is missing, **Enable**. bin/launcher runs every step on the host (the web only relays,
+`GET/POST /api/settings/sandbox`):
+
+| check | passes when | fix shown when it fails |
+|---|---|---|
+| coi | `<coi> version` prints a version | coi's installer |
+| Incus | `<incus> version` reaches the server | the daemon's status; the group |
+| incus-admin group | `id -Gn` of the launcher process lists `incus-admin` | `sudo usermod -aG incus-admin <user>`, log out and in, restart the launcher |
+| Incus project | `incus project show <project>` | `incus project create <project> -c features.images=false -c features.profiles=false` |
+| base image | the profile's `[container] image` (`coi profile info`) is in that project | `coi build` |
+| profile | `~/.coi/profiles/<profile>/config.toml` exists and `coi validate profile <file>` passes | Install profile (copies `deploy/coi/profile.example.toml`, never over a different file) |
+| coi health | `coi health --profile <profile>` exits 0, or 1 (degraded: its warnings shown) | `coi health --fix --dry-run`; each failed check's own message (e.g. `nft not installed — sudo apt install nftables`) |
+
+A check that cannot run is a failure with its reason. **Enable** runs every check again, refuses unless all pass and
+the results are the ones shown (else: check again), then rewrites the one `sandbox: null`
+line under `launch:` in place (backup `LAUNCHER_STATE_DIR/busyyaks.yml.bak-sandbox-<UTC>`), records it in
+`LAUNCHER_STATE_DIR/sandbox-setup.json` and exits; systemd starts the launcher on the new config. Sessions already
+running stay where they started. Before enabling, the panel lists each configured launcher coi refuses and the agent
+types that use it.
+
+**Off is host-only**: set `sandbox: null` again and restart the launcher. Turning it off hands sessions your keys and
+the Docker socket again — the web may narrow what an agent reaches, never widen it, so it has no Disable button.
+
+By hand — host setup (once, needs sudo — coi's own installer does it: Incus, the `incus-admin` group, nftables and its
+sudoers rule; `yaks sandbox setup` does all of this, checked):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/coipond/coi/master/install.sh | bash   # read it first
+curl -fsSLO https://raw.githubusercontent.com/coipond/coi/v0.18.0/install.sh   # the pinned tag (deploy/coi/pin)
+sha256sum install.sh                         # = COI_INSTALLER_SHA256 in deploy/coi/pin; read it, then:
+VERSION=v0.18.0 bash install.sh
 coi build                                    # the base image (~5-10 min)
 mkdir -p ~/.coi/profiles/busyyaks && cp deploy/coi/profile.example.toml ~/.coi/profiles/busyyaks/config.toml
 coi validate profile busyyaks && coi health
@@ -653,10 +706,29 @@ Refused under coi (at launch, nothing started — never run on the host instead)
 the host), a `via_shell` launcher (a function of the host's shell profile), and a launch that hands the agent an
 environment.
 
+**How a boxed session talks to busyyaks and the other agents** (measured on a real coi v0.18.0 box by
+`scripts/ci/sandbox-e2e <incus-project> [--open-network]`, no LLM: a fake agent, a fake board MCP; in CI by
+`test/integration/sandbox_run_test.rb` and `launcher_sandbox_test.rb`):
+
+| channel | in a box |
+|---|---|
+| board MCP (`kanban_*`) | works: `--mcp-config` in the read-only stage (readable as the box's `code` user), the proxy device maps the host's loopback port, the session's bearer |
+| card comments, answers, dialogs typed into the session | works: the pane's terminal is the box's (`coi container exec -t`) |
+| skills (`--plugin-dir`) | works: the stage, read-only |
+| identity (tmux session, agent name) | from the launch prompt (`{session}`, `{agent}`); `$TMUX` is not in the box |
+| `kanban_claim` / `register` / `spawn` / `assign_worker` | works: the launcher checks the named session on the host's tmux |
+| the agents sidebar, start checks | works: ProcTree follows the pane's `incus exec` into the box; the agent's repo = that exec's `--cwd` (its own cwd link is another user namespace's, unreadable on the host); an exec carrying claude's argv is never taken for claude |
+| subagents (`SendMessage` within the session) | works: in the session's own process |
+| `SendMessage` between separate sessions, Remote Control's session link | no: each box has its own `~/.claude` (busyyaks coordinates agents through the board) |
+| git | the repo and a worktree of it (coi mounts the common git dir); nothing else of the host |
+
 Not carried into a box yet: Claude Code's per-process status record (`CLAUDE_SESSIONS_DIR`: the agents sidebar shows
 the session with its status unknown, saying why) and its transcripts (comment metrics read none for a boxed session).
-`git push` from the box needs a credential the profile grants (coi `[[credentials]]` / `forward_env`): busyyaks hands
-none.
+`git push` from the box: busyyaks hands none by default — with coi the default, a fresh install's sessions cannot push
+or open a PR until one is configured (the documented cost of the default). Two ways to grant it — `github_bots` (§ GitHub bots: a 1-hour
+token for one repo, minted per session, into that session's box only), or a credential in the coi profile
+(`[[credentials]]`, commented at the end of `deploy/coi/profile.example.toml`; or `forward_env`): it reaches EVERY boxed
+session on every repo, so make it a fine-grained token limited to the repos you name — never your host's `gh` login.
 
 ## The database
 

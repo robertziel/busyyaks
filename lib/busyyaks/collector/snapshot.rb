@@ -46,7 +46,7 @@ module Busyyaks
                                     "windows" => r["session_windows"], "panes" => [], }
             s["activity"] = [s["activity"], r["session_activity"], r["window_activity"]].max
             s["panes"] << { "target" => "#{r['window_index']}.#{r['pane_index']}", "pane_id" => r["pane_id"],
-                            "pid" => process.pid, "cwd" => procfs.cwd(process.pid)&.[](0, CWD_MAX),
+                            "pid" => process.pid, "cwd" => tree.cwd(process.pid)&.[](0, CWD_MAX),
                             "started" => procfs.started(process, boot), "engine" => family.name,
                             **family.facts(process, procfs), }
             # screen / send address a session's FIRST agent pane (the panes come in tmux's window.pane order)

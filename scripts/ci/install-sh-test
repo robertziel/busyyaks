@@ -61,7 +61,13 @@ assets() {
   mkdir -p "$1"
   for a in x86_64 arm64; do
     w=$2; [ "$a" = x86_64 ] || w=$2-$a
-    printf '#!/bin/sh\necho "busyyaks %s $*"\n' "$w" > "$1/busyyaks-linux-$a"
+    # `yaks sandbox setup` fails when STUB_SANDBOX_FAIL is set (a host coi cannot run on)
+    cat > "$1/busyyaks-linux-$a" <<EOF
+#!/bin/sh
+if [ "\$*" = "yaks sandbox setup" ]; then readlink /proc/\$\$/fd/0 > "$log/sandbox-stdin"; fi
+if [ "\$*" = "yaks sandbox setup" ] && [ -n "\${STUB_SANDBOX_FAIL:-}" ]; then echo "1 of 7 sandbox checks fail" >&2; exit 1; fi
+echo "busyyaks $w \$*"
+EOF
     printf '#!/bin/sh\necho "tmux 3.5a"\n' > "$1/tmux-linux-$a"
   done
   (cd "$1" && sha256sum busyyaks-linux-x86_64 tmux-linux-x86_64 busyyaks-linux-arm64 tmux-linux-arm64 > SHA256SUMS)
@@ -88,6 +94,9 @@ install-launcher BIN=$dir/libexec/busyyaks TEBAKO=$HOME/.cache/busyyaks/tebako" 
 [ "$(RUBYOPT=-rbundler/setup "$HOME/.local/bin/yaks" doctor)" = "busyyaks one yaks doctor" ] || fail "the yaks shim does not run the binary"
 grep -q "BUSYYAKS_HOME='$dir'" "$HOME/.local/bin/yaks" || fail "the shim does not name the install"
 grep -q "http://127.0.0.1:8080/" "$work/out" || fail "the URL was not printed"
+grep -qx "busyyaks one yaks sandbox setup" "$work/out" || fail "yaks sandbox setup did not run: $(cat "$work/out")"
+# no terminal here: its stdin is /dev/null, never install.sh's own (under `curl | sh`, the script)
+[ "$(cat "$log/sandbox-stdin")" = /dev/null ] || fail "yaks sandbox setup read stdin from $(cat "$log/sandbox-stdin"), not /dev/null"
 [ ! -e "$log/curl" ] || fail "--assets still downloaded: $(cat "$log/curl")"
 echo "ok: v0.0.1 installed, binary + tmux in place, launch.tmux set, units + shim"
 
@@ -118,7 +127,16 @@ refused "has no release v9.9.9" --projects-root "$work/projects" --version v9.9.
 mkdir -p "$work/other"
 refused "exists and is not a busyyaks checkout" --projects-root "$work/projects" --dir "$work/other" --version v0.0.2 --assets "$work/a2"
 refused "usage: install.sh" --projects-root
-echo "ok: tampered file, platform, projects dir, quoted dir, % dir, local changes, unknown tag, foreign dir, usage refused"
+: > "$log/docker"
+STUB_SANDBOX_FAIL=1 refused "the sandbox is not ready (above)" --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2"
+if grep -q "^compose up" "$log/docker"; then fail "the stack started on a host whose sandbox is not ready: $(cat "$log/docker")"; fi
+echo "ok: tampered file, platform, projects dir, quoted dir, % dir, local changes, unknown tag, foreign dir, usage, sandbox not ready refused"
+
+echo "== --no-sandbox reaches bin/setup"
+: > "$log/setup"
+run --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2" --no-sandbox || { cat "$work/out"; fail "the --no-sandbox install failed"; }
+grep -qx "setup --projects-root $work/projects --no-sandbox BIN=.*" "$log/setup" || fail "bin/setup did not get --no-sandbox: $(cat "$log/setup")"
+echo "ok: --no-sandbox passed to bin/setup"
 
 echo "== an arm64 host takes the arm64 files"
 STUB_ARCH=aarch64 run --projects-root "$work/projects" --version v0.0.2 --assets "$work/a2" || { cat "$work/out"; fail "the arm64 install failed"; }

@@ -11,6 +11,7 @@ import { useTitle } from "../lib/title";
 import { t as tr } from "../i18n/settings";
 import { AgentTile, CreateAgent, TypeDrawer } from "../components/AgentTypes";
 import { SubagentModels } from "../components/SubagentModels";
+import { Sandbox } from "../components/Sandbox";
 import { RULES_PATH, type AgentRulesData } from "../lib/agentRules";
 import {
   changedTypes,
@@ -261,6 +262,8 @@ export function Settings() {
         launchers={draft.launchers}
         onChange={(subagents) => setDraft({ ...draft, subagents })}
       />
+
+      <Sandbox />
 
       <section className="card as-section">
         <h2>{tr("agents.commandsHeading", { id: data.revision.id })}</h2>

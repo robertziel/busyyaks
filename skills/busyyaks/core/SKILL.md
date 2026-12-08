@@ -13,7 +13,7 @@ this deployment provides one.
 
 | | |
 |---|---|
-| who you are | your tmux session (`tmux display -p '#S'`); the launch prompt names your agent name |
+| who you are | the launch prompt names your tmux session and your agent name (in a coi sandbox there is no tmux to ask: `tmux display -p '#S'` works on the host only) |
 | own a card | cards you create (`kanban_create` with `tmux_session`, or `author` = your agent name) are yours; a card you start that you do not own → `kanban_claim(id, assignee, tmux_session)` first |
 | new card | only with the operator's go-ahead (`kanban_ask` on the card you work); findings go as comments on that card, never as new cards |
 | scope | work ONLY on the cards you were started for / own. A card you create on ANOTHER project's board is left to that project's sessions (you cannot claim it) |

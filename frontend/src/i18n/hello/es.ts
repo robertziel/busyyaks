@@ -8,6 +8,7 @@ export const es: Translation<typeof en, "es"> = {
   "step.git": "Host Git",
   "step.links": "Enlaces",
   "step.agents": "Agentes",
+  "step.sandbox": "Sandbox",
   "step.summary": "Resumen",
   "step.needsAttention": "requiere atención",
   "step.unsaved": "sin guardar",
@@ -22,7 +23,11 @@ export const es: Translation<typeof en, "es"> = {
   "copy.command": "Copiar: {cmd}",
   "restart.then": "y luego",
   "checks.ok": "{ok}/{total} ok",
-  "checks.failed": { one: "· {n} fallida", many: "· {n} de fallidas", other: "· {n} fallidas" },
+  "checks.failed": {
+    one: "· {n} fallida",
+    many: "· {n} de fallidas",
+    other: "· {n} fallidas",
+  },
   "checks.continueAnyway": "Continuar igualmente",
   "checks.start": "Empezar",
   "checks.checking": "Comprobando…",
@@ -41,6 +46,8 @@ export const es: Translation<typeof en, "es"> = {
   "lang.unsavedAgents": "Guarde o descarte primero los cambios del paso Agentes: un nuevo idioma recarga la página.",
   "links.note":
     "el enlace de Terminal y el comando de iTerm que muestra cada fila de sesión de agente · cada uno apunta a tu propia herramienta o host · después: engranaje de ajustes → Terminal",
+  "sandbox.note":
+    "recomendado · cada sesión de agente en su propio contenedor coi · más tarde: Ajustes → Agentes y lanzadores",
   "git.note":
     "opcional · estrellas, seguidos, el feed, PR fusionados y lecturas de PR / CI · más tarde: engranaje de ajustes → Hosts Git",
   "projects.dir": "carpeta de proyectos",
@@ -159,7 +166,11 @@ export const es: Translation<typeof en, "es"> = {
     many: "cambian {n} de tipos de agente",
     other: "cambian {n} tipos de agente",
   },
-  "agents.followLead": { one: "{n} sigue al líder", many: "{n} siguen al líder", other: "{n} siguen al líder" },
+  "agents.followLead": {
+    one: "{n} sigue al líder",
+    many: "{n} siguen al líder",
+    other: "{n} siguen al líder",
+  },
   "agents.kindNoHarness": "{kind} (sin harness en config/harnesses.yml)",
   "agents.notAllowed": "no permitido en este host",
   "agents.defaultMove": "predeterminado {from} → {to}",
@@ -182,7 +193,11 @@ export const es: Translation<typeof en, "es"> = {
   "agents.colKey": "clave",
   "agents.colLabel": "etiqueta",
   "agents.colDefault": "predet.",
-  "agents.groupRows": { one: "{label} · {n} fila", many: "{label} · {n} de filas", other: "{label} · {n} filas" },
+  "agents.groupRows": {
+    one: "{label} · {n} fila",
+    many: "{label} · {n} de filas",
+    other: "{label} · {n} filas",
+  },
   "agents.useAria": "usar {key}",
   "agents.keyAria": "clave de {key}",
   "agents.labelAria": "etiqueta de {key}",
@@ -222,7 +237,11 @@ export const es: Translation<typeof en, "es"> = {
   "summary.notReady": "No está listo",
   "summary.ready": "Listo",
   "summary.setup": "Configuración",
-  "summary.issues": { one: "· {n} problema", many: "· {n} de problemas", other: "· {n} problemas" },
+  "summary.issues": {
+    one: "· {n} problema",
+    many: "· {n} de problemas",
+    other: "· {n} problemas",
+  },
   "summary.setUpBy": "configurado por {author} · {day}",
   "summary.finishing": "Terminando…",
   "summary.openAnyway": "Abrir igualmente",

@@ -51,6 +51,17 @@ Encoding.default_external = Encoding::UTF_8
 #   {"op":"install_settings","step":"apply",…,"plan_id"} → .env rewritten, compose recreated, then this launcher exits
 #                                                    (systemd restarts it on the new .env); {"step":"status"} → the
 #                                                    current root + the last apply's record (state dir projects-root.json)
+#   {"op":"sandbox","step":"status"}               → launch.sandbox: what this launcher runs, what the file says, the last
+#                                                    check / enable (state dir sandbox-setup.json)
+#   {"op":"sandbox","step":"check","sandbox":{incus_project,profile},"settings":{id,doc}} → the host checks
+#                                                    (SandboxSetup; coi / incus = the programs on this PATH, never
+#                                                    named by the request), the launchers coi refuses, a plan_id
+#   {"op":"sandbox","step":"install_profile","sandbox",…} → deploy/coi/profile.example.toml copied to ~/.coi/profiles/<p>
+#                                                    (never over a different file), then checked again
+#   {"op":"sandbox","step":"enable","sandbox","settings","plan_id"} → checked again, every check must pass and the plan
+#                                                    be the one shown; config/busyyaks.yml's `sandbox: null` line
+#                                                    rewritten, then this launcher exits (systemd restarts it on it).
+#                                                    No disable: turning it off widens what an agent reaches — host only
 #   {"op":"update","step":"status"}                 → this checkout vs config/busyyaks.yml updates (card 536): the last
 #                                                    check (re-checked on a thread when older than check_minutes or HEAD
 #                                                    moved), the running / last update's record (state dir update.json)
@@ -111,6 +122,8 @@ require_relative "../lib/busyyaks/projects_root"
 require_relative "../lib/busyyaks/install_settings"
 # updating this checkout (card 536): the check, the records; the update itself is bin/yaks update
 require_relative "../lib/busyyaks/updates"
+# launch.sandbox turned on from the web: the host checks, the profile install, the config rewrite
+require_relative "../lib/busyyaks/sandbox_setup"
 require "rbconfig"
 
 $stdout.sync = true
@@ -313,6 +326,7 @@ end
 def remote_control_running?(pane_pid, name)
   tree(pane_pid).any? do |pid|
     argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+    next false if Busyyaks::Sandbox::IncusExec.wrapper?(argv) # carries claude's argv into a box, is not claude
     next false unless File.basename(argv.first.to_s) == "claude" || argv.first.to_s.end_with?("/claude") || argv.include?("claude")
 
     # the LAST --remote-control is the effective one (a profile function may add an earlier one; Launch's wins)
@@ -511,8 +525,7 @@ end
 # stdin, output read as it runs (the first Harnesses::OUTPUT_MAX bytes kept), killed with its group at the deadline
 # (read through the Clock). clean_env: only `env` (the version runs); else `env` over this process's (the launch shell).
 # → [output, 0 | the exit code | "signal N", or nil when killed at the deadline]
-def harness_run(env, argv, timeout_s:, err:, clean_env:)
-  max = Busyyaks::Harnesses::OUTPUT_MAX
+def harness_run(env, argv, timeout_s:, err:, clean_env:, max: Busyyaks::Harnesses::OUTPUT_MAX)
   r, w = IO.pipe
   pid = Process.spawn(env, *argv, in: File::NULL, out: w, err: err == :out ? w : File::NULL, pgroup: true,
                                   unsetenv_others: clean_env)
@@ -576,6 +589,8 @@ def claude_board_on(name, stage)
   pane_pid = tmux("list-panes", "-t", "=#{name}", "-F", "\#{pane_pid}")[0].lines.first.to_i
   on = tree(pane_pid).any? do |pid|
     argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+    next false if Busyyaks::Sandbox::IncusExec.wrapper?(argv)
+
     i = argv.rindex("--remote-control")
     i && argv[i + 1] == name && argv.each_cons(2).any? { |a, b| a == "--mcp-config" && b == want }
   end
@@ -588,6 +603,8 @@ def claude_skills_on(name, stage)
   pane_pid = tmux("list-panes", "-t", "=#{name}", "-F", "\#{pane_pid}")[0].lines.first.to_i
   on = tree(pane_pid).any? do |pid|
     argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+    next false if Busyyaks::Sandbox::IncusExec.wrapper?(argv)
+
     i = argv.rindex("--remote-control")
     next false unless i && argv[i + 1] == name
 
@@ -1953,6 +1970,116 @@ rescue StandardError
   raise
 end
 
+# --- launch.sandbox from the web: checked, installed and turned on here; never turned off from the web
+SANDBOX_STATE = "sandbox-setup.json"
+# the profile Install copies: this program's own tree (a checkout's deploy/, or the binary's: scripts/build-binary packs it)
+SANDBOX_PROFILE = File.expand_path(File.join("..", Busyyaks::SandboxSetup::SOURCE), __dir__)
+SANDBOX_ENABLE = { lock: Mutex.new, running: false }
+# one check at a time (coi health starts probe containers, up to 120 s); one writer of the state file
+SANDBOX_CHECK = Mutex.new
+SANDBOX_RECORD = Mutex.new
+
+def sandbox_run(env, argv, **opts) = harness_run(env, argv, **opts, max: Busyyaks::SandboxSetup::OUTPUT_MAX)
+
+def sandbox_plan(req)
+  coi = Busyyaks::SandboxSetup.form!(req["sandbox"])
+  doc = req.dig("settings", "doc")
+  raise ArgumentError, "settings {id, doc} are required: the agent settings revision the impact is read from" \
+    unless doc.is_a?(Hash)
+
+  checks = Busyyaks::SandboxSetup.checks(coi, run: method(:sandbox_run), home: ENV.fetch("HOME"),
+                                              source: SANDBOX_PROFILE)
+  impact = Busyyaks::SandboxSetup.impact(coi, doc)
+  { sandbox: coi.to_h, checks: checks, impact: impact, ready: checks.all? { |c| c[:ok] },
+    plan_id: Busyyaks::SandboxSetup.plan_id(req["sandbox"], checks, impact), checked_at: Busyyaks::Clock.now.iso8601, }
+end
+
+def sandbox_record(key, value)
+  SANDBOX_RECORD.synchronize do
+    rec = (Busyyaks::ProjectsRoot.state(STATE_DIR, name: SANDBOX_STATE) || {}).merge(key => value)
+    Busyyaks::ProjectsRoot.record!(STATE_DIR, JSON.parse(JSON.generate(rec)), name: SANDBOX_STATE)
+  end
+end
+
+def sandbox_check(req)
+  return { ok: false, error: "a sandbox check is already running", status: 409 } unless SANDBOX_CHECK.try_lock
+
+  begin
+    { ok: true, plan: sandbox_plan(req).tap { |p| sandbox_record("check", p) } }
+  ensure
+    SANDBOX_CHECK.unlock
+  end
+end
+
+def sandbox_status
+  file = begin
+    { "sandbox" => Busyyaks::Sandbox.parse!(YAML.safe_load_file(File.join(ROOT, "config/busyyaks.yml")).dig("launch", "sandbox"))&.to_h,
+      "error" => nil, }
+  rescue Busyyaks::Sandbox::Invalid, Psych::Exception, SystemCallError => e
+    { "sandbox" => nil, "error" => e.message }
+  end
+  last = Busyyaks::ProjectsRoot.state(STATE_DIR, name: SANDBOX_STATE) || {}
+  { ok: true, current: SANDBOX&.to_h, file: file, check: last["check"], enable: last["enable"],
+    enabling: SANDBOX_ENABLE[:lock].synchronize { SANDBOX_ENABLE[:running] }, source: Busyyaks::SandboxSetup::SOURCE,
+    profiles: File.join(ENV.fetch("HOME"), ".coi", "profiles"), }
+end
+
+def sandbox_op(req)
+  case req["step"]
+  when "status" then sandbox_status
+  when "check" then sandbox_check(req)
+  when "install_profile"
+    done = Busyyaks::SandboxSetup.install_profile!(Busyyaks::SandboxSetup.form!(req["sandbox"]), home: ENV.fetch("HOME"),
+                                                   source: SANDBOX_PROFILE)
+    { ok: true, installed: done.to_s, plan: sandbox_plan(req).tap { |p| sandbox_record("check", p) } }
+  when "enable" then sandbox_enable(req)
+  else
+    { ok: false, status: 400, error: "step must be status, check, install_profile or enable — turning the sandbox off is " \
+                                     "host-only (config/busyyaks.yml launch.sandbox: null, then restart the launcher)", }
+  end
+rescue Busyyaks::SandboxSetup::Invalid => e
+  { ok: false, error: e.message, status: 422 }
+end
+
+# every check run again, the plan the operator saw, nothing failing; then the one line rewritten and this launcher
+# restarts on it (systemd: Restart=always). Sessions already running stay where they started.
+def sandbox_enable(req)
+  return { ok: false, error: "launch.sandbox is already on: change it in config/busyyaks.yml on the host", status: 409 } if SANDBOX
+
+  plan = sandbox_plan(req)
+  sandbox_record("check", plan)
+  return { ok: false, error: "the checks changed since they were shown: check again", status: 409 } \
+    unless plan[:plan_id] == req["plan_id"]
+
+  failed = plan[:checks].reject { |c| c[:ok] }.map { |c| c[:key] }
+  return { ok: false, error: "not enabled: #{failed.join(', ')} failed", status: 422 } if failed.any?
+
+  SANDBOX_ENABLE[:lock].synchronize do
+    return { ok: false, error: "an enable is already running", status: 409 } if SANDBOX_ENABLE[:running]
+
+    SANDBOX_ENABLE[:running] = true
+  end
+  sandbox_enable_write(plan)
+rescue StandardError
+  SANDBOX_ENABLE[:lock].synchronize { SANDBOX_ENABLE[:running] = false }
+  raise
+end
+
+def sandbox_enable_write(plan)
+  stamp = Busyyaks::Clock.now.utc.strftime("%Y%m%dT%H%M%SZ")
+  backup = Busyyaks::SandboxSetup.enable!(File.join(ROOT, "config/busyyaks.yml"), Busyyaks::Sandbox.parse!(plan[:sandbox]),
+                                          backup: File.join(STATE_DIR, "busyyaks.yml.bak-sandbox-#{stamp}"))
+  rec = { "state" => "enabled", "at" => Busyyaks::Clock.now.iso8601, "sandbox" => plan[:sandbox], "backup" => backup }
+  sandbox_record("enable", rec)
+  puts "#{Busyyaks::Clock.now.iso8601} launch.sandbox enabled (#{plan[:sandbox].to_json}; backup #{backup}): restarting the launcher"
+  # the answer goes out first (this thread returns it), then the launcher stops and systemd starts it on the new config
+  Thread.new do
+    Busyyaks::Clock.pause(1)
+    Process.kill("TERM", Process.pid)
+  end
+  { ok: true, state: rec }
+end
+
 # --- Settings → Install (card 777): every .env key, changed only through this host process (InstallSettings)
 # the config values its cross-checks need, read at each plan (an edit of config/busyyaks.yml applies at once)
 def install_config
@@ -2370,6 +2497,7 @@ def handle(line)
   when "projects_root" then projects_root_op(req)
   when "update" then update_op(req)
   when "install_settings" then install_settings_op(req)
+  when "sandbox" then sandbox_op(req)
   when "github_ack" then github_ack_op(req)
   else { ok: false, error: "unknown op" }
   end

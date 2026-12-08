@@ -8,6 +8,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "step.git": "Git ホスト",
   "step.links": "リンク",
   "step.agents": "エージェント",
+  "step.sandbox": "サンドボックス",
   "step.summary": "概要",
   "step.needsAttention": "要確認",
   "step.unsaved": "未保存",
@@ -40,6 +41,8 @@ export const ja: Translation<typeof en, "ja"> = {
     "先にエージェントの手順の変更を保存または破棄してください。言語を変えるとページが再読み込みされます。",
   "links.note":
     "エージェントセッションの各行に表示されるターミナルリンクと iTerm コマンド · それぞれ自分のツールやホストを指します · 後から: 設定 (歯車) → ターミナル",
+  "sandbox.note":
+    "推奨 · 各エージェントセッションを専用の coi コンテナで実行 · 後から: 設定 → エージェントとランチャー",
   "git.note": "任意 · スター、フォロー、フィード、マージ済み PR、PR / CI の読み取り · 後から: 設定 (歯車) → Git ホスト",
   "projects.dir": "プロジェクトフォルダ",
   "projects.repos": "リポジトリ",
@@ -161,7 +164,9 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.statusNothing": "デフォルト: {def} · 変更なし",
   "agents.launchers": "ランチャー",
   "agents.revisionTitle": "リビジョン {id} · {author}",
-  "agents.allowed": { other: "このホストで許可されたコマンド {n} 件 · {day} に保存" },
+  "agents.allowed": {
+    other: "このホストで許可されたコマンド {n} 件 · {day} に保存",
+  },
   "agents.savedDoNotRun": "保存済みのランチャーは動きません: {error}",
   "agents.colUse": "使用",
   "agents.colCommand": "コマンド",
@@ -178,7 +183,9 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.defaultAriaTick": "デフォルト {key} (先に「使用」にチェック)",
   "agents.defaultAriaNotAllowed": "デフォルト {key} (このホストでは未許可)",
   "agents.dropped": "保存時に削除されます (このホストではもう未許可): {keys}",
-  "agents.usedMissing": { other: "使用中のランチャー {n} 件がホストで見つかりません: {list}" },
+  "agents.usedMissing": {
+    other: "使用中のランチャー {n} 件がホストで見つかりません: {list}",
+  },
   "agents.moreCommands": "コマンドの追加: {file} {key} → 両方を再起動: {restart}",
   "agents.everyFieldLater": " · すべての項目: 設定 (歯車) → エージェントとランチャー (セットアップ後)",
   "agents.everyField": " · すべての項目: {link}",

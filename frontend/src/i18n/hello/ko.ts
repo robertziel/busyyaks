@@ -8,6 +8,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "step.git": "Git 호스트",
   "step.links": "링크",
   "step.agents": "에이전트",
+  "step.sandbox": "샌드박스",
   "step.summary": "요약",
   "step.needsAttention": "확인 필요",
   "step.unsaved": "저장 안 됨",
@@ -40,6 +41,7 @@ export const ko: Translation<typeof en, "ko"> = {
     "먼저 에이전트 단계의 변경 사항을 저장하거나 취소하십시오. 언어를 바꾸면 페이지가 다시 로드됩니다.",
   "links.note":
     "에이전트 세션 행마다 표시되는 터미널 링크와 iTerm 명령 · 각각 내 도구나 호스트를 가리킵니다 · 나중에: 설정 톱니바퀴 → 터미널",
+  "sandbox.note": "권장 · 에이전트 세션마다 별도의 coi 컨테이너 · 나중에: 설정 → 에이전트 및 런처",
   "git.note": "선택 사항 · 스타, 팔로우, 피드, 병합된 PR, PR / CI 조회 · 나중에: 설정 톱니바퀴 → Git 호스트",
   "projects.dir": "프로젝트 폴더",
   "projects.repos": "저장소",
@@ -177,7 +179,9 @@ export const ko: Translation<typeof en, "ko"> = {
   "agents.defaultAriaTick": "기본 {key} (먼저 사용에 체크)",
   "agents.defaultAriaNotAllowed": "기본 {key} (이 호스트에서 허용 안 됨)",
   "agents.dropped": "저장 시 제거됨 (이 호스트에서 더 이상 허용 안 됨): {keys}",
-  "agents.usedMissing": { other: "사용 중인 런처 {n}개를 호스트에서 찾을 수 없음: {list}" },
+  "agents.usedMissing": {
+    other: "사용 중인 런처 {n}개를 호스트에서 찾을 수 없음: {list}",
+  },
   "agents.moreCommands": "명령 추가: {file} {key} → 둘 다 재시작: {restart}",
   "agents.everyFieldLater": " · 모든 항목: 설정 톱니바퀴 → 에이전트 및 런처 (설정 후)",
   "agents.everyField": " · 모든 항목: {link}",
@@ -230,7 +234,9 @@ export const ko: Translation<typeof en, "ko"> = {
   "prompt.intro": "busyyaks를 설정해 주십시오 (대시보드: {origin}). 먼저 README.md와 docs/DEPLOY.md를 읽으십시오.",
   "prompt.projectsEmpty":
     "1. 프로젝트: .env의 PROJECTS_ROOT는 {dir}이며 git 저장소가 없습니다. 제 git 저장소가 있는 폴더를 가리키도록 한 뒤 `docker compose up -d`를 실행하십시오.",
-  "prompt.projectsOk": { other: "1. 프로젝트: PROJECTS_ROOT {dir}에 저장소가 {n}개 있습니다 — 그대로 두십시오." },
+  "prompt.projectsOk": {
+    other: "1. 프로젝트: PROJECTS_ROOT {dir}에 저장소가 {n}개 있습니다 — 그대로 두십시오.",
+  },
   "prompt.commands":
     "2. 에이전트 명령: config/busyyaks.yml의 launch.commands는 {cmds}을(를) 허용합니다.{found} {ask}. 그다음 둘 다 재시작하십시오: {restart}.",
   "prompt.none": "없음",

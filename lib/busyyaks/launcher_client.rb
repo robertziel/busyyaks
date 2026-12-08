@@ -37,6 +37,9 @@ module Busyyaks
     def install_settings(step:, changes: nil, rotate: nil, clear: nil, plan_id: nil) =
       raw(op: "install_settings", step: step, changes: changes, rotate: rotate, clear: clear, plan_id: plan_id)
     # updating this checkout (card 536): status | check | apply {mode, sha} — the launcher's answer as is
+    # launch.sandbox from the web: status · check · install_profile · enable — the answer as is
+    def sandbox(step:, sandbox: nil, settings: nil, plan_id: nil) =
+      raw(op: "sandbox", step: step, sandbox: sandbox, settings: settings, plan_id: plan_id)
     def update(step:, mode: nil, sha: nil) = raw(op: "update", step: step, mode: mode, sha: sha)
     # what a launch in the repo does with its own .busyyaks/skills (the project page's Settings tab): the launcher's
     # answer as is — {ok, project_skills: "loaded" | "none" | "left: <why>"} or {ok: false, error}

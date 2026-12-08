@@ -25,8 +25,8 @@ const data = {
 } as unknown as SetupData;
 
 describe("Hello", () => {
-  it("steps: Checks, Skin, Projects, Git host, Links, Agents, Summary", () => {
-    expect(steps()).toEqual(["Checks", "Skin", "Projects", "Git host", "Links", "Agents", "Summary"]);
+  it("steps: Checks, Skin, Projects, Git host, Links, Agents, Sandbox, Summary", () => {
+    expect(steps()).toEqual(["Checks", "Skin", "Projects", "Git host", "Links", "Agents", "Sandbox", "Summary"]);
   });
 
   it("Skin step: every skin choice, the current one checked", () => {

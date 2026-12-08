@@ -54,6 +54,18 @@ class SkillsTest < Minitest::Test
 
   # --- the repo's own skills --------------------------------------------------------------------------------------
 
+  # core says an agent knows its tmux session from its launch prompt (a coi box has no tmux to ask): every
+  # prompt busyyaks ships — the template's types and the presets — names it
+  def test_every_shipped_launch_prompt_names_the_session
+    core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
+    assert_match(/the launch prompt names your tmux session/, core)
+    types = YAML.safe_load_file(File.join(ROOT, "config/agents.template.yml")).fetch("agent_types") +
+            YAML.safe_load_file(File.join(ROOT, "config/agent_presets.yml")).fetch("presets")
+    prompts = types.filter_map { |t| [t["key"], t["prompt"]] if t["prompt"] }
+    refute_empty prompts
+    prompts.each { |key, prompt| assert_includes prompt, "{session}", "#{key}'s prompt names no session" }
+  end
+
   # every template type launches: core for all, agents/<type>.md where busyyaks has one, reviewer on demand
   def test_the_repos_skills_load_for_every_template_type
     layers = S.busyyaks!(ROOT, types: TYPES, settings: SET)

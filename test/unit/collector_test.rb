@@ -141,6 +141,21 @@ class CollectorTest < Minitest::Test
                                                     targets[%w[default by_desk]].family.name,]
   end
 
+  # a pane in a coi box (launch.sandbox): the agent's own cwd link is another user namespace's (unreadable on the host,
+  # a dangling link here); its repo is the pane's exec's --cwd (the sidebar lost it)
+  def test_a_boxed_agents_cwd_is_its_execs
+    ctr = "by-1a2b3c4d-1"
+    process(10, 1, "bash", ["bash"])
+    process(11, 10, "incus", ["incus", "exec", ctr, "--cwd", "/projects/boxed", "--user", "1000", "--", "claude"])
+    process(60, 3, "incusd", %w[incusd forkexec], cgroup: "/lxc.payload.#{ctr}")
+    process(61, 60, "claude", ["claude", "--remote-control", "by_boxed"], cgroup: "/lxc.payload.#{ctr}",
+                                                                         cwd: "/unreadable")
+    socket("default")
+    snap, = build(FakeTmux.new("default" => row(10, "%1", "by_boxed")))
+    pane = snap["sessions"].then { one(_1) }["panes"].then { one(_1) }
+    assert_equal [61, "/projects/boxed"], pane.values_at("pid", "cwd")
+  end
+
   # every pane carries every key the launcher allowlists (bin/launcher PANE_KEYS)
   # a pip / uv install runs `python <path>/hermes <words>`, no bootstrap in argv (the real CLI)
   def test_a_pip_installed_hermes_is_a_session_and_its_gateway_is_not

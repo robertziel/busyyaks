@@ -31,3 +31,13 @@ enabled = true
 
 [limits.memory]
 limit = "16GiB"
+
+# git push / gh from the box: busyyaks grants none — a boxed agent commits, but cannot push or open a PR. Two ways:
+#  - github_bots (config/busyyaks.yml; docs/DEPLOY.md § GitHub bots): a 1-hour token for ONE repo, minted per session
+#    and handed into that session's box only — the scoped way;
+#  - a credential in this profile, given to EVERY boxed session on every repo: a fine-grained token limited to the
+#    repos you name, never your host's `gh` login. Uncomment and point `host` at a gh hosts.yml holding that token:
+# [[credentials]]
+# host = "~/.config/busyyaks-box/gh/hosts.yml"
+# container = "/home/code/.config/gh/hosts.yml"
+# mode = "0600"

@@ -28,9 +28,11 @@ module Busyyaks
     SERVICES = %w[web mcp scanner github notifier writer].freeze
 
     # the commands that run the stack (Host.stack!: Linux only); desktop and help run on any Unix with a desktop
-    STACK_COMMANDS = %w[server panel env doctor update].freeze
+    STACK_COMMANDS = %w[server panel env doctor update sandbox].freeze
 
     class Refused < StandardError; end
+    # a program not on PATH (Runner): a Refused a caller can tell apart from the program's own failure
+    class NotFound < Refused; end
     class Usage < StandardError; end
 
     # home: the checkout · env: the process env (PATH, HOME) · runner: what spawns (Runner; a recording fake in tests)
@@ -75,6 +77,8 @@ module Busyyaks
       ["remote --stdio", "server side of attach: ssh's stdin/stdout ↔ the launcher socket"],
       ["update [--main]", "this checkout onto its newest release tag (--main: updates.branch's head), then the stack on it"],
       ["update --check", "what is newer on config/busyyaks.yml updates.remote; changes nothing"],
+      ["sandbox setup", "make this host ready for launch.sandbox (coi): installs what is missing, then every check"],
+      ["sandbox check", "the sandbox checks only (what the web's Sandbox panel runs); exit 1 if one fails"],
       ["doctor", "every host tool the stack needs, per feature, and the first start's checks; exit 1 if one fails"],
       ["help", "this list"],
     ].freeze
@@ -108,6 +112,7 @@ module Busyyaks
       when "ci" then ci(ctx, args)
       when "doctor" then Doctor.run(ctx, args)
       when "update" then Update.run(ctx, args)
+      when "sandbox" then Sandbox.run(ctx, args)
       when "help", "-h", "--help" then ctx.out.puts(usage) || 0
       when nil then raise Usage, "no command"
       else raise Usage, "unknown command #{cmd.inspect}"
@@ -198,6 +203,7 @@ require_relative "yaks/server"
 require_relative "yaks/panel"
 require_relative "yaks/desktop"
 require_relative "yaks/remote"
+require_relative "yaks/sandbox"
 require_relative "yaks/chooser"
 require_relative "yaks/doctor"
 require_relative "yaks/update"

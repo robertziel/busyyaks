@@ -515,8 +515,12 @@
     padding: 0 4px;
     justify-content: center;
   }
+  /* 8 steps of 44 px + the current one's name are wider than a phone: the stepper scrolls in its own box, never the page
+     (the current step is scrolled into view on each step change) */
   .hello-top nav {
     flex: 1 1 100%;
+    min-width: 0;
+    overflow-x: auto;
   }
   .hello-steps li:not(.now) em {
     display: none;

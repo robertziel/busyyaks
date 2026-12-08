@@ -234,6 +234,35 @@ module Busyyaks
         project == "default" ? argv[i + 1] : "#{project}_#{argv[i + 1]}"
       end
 
+      # argv of an `incus exec` → the dir it starts its command in (its --cwd, before the command's `--`), or nil. coi
+      # passes the session's --cwd through (measured, coi v0.18.0): the box's processes' own cwd links are not
+      # readable from the host (another user namespace), so this is where a boxed agent works.
+      def cwd(argv)
+        return nil unless target(argv)
+
+        opts = argv[argv.index("exec")...(argv.index("--") || argv.size)]
+        i = opts.index("--cwd")
+        dir = i && opts[i + 1]
+        # an argv string, not a kernel link: only a clean absolute path is a dir (`/a/../b` is unknown, never `/b`)
+        dir if dir&.start_with?("/") && File.expand_path(dir) == dir
+      end
+
+      # a process's cgroup text → whether it is in any container (an LXC payload cgroup)
+      def boxed?(cgroup)
+        cgroup.to_s.each_line.any? do |line|
+          segs = line.chomp.split(":", 3).last.to_s.split("/")
+          segs.any? { |s| s.start_with?("lxc.payload.") || PAYLOAD.include?(s) }
+        end
+      end
+
+      # a process that only carries the agent's argv into a box — `incus exec` or `coi container exec` — never the
+      # agent itself: a start check that matched it would pass with no agent running in the box
+      def wrapper?(argv)
+        return true if target(argv)
+
+        argv[1, 2] == %w[container exec]
+      end
+
       # a process's /proc/<pid>/cgroup text → whether it is in the container `lxc_name`
       def member?(cgroup, lxc_name)
         cgroup.to_s.each_line.any? do |line|

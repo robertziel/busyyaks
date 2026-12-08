@@ -1,0 +1,193 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# scripts/ci/sandbox-e2e <incus-project> [--open-network]: launch.sandbox coi end to end on THIS host, a real coi box and
+# no LLM. The real bin/sandbox-run starts a real coi container for a fake agent (bash in place of
+# claude) in a tmux pane of its own, the board's MCP a fake on the host's loopback; it proves what a boxed session
+# needs to work with busyyaks and the other agents:
+#   - the agent runs as the box's `code` user, none of the pane's environment in it ($TMUX, the MCP_TOKEN set here);
+#   - it reads its --mcp-config from the read-only stage and calls the board through the proxy device with the
+#     session's bearer;
+#   - git works in a worktree (a .git file pointing at the parent repo), the workspace path is the host's;
+#   - a line typed into the pane (a card comment, as the collector pastes it) reaches it;
+#   - from the host: ProcTree finds the agent through the pane's `incus exec` (the collector's walk, the launcher's
+#     start checks) and says where it works (its exec's --cwd: the agent's own cwd link is unreadable here), and the
+#     exec carrying claude's argv is a wrapper, never the agent;
+#   - the box is deleted when the agent exits.
+# Needs coi, incus, tmux, git and Ruby on this host and the Incus project's base image (`yaks sandbox setup`). It
+# changes nothing of busyyaks or coi: coi runs with a HOME of its own (the profile: deploy/coi/profile.example.toml;
+# --open-network = its network mode `open`, for a host without nftables — the allowlist is coi's, not what this
+# proves), everything under one temp dir, the container removed. Exit 0 = every check held; else each failure named.
+require "fileutils"
+require "json"
+require "open3"
+require "shellwords"
+require "socket"
+require "tmpdir"
+require_relative "../../lib/busyyaks/sandbox"
+require_relative "../../lib/busyyaks/board_mcp"
+require_relative "../../lib/busyyaks/proc_tree"
+require_relative "../../lib/busyyaks/clock"
+
+ROOT = File.expand_path("../..", __dir__)
+TOKEN = "e2e-board-token"
+TYPED = "[busyyaks] New comment on card #42 by the operator"
+SOCKET = "by808e2e-#{Process.pid}".freeze
+SESSION = "by_sandbox_e2e_#{Process.pid}".freeze
+
+project = ARGV[0]
+open_net = ARGV[1] == "--open-network"
+unless project && !project.start_with?("-") && (ARGV.size == 1 || (ARGV.size == 2 && open_net))
+  warn "usage: scripts/ci/sandbox-e2e <incus-project> [--open-network]"
+  exit 2
+end
+%w[coi incus tmux git].each do |p|
+  next if ENV.fetch("PATH").split(":").any? { |d| File.executable?(File.join(d, p)) }
+
+  abort "sandbox-e2e: #{p} is not on PATH (this host cannot run a coi box: yaks sandbox setup)"
+end
+
+failures = []
+check = lambda do |ok, what|
+  puts "#{ok ? 'ok  ' : 'FAIL'} #{what}"
+  failures << what unless ok
+end
+
+work = Dir.mktmpdir("sandbox-e2e")
+home = File.join(work, "home")
+stage = File.join(work, "stage")
+repo = File.join(work, "repo")
+tree_dir = File.join(work, "wt")
+FileUtils.mkdir_p([File.join(home, ".coi/profiles/busyyaks"), stage, repo])
+File.chmod(0o700, stage)
+profile = File.read(File.join(ROOT, "deploy/coi/profile.example.toml"))
+profile = profile.sub(/^mode = "allowlist"$/, 'mode = "open"') if open_net
+File.write(File.join(home, ".coi/profiles/busyyaks/config.toml"), profile)
+git = ->(*a) { Open3.capture2e("git", "-c", "user.name=e2e", "-c", "user.email=e2e@localhost", *a).last.success? }
+git.("-C", repo, "init", "-q") && git.("-C", repo, "commit", "-q", "--allow-empty", "-m", "e2e") &&
+  git.("-C", repo, "worktree", "add", "-q", tree_dir, "-b", "e2e") or abort "sandbox-e2e: git could not make the worktree"
+
+# the board's MCP: one fake on the host's loopback, each request recorded
+server = TCPServer.new("127.0.0.1", 0)
+port = server.addr[1]
+requests = Queue.new
+Thread.new do
+  loop do
+    conn = server.accept
+    head = []
+    loop do
+      line = conn.gets
+      break if line.nil? || line == "\r\n"
+
+      head << line
+    end
+    len = head.find { _1 =~ /\Acontent-length:/i }.to_s.split(":").last.to_i
+    requests << { auth: head.find { _1 =~ /\Aauthorization:/i }.to_s.split(":", 2).last.to_s.strip, body: conn.read(len) }
+    reply = JSON.generate(jsonrpc: "2.0", id: 1, result: { ok: "board" })
+    conn.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: #{reply.bytesize}\r\n" \
+               "Connection: close\r\n\r\n#{reply}")
+    conn.close
+  rescue IOError, SystemCallError
+    break
+  end
+end
+
+box = Busyyaks::Sandbox.parse!({ "kind" => "coi", "coi" => "coi", "incus" => "incus", "incus_project" => project,
+                                 "profile" => "busyyaks", })
+box.stage!(stage, session: SESSION, dir: tree_dir, mcp: { host: "127.0.0.1", port: port })
+Busyyaks::BoardMcp.claude!(stage, { url: "http://127.0.0.1:#{port}/mcp", token: TOKEN })
+report = File.join(tree_dir, ".e2e-report")
+File.write(File.join(stage, "agent.sh"), <<~SH, perm: 0o755)
+  #!/bin/bash
+  cfg="$2"
+  {
+    echo "user=$(id -un)"
+    echo "tmux_env=${TMUX:-unset} mcp_token=${MCP_TOKEN:-unset}"
+    echo "mcp_readable=$(test -r "$cfg" && echo yes || echo no)"
+    # the call as Claude Code makes it: the config's url and headers, in-process (no header on an argv)
+    echo "mcp_answer=$(python3 -c '
+  import json, sys, urllib.request
+  s = json.load(open(sys.argv[1]))["mcpServers"]["busyyaks"]
+  body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "kanban_comment"}}).encode()
+  req = urllib.request.Request(s["url"], body, {**s["headers"], "Content-Type": "application/json"})
+  print(urllib.request.urlopen(req, timeout=10).read().decode())' "$cfg" 2>&1)"
+    echo "git=$(git status --short --branch 2>&1 | head -1)"
+    echo "pwd=$PWD"
+  } > #{report.shellescape} 2>&1
+  echo E2E-READY
+  read -r line
+  echo "typed=$line" >> #{report.shellescape}
+  sleep 5
+SH
+
+cleanup = lambda do
+  socket = Open3.capture2("tmux", "-L", SOCKET, "display-message", "-p", '#{socket_path}', err: File::NULL).first.strip
+  system("tmux", "-L", SOCKET, "kill-server", err: File::NULL)
+  FileUtils.rm_f(socket) unless socket.empty? # kill-server leaves its socket file
+  server.close
+  ctr = box.container(SESSION)
+  if system("incus", "--project", project, "info", ctr, out: File::NULL, err: File::NULL)
+    system({ "HOME" => home, "COI_CONFIG" => File.join(stage, "coi.toml") }, "coi", "kill", "--force", ctr,
+           out: File::NULL, err: File::NULL)
+  end
+  FileUtils.rm_rf(work)
+end
+
+begin
+  sandbox_run = [RbConfig.ruby, File.join(ROOT, "bin/sandbox-run")]
+  agent = ["bash", File.join(stage, "agent.sh"), "--mcp-config", File.join(stage, "mcp.json")]
+  pane = "env HOME=#{home.shellescape} MCP_TOKEN=host-secret #{Shellwords.join([*sandbox_run, stage, '--', *agent])}; " \
+         "echo E2E-EXIT=$?; sleep 600"
+  system("tmux", "-L", SOCKET, "new-session", "-d", "-s", SESSION, "-x", "200", "-y", "50", pane) or abort "tmux"
+  screen = -> { Open3.capture2("tmux", "-L", SOCKET, "capture-pane", "-p", "-t", SESSION).first }
+  deadline = Busyyaks::Clock.monotonic + 300
+  late = -> { Busyyaks::Clock.monotonic > deadline }
+  Busyyaks::Clock.pause(1) until screen.().match?(/E2E-READY|E2E-EXIT=/) || late.()
+  ready = screen.().include?("E2E-READY")
+  check.(ready, "the agent came up in a coi box (#{ready ? 'up' : screen.().lines.last(5).join.strip})")
+  raise "the box never ran the agent; #{File.join(stage, 'coi.log')} says why" unless ready
+
+  # from the host, while it runs: the launcher's and the collector's view of the pane
+  pane_pid = Open3.capture2("tmux", "-L", SOCKET, "list-panes", "-t", SESSION, "-F", '#{pane_pid}').first.to_i
+  procfs = Busyyaks::Collector::Procfs.new("/proc")
+  pt = Busyyaks::ProcTree.new(procfs)
+  walked = pt.walk(pane_pid)
+  agent_pid = walked.find { |p| (procfs.argv(p) rescue nil) == agent } # the agent's own argv: not sandbox-run's tail
+  lxc = project == "default" ? box.container(SESSION) : "#{project}_#{box.container(SESSION)}"
+  in_box = agent_pid && Busyyaks::Sandbox::IncusExec.member?(procfs.cgroup(agent_pid), lxc)
+  check.(in_box, "ProcTree reaches the agent in the box from the pane (pid #{agent_pid.inspect})")
+  cwd = agent_pid && pt.cwd(agent_pid)
+  check.(cwd == tree_dir, "its workspace from the exec's --cwd: #{cwd.inspect}")
+  wrappers = walked.select { |p| (Busyyaks::Sandbox::IncusExec.wrapper?(procfs.argv(p)) rescue false) }
+  check.(wrappers.any?, "the incus / coi exec carrying the agent's argv is a wrapper (#{wrappers.size})")
+
+  system("tmux", "-L", SOCKET, "send-keys", "-t", SESSION, "-l", TYPED)
+  system("tmux", "-L", SOCKET, "send-keys", "-t", SESSION, "Enter")
+  Busyyaks::Clock.pause(1) until screen.().include?("E2E-EXIT=") || late.()
+  got = File.exist?(report) ? File.readlines(report, chomp: true).to_h { _1.split("=", 2) } : {}
+  req = requests.empty? ? {} : requests.pop
+  check.(got["user"] == "code", "runs as the box's code user (#{got['user'].inspect})")
+  check.(got["tmux_env"] == "unset mcp_token=unset", "none of the pane's env in the box (#{got['tmux_env'].inspect})")
+  check.(got["mcp_readable"] == "yes", "reads its --mcp-config in the read-only stage")
+  check.(req[:auth] == "Bearer #{TOKEN}" && req[:body].to_s.include?("tools/call"),
+         "the board got its call with the session's bearer")
+  check.(got["mcp_answer"].to_s.include?('"ok":"board"'), "the board's answer reached it (#{got['mcp_answer'].inspect})")
+  check.(got["git"].to_s.start_with?("## e2e"), "git works in a worktree (#{got['git'].inspect})")
+  check.(got["pwd"] == tree_dir, "the workspace at its host path (#{got['pwd'].inspect})")
+  check.(got["typed"] == TYPED, "a line typed into the pane reached it (#{got['typed'].inspect})")
+  check.(screen.().include?("E2E-EXIT=0"), "the pane got the agent's exit status 0")
+  there = -> { system("incus", "--project", project, "info", box.container(SESSION), out: File::NULL, err: File::NULL) }
+  gone = (1..60).any? { there.() ? (Busyyaks::Clock.pause(2) && false) : true }
+  check.(gone, "the box is deleted after the agent exits")
+  status = Open3.capture2("git", "-C", tree_dir, "status", "--short").first
+  left = status.lines.map(&:strip).reject { _1.end_with?(".e2e-report") }
+  puts "note coi left in the workspace: #{left.join(', ')}" unless left.empty?
+rescue RuntimeError => e
+  failures << e.message
+  puts "FAIL #{e.message}"
+ensure
+  cleanup.()
+end
+
+puts failures.empty? ? "sandbox-e2e: every check held" : "sandbox-e2e: #{failures.size} failed"
+exit(failures.empty? ? 0 : 1)
