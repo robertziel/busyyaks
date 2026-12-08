@@ -389,7 +389,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "models.notRun": "このランチャーでは実行されません",
   "models.cellLabel": "{harness} の {key}",
   "models.global": "グローバル · {id}",
-  "models.globalNone": "グローバル · 未設定",
+  "models.globalNone": "グローバル · ハーネスのデフォルト",
   "models.overridden": "上書き",
   "models.clear": "クリア",
   "models.clearLabel": "{harness} の {key} の上書きをクリア",

@@ -416,7 +416,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "models.notRun": "ne tourne pas sur ce lanceur",
   "models.cellLabel": "{key} sur {harness}",
   "models.global": "global · {id}",
-  "models.globalNone": "global · aucun défini",
+  "models.globalNone": "global · défaut du harness",
   "models.overridden": "remplacé",
   "models.clear": "Effacer",
   "models.clearLabel": "effacer le remplacement de {key} sur {harness}",

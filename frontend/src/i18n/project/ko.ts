@@ -387,7 +387,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "models.notRun": "이 런처에서는 실행되지 않습니다",
   "models.cellLabel": "{harness}의 {key}",
   "models.global": "전역 · {id}",
-  "models.globalNone": "전역 · 설정 없음",
+  "models.globalNone": "전역 · harness 기본값",
   "models.overridden": "재정의",
   "models.clear": "지우기",
   "models.clearLabel": "{harness}의 {key} 재정의 지우기",

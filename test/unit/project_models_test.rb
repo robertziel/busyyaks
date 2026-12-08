@@ -68,14 +68,19 @@ class ProjectModelsTest < Minitest::Test
     assert_equal 1, db[:project_models].count, "nothing refused was written"
   end
 
-  # the global save refuses a type or subagent with no model, at either level, naming it
-  def test_the_global_save_refuses_a_type_or_subagent_without_a_model_its_harness_runs
+  # the global save: a type with no model on a harness that picks its own (claude_code) is accepted — the harness's
+  # own pick; a subagent with no model is refused, naming it; an id the harness does not run is refused
+  def test_the_global_save_accepts_a_type_without_a_model_and_refuses_a_subagent_without_one
     d = JSON.parse(JSON.generate(AgentSettingsFixture::DOC))
     d["agent_types"].find { _1["key"] == "team" }["model"] = { "fullclaude" => "sonnet", "localclaude" => nil }
     status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
                                                    by: "op", db: db, commands: ALLOW)
-    assert_equal [422, "agent type team on localclaude: no model set"], [status, body[:error]]
+    assert_equal 200, status, body.inspect
     d["agent_types"].find { _1["key"] == "team" }["model"] = { "fullclaude" => "sonnet", "localclaude" => "gw-small" }
+    d["subagents"].find { _1["key"] == "design" }["model"]["fullclaude"] = nil
+    status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
+                                                   by: "op", db: db, commands: ALLOW)
+    assert_equal [422, "subagent design on fullclaude: no model set"], [status, body[:error]]
     d["subagents"].find { _1["key"] == "design" }["model"]["fullclaude"] = "gpt-x"
     status, body = Busyyaks::AgentSettingsAPI.save({ "base" => Busyyaks::AgentSettings.current_id(db), "doc" => d },
                                                    by: "op", db: db, commands: ALLOW)

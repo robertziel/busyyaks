@@ -63,6 +63,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "agents.launchersGroup": "{key} 런처",
   "agents.modelOn": "{launcher}의 모델",
   "agents.modelPick": "모델 선택",
+  "agents.modelDefault": "harness 기본값",
   "agents.launchableTitle": "끔 = 실행 바에 표시되지 않습니다: 리드의 kanban_spawn만 시작합니다 (카드용 워커)",
   "agents.launchable": "실행 바에 표시",
   "agents.buttonTextTitle": "실행 바 버튼의 텍스트입니다. 비워 두면 라벨을 사용합니다",
