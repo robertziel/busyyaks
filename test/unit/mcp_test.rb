@@ -53,12 +53,12 @@ class McpTest < Minitest::Test
   end
 
   def test_short_token_refused_at_boot
-    assert_raises(KeyError) { Busyyaks::McpServer.new(token: "short", report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> { 60 }) }
-    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: "short", board_token: BOARD_TOKEN, scan_interval: -> { 60 }) }
-    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: "short", scan_interval: -> { 60 }) }
-    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: TOKEN, board_token: BOARD_TOKEN, scan_interval: -> { 60 }) }
+    assert_raises(KeyError) { Busyyaks::McpServer.new(token: "short", report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, scan_interval: -> { 60 }, call_log: mcp_call_log) }
+    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: "short", board_token: BOARD_TOKEN, scan_interval: -> { 60 }, call_log: mcp_call_log) }
+    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: "short", scan_interval: -> { 60 }, call_log: mcp_call_log) }
+    assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: TOKEN, board_token: BOARD_TOKEN, scan_interval: -> { 60 }, call_log: mcp_call_log) }
     [TOKEN, REPORT_TOKEN].each do |same|
-      assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: same, scan_interval: -> { 60 }) }
+      assert_raises(KeyError) { Busyyaks::McpServer.new(token: TOKEN, report_token: REPORT_TOKEN, board_token: same, scan_interval: -> { 60 }, call_log: mcp_call_log) }
     end
   end
 
@@ -99,9 +99,9 @@ class McpTest < Minitest::Test
   # no default scope: a caller that names none, or an unknown one, gets nothing (never the board's tools)
   def test_an_unknown_scope_is_refused
     [:full, nil, :admin].each do |scope|
-      assert_raises(ArgumentError) { app.dispatch({ "id" => 1, "method" => "tools/list" }, scope: scope) }
+      assert_raises(ArgumentError) { app.run({ "id" => 1, "method" => "tools/list" }, scope: scope) }
     end
-    assert_raises(ArgumentError) { app.dispatch({ "id" => 1, "method" => "tools/list" }) }
+    assert_raises(ArgumentError) { app.run({ "id" => 1, "method" => "tools/list" }) }
   end
 
   # …while a session busyyaks launched (its own --mcp-config / overlay carries MCP_BOARD_TOKEN) has the whole board
@@ -141,7 +141,7 @@ class McpTest < Minitest::Test
     base = { "roots" => [{ "path" => "/p", "prefix" => "" }], "search_depth" => 1, "owner_remotes" => ["example.com/x/"],
              "author_emails" => ["a@x"], "window_days" => 1, "reap_protect" => [], "auth" => { "provider" => "none" },
              "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil,
-             "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
+             "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS, "mcp_calls" => MCP_CALLS_SETTINGS,
              "launch" => LAUNCH_CLAUDE, }
     runners = [{ "type" => "hermes", "command" => "hermes", "home" => "/h" }]
     server = ->(cfg) { mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, config: cfg) }

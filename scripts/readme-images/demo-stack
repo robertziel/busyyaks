@@ -176,6 +176,7 @@ skills: { max_bytes: 65536, max_start_bytes: 32768, project: deny, local_dir: nu
 github_hook: none
 github_bots: null
 updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minutes: 360 }
+mcp_calls: { retention_days: 30 }
 ci:
   max_pending_minutes: 60
   required:

@@ -41,6 +41,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_AGENT_MODELS = 20_261_229_675_000 # the last migration before the models per harness
   BEFORE_IMPLEMENT = 20_261_231_798_000 # the last migration before the implement subagent role
 
+  IMPLEMENT = 20_261_231_815_000 # the implement subagent role (card 815): the step before the MCP call log
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
   # <POSTGRES_DB>_mig created on the same server (the CI role has CREATEDB) and dropped after each test.
   def setup
@@ -1049,5 +1050,18 @@ class MigrationsTest < Minitest::Test
     assert_equal files, listed.sort, "schema_migrations rows = the migration files"
     db = Hanami.app["db.gateway"].connection
     assert_equal (db.tables.map(&:to_s) - ["schema_migrations"]).sort, (tables - ["schema_migrations"]).sort
+  end
+
+  # card 823: the MCP call log's table, with its indexes; the rollback drops it
+  def test_the_mcp_call_log_table_is_made_and_dropped
+    migrate(IMPLEMENT)
+    refute @db.table_exists?(:mcp_calls)
+    migrate
+    assert @db.table_exists?(:mcp_calls)
+    assert_equal %i[id at scope actor method tool card_id project outcome error duration_ms], @db[:mcp_calls].columns
+    assert_equal [false, true], @db.schema(:mcp_calls).to_h.values_at(:scope, :actor).map { |c| c[:allow_null] }
+    assert_equal [%i[at], %i[card_id], %i[tool at]], @db.indexes(:mcp_calls).values.map { |i| i[:columns] }.sort
+    migrate(IMPLEMENT)
+    refute @db.table_exists?(:mcp_calls)
   end
 end

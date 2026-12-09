@@ -31,6 +31,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "settings.dailyReport": "日次レポート",
   "settings.appearance": "外観",
   "settings.runtime": "ランタイム",
+  "settings.mcpActivity": "MCP アクティビティ",
   "settings.gitHosts": "Git ホスト",
   "settings.terminal": "ターミナル",
   "settings.install": "インストール",

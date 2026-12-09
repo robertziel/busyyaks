@@ -1175,6 +1175,9 @@ bearer, keeps every value set), then update. Every later update runs `bin/setup 
 updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minutes: 360 }
 ```
 
+The MCP call log (card 823) adds a second required key, `mcp_calls: { retention_days: 30 }` (1..3650; rows older than
+that are deleted): add it before the update, or every service refuses to boot with "missing keys: mcp_calls".
+
 `remote` = a git remote of THIS checkout, `branch` = what `yaks update --main` follows, `tags` = the release glob (one
 `*`, the rest a version), `channel` = `tags` (a release install) or `branch` (a box that runs the branch), what the
 dashboard's notice counts. Add it before deploying the change that introduces it.

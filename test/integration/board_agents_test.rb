@@ -105,13 +105,14 @@ class BoardAgentsTest < Minitest::Test
 
   def mcp
     tok = ->(c) { c * 40 }
-    Busyyaks::McpServer.new(token: tok.("a"), report_token: tok.("b"), board_token: tok.("c"), scan_interval: -> { 60 })
+    Busyyaks::McpServer.new(token: tok.("a"), report_token: tok.("b"), board_token: tok.("c"), scan_interval: -> { 60 },
+                            call_log: Busyyaks::McpCallLog.new(db: Hanami.app["db.gateway"].connection, retention_days: 30))
   end
 
   # → [error?, text]
   def tool(name, args)
-    r = mcp.dispatch({ "id" => 1, "method" => "tools/call", "params" => { "name" => name, "arguments" => args } },
-                     scope: :board)
+    r = mcp.run({ "id" => 1, "method" => "tools/call", "params" => { "name" => name, "arguments" => args } },
+                scope: :board).first
     [r[:result][:isError], r[:result][:content][0][:text]]
   end
 
@@ -275,9 +276,9 @@ row.values_at(:session, :project_slug, :type_key, :role)
     assert_equal ["changelog", "type: worker, role: changelog"], cols["qa"]
     assert_equal [nil, nil], cols["doing"]
     # the operator's token never sees it: a board tool
-    r = mcp.dispatch({ "id" => 1, "method" => "tools/list" }, scope: :operator)
+    r = mcp.run({ "id" => 1, "method" => "tools/list" }, scope: :operator).first
     refute_includes r[:result][:tools].map { |t| t[:name] }, "board_agents"
-    spawn_def = mcp.dispatch({ "id" => 1, "method" => "tools/list" }, scope: :board)[:result][:tools]
+    spawn_def = mcp.run({ "id" => 1, "method" => "tools/list" }, scope: :board).first[:result][:tools]
                    .find { |t| t[:name] == "kanban_spawn" }
     assert spawn_def[:inputSchema][:properties].key?(:role)
   end

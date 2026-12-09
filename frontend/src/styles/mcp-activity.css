@@ -1,0 +1,387 @@
+/* Settings → MCP activity (routes/McpActivity.tsx, card 823). Skin tokens only (lib/mcpActivityCss.test.ts): Light,
+   Dark and any skin file hold; nothing follows the system scheme. Figures first: four tiles, the per-tool table, the
+   feed. Every grid track may shrink and, on a phone, each table row becomes a stacked block (the cell's label from its
+   data-label), so a 390 px screen never scrolls sideways. */
+.mc {
+  max-width: 1100px;
+  min-width: 0;
+}
+.mc > * {
+  min-width: 0;
+}
+.mc-meta {
+  margin: -8px 0 14px;
+  font-size: 13px;
+}
+.mc .card h2 {
+  margin: 0 0 10px;
+}
+.mc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+}
+/* the window switch: a pressed button is the thumb of the segmented control (as the header nav and Appearance) */
+.mc-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-ctl);
+  background: var(--mat-fill);
+}
+.mc-seg button {
+  font: inherit;
+  font-weight: 500;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  padding: 0.25rem 0.85rem;
+  color: var(--ink-dim);
+  background: none;
+  cursor: pointer;
+}
+.mc-seg button:hover {
+  color: var(--ink);
+  background: var(--mat-fill-2);
+}
+.mc-seg button[aria-pressed="true"] {
+  background: var(--mat-thumb);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-thumb);
+}
+.mc-seg button:focus-visible,
+.mc-sort:focus-visible,
+.mc-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mc .flash {
+  align-items: baseline;
+}
+.mc .flash .dot {
+  flex: none;
+}
+
+/* ── the four tiles ── */
+.mc-figures {
+  margin: 0 0 14px;
+}
+.mc-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.mc-tile {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  background: var(--panel);
+  border: 0.5px solid var(--line);
+}
+.mc-tile dt {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+.mc-tile dd {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.mc-tile dd small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+.mc-tile.bad dd {
+  color: var(--bad);
+}
+.mc-tile.accent dd {
+  color: var(--accent);
+}
+.mc-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── chips: one height, the outcome in a skin status token (the label says it too: colour is never the only cue) ── */
+.mc-chip {
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  color: var(--ink-dim);
+  background: var(--mat-fill-2);
+}
+.mc-chip b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.mc-chip.o-ok {
+  color: var(--ok);
+  background: rgba(var(--ok-rgb), 0.12);
+}
+.mc-chip.o-tool_error {
+  color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.14);
+}
+.mc-chip.o-refused {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.mc-chip.o-rpc_error {
+  color: var(--bad);
+  background: rgba(var(--bad-rgb), 0.12);
+}
+/* in flight, or never completed: no fill, a dashed edge */
+.mc-chip.o-started {
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  line-height: 16px;
+}
+
+/* ── the filter bar ── */
+.mc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.mc-filters label,
+.mc-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+/* the card field is as tall and wide as a dropdown trigger beside it */
+.mc-filters input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2rem;
+  width: 8rem;
+  font: inherit;
+  color: var(--ink);
+}
+.mc-field .sel-btn {
+  min-width: 8rem;
+}
+
+/* ── the tables ── */
+.mc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.mc-table th,
+.mc-table td {
+  padding: 7px 10px 7px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 0.5px solid var(--row-rule);
+  font-weight: 400;
+}
+.mc-table thead th {
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.mc-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mc-table td.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+/* a tool name is a button: set apart by a dotted underline, a row hover, and the active one's accent edge */
+.mc-tools tbody tr:hover {
+  background: var(--row-hover);
+}
+.mc-tools tr.on {
+  background: var(--row-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.mc-tool {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.mc-tool:hover {
+  text-decoration-style: solid;
+}
+.mc-sort,
+.mc-tool {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+.mc-sort {
+  font-weight: 500;
+}
+.mc-sort:hover,
+.mc-tool:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.mc-tool[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mc-subject {
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mc-time,
+.mc-project {
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+.mc-error code {
+  font: 12px var(--mono);
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+.mc-none {
+  margin: 4px 0 0;
+}
+.mc-tools-toggle {
+  display: none;
+}
+.mc-older {
+  margin-top: 12px;
+}
+
+/* ── a phone: tiles 2 × 2; a tool is one dense line (name · 15 calls · 2 err · p95 6 ms); a call is two lines
+   (time · scope · tool · card / outcome · error · project · ms). Chips keep their own width. No header row. ── */
+@media (max-width: 640px) {
+  .mc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mc-table,
+  .mc-table tbody {
+    display: block;
+  }
+  .mc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .mc-table tr {
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--row-rule);
+  }
+  .mc-table th,
+  .mc-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .mc-table td:empty {
+    display: none;
+  }
+  .mc-table [data-pre]::before {
+    content: attr(data-pre) " ";
+    color: var(--ink-faint);
+  }
+  .mc-table [data-unit]::after {
+    content: " " attr(data-unit);
+    color: var(--ink-faint);
+  }
+  .mc-tools tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+  }
+  .mc-tools th {
+    flex: 1 1 100%;
+  }
+  .mc-tools .mc-p50 {
+    display: none;
+  }
+  /* the top five by the current sort, the rest behind "all N tools" */
+  .mc-tools:not(.all) tr.mc-more {
+    display: none;
+  }
+  .mc-tools-toggle {
+    display: inline-flex;
+    margin-top: 8px;
+  }
+  .mc-feed tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "time scope tool tool card"
+      "outcome error error project ms";
+    align-items: baseline;
+    gap: 3px 8px;
+  }
+  .mc-feed [data-area="time"] {
+    grid-area: time;
+  }
+  .mc-feed [data-area="scope"] {
+    grid-area: scope;
+  }
+  .mc-feed [data-area="tool"] {
+    grid-area: tool;
+  }
+  .mc-feed [data-area="card"] {
+    grid-area: card;
+  }
+  .mc-feed [data-area="outcome"] {
+    grid-area: outcome;
+  }
+  .mc-feed [data-area="error"] {
+    grid-area: error;
+  }
+  .mc-feed [data-area="project"] {
+    grid-area: project;
+  }
+  .mc-feed [data-area="ms"] {
+    grid-area: ms;
+  }
+  .mc-feed .mc-subject {
+    min-width: 0;
+  }
+  /* a project name is one line, cut with an ellipsis (its full name is the cell's title), never broken mid-word */
+  .mc-feed td.mc-project {
+    max-width: 9rem;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
