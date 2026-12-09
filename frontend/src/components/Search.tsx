@@ -39,6 +39,7 @@ const pages = (): SearchItem[] => [
       ["settings.agentRules", "/settings/agent-rules"],
       ["settings.dailyReport", "/settings/daily-report"],
       ["settings.runtime", "/settings/runtime"],
+      ["settings.mcpActivity", "/settings/mcp-activity"],
       ["settings.gitHosts", "/settings/git-hosts"],
       ["settings.terminal", "/settings/terminal"],
       ["settings.install", "/settings/install"],

@@ -26,6 +26,7 @@ import "./styles/waiting.css";
 import "./styles/terminal.css";
 import "./styles/hello.css";
 import "./styles/runtime.css";
+import "./styles/mcp-activity.css";
 import "./styles/dictation.css";
 import "./styles/git-hosts.css";
 import "./styles/terminal-links.css";

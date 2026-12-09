@@ -108,7 +108,8 @@ class LauncherUpdateTest < Minitest::Test
   def config(remote)
     File.write(File.join(@co, "config/busyyaks.yml"), YAML.dump(FIXTURE.merge(
       "launch" => FIXTURE["launch"].merge("trusted_paths" => []),
-      "updates" => { "remote" => remote, "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 }
+      "updates" => { "remote" => remote, "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
+      "mcp_calls" => { "retention_days" => 30 },
     )))
   end
 

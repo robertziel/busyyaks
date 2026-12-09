@@ -785,6 +785,29 @@ The server's `instructions` carry no board workflow: they reach every session th
 How an agent works the board (claim before working, ask on the card instead of in chat, hand off with `kanban_handoff`,
 never poll) comes only with the busyyaks skill, which busyyaks hands to the sessions it launches (`skills/busyyaks/`).
 
+**Every MCP request the server answers after auth is logged** (table `mcp_calls`, `GET /api/mcp_calls`): when, the
+bearer's scope (operator · board · report), the method, the tool, the outcome (`ok` · `tool_error` · `refused` ·
+`rpc_error`), the duration, the card id and project of a board call, and the error kind (an exception class name, never its message).
+**Never stored**: an argument value (beyond the card id and project), a token, a comment body, a result, an error
+message. The row is written before the tool runs: a log that cannot be written stops the call with a JSON-RPC error
+(-32603); once the tool ran the client always gets its real answer, and a record that cannot be completed is a line on
+the server's error log with the row left `started` (a call whose record was never completed). Rows older than `mcp_calls.retention_days` (`config/busyyaks.yml`, required)
+are deleted.
+
+`GET /api/mcp_calls` (signed-in session) lists them newest first. Query: `scope` (operator · board · report), `tool`,
+`card` (an integer), `outcome` (started · ok · tool_error · refused · rpc_error), `before` (an id: the rows below it),
+`limit` (1..100, 50 when absent), `hours` (1..720: only the last N hours; absent = no window). Answer `{calls: [{id, at, scope, actor, method, tool, card_id, project, outcome, error,
+duration_ms}], next_before}` — `next_before` is the cursor for the next page, `null` on the last. `400 {error}` a bad
+value, `503 {error}` the database is unreadable.
+
+`GET /api/mcp_calls/summary?hours=24` (hours 1..720, `400` otherwise) answers the window in figures: `{hours, since,
+retention_days, total, by_outcome {ok, tool_error, refused, rpc_error, started}, by_scope {operator, board, report},
+p50_ms, p95_ms, slowest_ms (null = no timed call), tools: [{tool, calls, errors, p50_ms, p95_ms}] (the 20 most called)}`;
+the percentiles are nearest-rank, computed in Ruby over the window's durations (one integer per timed call: bounded by hours ≤ 720 and the retention, so no cap). **Settings → MCP activity**
+(`/settings/mcp-activity`) shows both: calls · errors (with %) · refused · p95 for 1 h / 24 h / 7 d, the per-tool table
+(click a tool to filter), and the calls of the same window newest first with scope, outcome, error kind, duration and a link to the card's
+board; its filters and window are in the URL, and it reads again every 15 s while the tab is visible.
+
 ---
 
 ## The daily report

@@ -125,6 +125,11 @@ ci:
 #                    tags; a box that runs the branch: branch). `yaks update` takes the tag, `--main` the branch
 #                  check_minutes: 1..10080 — how old the last check may be before the dashboard asks the remote again
 updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minutes: 360 }
+# mcp_calls:    the MCP call log (card 823): every request the MCP server answers after auth leaves one row (when, the bearer's
+#                scope, method, tool, outcome, duration, the card id and project of a board call, the error kind: an
+#                exception class name) — never an argument value, a token, a comment body, a result or an error message. GET /api/mcp_calls lists them.
+#                  retention_days: 1..3650 — rows older than this are deleted (checked at most once an hour)
+mcp_calls: { retention_days: 30 }
 # launch:        which repos bin/launcher answers Claude Code's folder-trust prompt for ("Yes, I trust this folder"),
 #                which lets the repo's own .claude settings, hooks and .mcp.json run. Never decided from the repo
 #                itself (its origin or config: whoever wrote the repo wrote those). Trusted are only:

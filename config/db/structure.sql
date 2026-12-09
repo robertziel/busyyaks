@@ -582,6 +582,22 @@ CREATE UNIQUE INDEX `github_bot_requests_one_coder_card` ON `github_bot_requests
 ) WHERE(
   `bot` = 'coder'
 );
+CREATE TABLE `mcp_calls`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `at` integer NOT NULL,
+  `scope` varchar(255) NOT NULL,
+  `actor` varchar(255),
+  `method` varchar(255) NOT NULL,
+  `tool` varchar(255),
+  `card_id` integer,
+  `project` varchar(255),
+  `outcome` varchar(255) NOT NULL,
+  `error` varchar(255),
+  `duration_ms` integer
+);
+CREATE INDEX `mcp_calls_at_index` ON `mcp_calls`(`at`);
+CREATE INDEX `mcp_calls_tool_at_index` ON `mcp_calls`(`tool`, `at`);
+CREATE INDEX `mcp_calls_card_id_index` ON `mcp_calls`(`card_id`);
 INSERT INTO schema_migrations (filename) VALUES
 ('20261101000000_create_core.rb'),
 ('20261101230000_create_daily.rb'),
@@ -653,4 +669,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231763000_appearance_aurora_default.rb'),
 ('20261231777000_terminal_settings.rb'),
 ('20261231798000_github_bot_requests.rb'),
-('20261231815000_implement_subagent.rb');
+('20261231815000_implement_subagent.rb'),
+('20261231823000_mcp_calls.rb');

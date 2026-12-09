@@ -23,6 +23,7 @@ import { TerminalSettings } from "./routes/TerminalSettings";
 import { InstallSettings } from "./routes/InstallSettings";
 import { AppearanceSettings } from "./routes/AppearanceSettings";
 import { RuntimeSettings } from "./routes/RuntimeSettings";
+import { McpActivity } from "./routes/McpActivity";
 import { ShortcutsSettings } from "./routes/ShortcutsSettings";
 import { UpdateSettings } from "./routes/UpdateSettings";
 import { Today } from "./routes/Today";
@@ -67,6 +68,7 @@ export function App() {
           <Route path="settings/daily-report" element={<DailyReportSettings />} />
           <Route path="settings/appearance" element={<AppearanceSettings />} />
           <Route path="settings/runtime" element={<RuntimeSettings />} />
+          <Route path="settings/mcp-activity" element={<McpActivity />} />
           <Route path="settings/dictation" element={<DictationSettings />} />
           <Route path="settings/git-hosts" element={<GitHostsSettings />} />
           <Route path="settings/terminal" element={<TerminalSettings />} />

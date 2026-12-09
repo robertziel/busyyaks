@@ -31,6 +31,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "settings.dailyReport": "일일 보고서",
   "settings.appearance": "외관",
   "settings.runtime": "런타임",
+  "settings.mcpActivity": "MCP 활동",
   "settings.gitHosts": "Git 호스트",
   "settings.terminal": "터미널",
   "settings.install": "설치",

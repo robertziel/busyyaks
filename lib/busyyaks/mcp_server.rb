@@ -18,6 +18,7 @@ require_relative "daily_report_settings"
 require_relative "github_network"
 require_relative "scan_freshness"
 require_relative "clock"
+require_relative "mcp_call_log"
 
 module Busyyaks
   # MCP over Streamable HTTP (JSON responses, no SSE stream), at POST /mcp.
@@ -123,6 +124,8 @@ module Busyyaks
     ].freeze
 
     class ToolError < StandardError; end
+    # a token asking for a tool its scope does not have (logged `refused`, answered like any tool error)
+    class ScopeRefused < ToolError; end
 
     # A board's agent types (the repo's .busyyaks/agents.yml, BoardAgents) — a board tool (MCP_BOARD_TOKEN)
     BOARD_AGENTS = "board_agents"
@@ -169,7 +172,7 @@ module Busyyaks
     # save applies at once): last_scan is `stale` when it finished longer ago
     # than 3 × the interval + min(its duration, one interval), more than 60 s in the future, or a row with no start /
     # a negative duration (ScanFreshness)
-    def initialize(token:, report_token:, board_token:, scan_interval:, store: nil, config: nil, clock: -> {
+    def initialize(token:, report_token:, board_token:, scan_interval:, call_log:, store: nil, config: nil, clock: -> {
  Busyyaks::Clock.now }, sessions: nil)
       tokens = { "MCP_TOKEN" => token, "MCP_REPORT_TOKEN" => report_token, "MCP_BOARD_TOKEN" => board_token }
       tokens.each do |key, value|
@@ -188,6 +191,7 @@ module Busyyaks
       @report_token = report_token
       @board_token = board_token
       @scan_interval = scan_interval
+      @call_log = call_log
       @store = store
       @config = config
       @clock = clock
@@ -204,46 +208,102 @@ module Busyyaks
       end
       return [405, { "allow" => "POST" }, []] unless env["REQUEST_METHOD"] == "POST"
 
-      msg = JSON.parse(env["rack.input"].read)
-      return json(200, rpc_error(nil, -32_600, "batches are not supported")) unless msg.is_a?(Hash)
-      return [202, {}, []] unless msg.key?("id") # notification / response
+      msg = begin
+        JSON.parse(env["rack.input"].read)
+      rescue JSON::ParserError
+        :parse_error
+      end
+      if msg == :parse_error
+        return rejected(env, scope, "(parse error)", "parse_error", 400, rpc_error(nil, -32_700, "parse error"))
+      end
+      unless msg.is_a?(Hash)
+        return rejected(env, scope, "(batch)", "batch_not_supported", 200,
+                        rpc_error(nil, -32_600, "batches are not supported"))
+      end
+      return [202, {}, []] unless msg.key?("id") # notification / response: not logged
 
-      json(200, dispatch(msg, scope: scope))
-    rescue JSON::ParserError
-      json(400, rpc_error(nil, -32_700, "parse error"))
+      board = msg["method"] == "tools/call" && msg["params"].is_a?(Hash) && board_tool?(msg["params"]["name"])
+      json(200, @call_log.record(scope: scope, msg: msg, board: board, errors: env["rack.errors"], known: method(:known?)) {
+ run(msg, scope: scope) })
+    rescue McpCallLog::Failed => e
+      json(200, rpc_error(msg.is_a?(Hash) ? msg["id"] : nil, -32_603, e.message))
+    end
+
+    METHODS = %w[initialize ping tools/list tools/call].freeze
+
+    # what the call log may store of a client-chosen string: a method this server handles, a tool in its catalogue
+    # (every scope's: the definitions of tools_for), a project the scanner tracks
+    def known?(kind, value)
+      case kind
+      when :method then METHODS.include?(value)
+      when :tool then tools_for(:board).any? { |t| t[:name].to_s == value }
+      when :project then !store.project(value).nil?
+      else raise ArgumentError, "unknown kind #{kind.inspect}"
+      end
+    end
+
+    # a request answered after auth that is no JSON-RPC call (a parse error, a batch): logged as an rpc_error too
+    def rejected(env, scope, method, kind, status, response)
+      json(status, @call_log.record(scope: scope, msg: { "method" => method }, board: false,
+                                    errors: env["rack.errors"], known: ->(_kind, _value) {
+ true }) { [response, "rpc_error", kind] })
     end
 
     # scope: :operator (MCP_TOKEN: no kanban_* tool), :board (MCP_BOARD_TOKEN: every tool) or :report
     # (MCP_REPORT_TOKEN: REPORT_TOOLS only)
-    def dispatch(msg, scope:)
+    # → [the JSON-RPC response, its outcome for the call log (ok | tool_error | refused | rpc_error), the error KIND for it:
+    # the exception class name or method_not_found — never a message, which may quote an argument]
+    def run(msg, scope:)
       raise ArgumentError, "unknown scope #{scope.inspect}" unless SCOPES.include?(scope)
 
       id = msg["id"]
       case msg["method"]
-      when "initialize"
-        asked = msg.dig("params", "protocolVersion")
-        result(id, protocolVersion: PROTOCOLS.include?(asked) ? asked : PROTOCOLS.first,
-                   capabilities: { tools: { listChanged: false } }, serverInfo: INFO,
-                   instructions: instructions(scope))
-      when "ping" then result(id, {})
-      when "tools/list" then result(id, tools: tools_for(scope))
-      when "tools/call"
-        name = msg.dig("params", "name")
-        args = msg.dig("params", "arguments") || {}
-        begin
-          if scope == :report && !REPORT_TOOLS.include?(name)
-            raise ToolError, "#{name} is not open to the daily report's token (MCP_REPORT_TOKEN: #{REPORT_TOOLS.join(', ')})"
-          end
-          raise ToolError, "#{name}: no such tool" if scope == :operator && board_tool?(name)
-
-          text = call_tool(name, args)
-          result(id, content: [{ type: "text", text: text }], isError: false)
-        rescue ToolError, ArgumentError, KeyError, Date::Error, Config::Invalid => e
-          result(id, content: [{ type: "text", text: "error: #{e.message}" }], isError: true)
-        end
-      else rpc_error(id, -32_601, "method not found: #{msg['method']}")
+      when "initialize" then [initialize_result(id, msg, scope), "ok", nil]
+      when "ping" then [result(id, {}), "ok", nil]
+      when "tools/list" then [result(id, tools: tools_for(scope)), "ok", nil]
+      when "tools/call" then invalid_params?(msg) ? invalid_params(id) : run_tool(id, msg, scope)
+      else
+        [rpc_error(id, -32_601, "method not found: #{msg['method']}"), "rpc_error", "method_not_found"]
       end
     end
+
+    # tools/call's params (and its arguments, when given) are JSON objects
+    def invalid_params?(msg)
+      params = msg["params"]
+      return false if params.nil?
+
+      !params.is_a?(Hash) || !(params["arguments"].nil? || params["arguments"].is_a?(Hash))
+    end
+
+    def invalid_params(id) = [rpc_error(id, -32_602, "invalid params"), "rpc_error", "invalid_params"]
+
+    def initialize_result(id, msg, scope)
+      asked = msg.dig("params", "protocolVersion")
+      result(id, protocolVersion: PROTOCOLS.include?(asked) ? asked : PROTOCOLS.first,
+                 capabilities: { tools: { listChanged: false } }, serverInfo: INFO,
+                 instructions: instructions(scope))
+    end
+
+    def run_tool(id, msg, scope)
+      name = msg.dig("params", "name")
+      args = msg.dig("params", "arguments") || {}
+      refuse_scope!(name, scope)
+      text = call_tool(name, args)
+      [result(id, content: [{ type: "text", text: text }], isError: false), "ok", nil]
+    rescue ScopeRefused => e
+      [tool_error(id, e), "refused", e.class.name]
+    rescue ToolError, ArgumentError, KeyError, Date::Error, Config::Invalid => e
+      [tool_error(id, e), "tool_error", e.class.name]
+    end
+
+    def refuse_scope!(name, scope)
+      if scope == :report && !REPORT_TOOLS.include?(name)
+        raise ScopeRefused, "#{name} is not open to the daily report's token (MCP_REPORT_TOKEN: #{REPORT_TOOLS.join(', ')})"
+      end
+      raise ScopeRefused, "#{name}: no such tool" if scope == :operator && board_tool?(name)
+    end
+
+    def tool_error(id, e) = result(id, content: [{ type: "text", text: "error: #{e.message}" }], isError: true)
 
     def call_tool(name, a)
       case name

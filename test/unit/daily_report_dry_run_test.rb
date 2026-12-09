@@ -45,7 +45,7 @@ class DailyReportDryRunTest < Minitest::Test
                                   "window_days" => 7, "reap_protect" => [], "auth" => { "provider" => "none" },
                                   "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY,
                                   "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS,
-                                  "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
+                                  "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS, "mcp_calls" => MCP_CALLS_SETTINGS,
                                   "launch" => LAUNCH_CLAUDE)
     Busyyaks::Scanner.new(config, store).run
   end

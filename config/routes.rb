@@ -25,6 +25,8 @@ module Busyyaks
     get "/api/today", to: "api.today"
     get "/api/search", to: "api.search"
     get "/api/icons/*slug", to: "api.icons"
+    get "/api/mcp_calls", to: "api.mcp_calls.index"           # the MCP call log (card 823)
+    get "/api/mcp_calls/summary", to: "api.mcp_calls.summary" # its window in figures (card 823)
     get "/api/projects", to: "api.projects.index"
     get "/api/projects/*slug/board/rev", to: "api.board.rev"   # live updates: poll, refetch on change
     get "/api/projects/*slug/board/live", to: "api.board.live" # the working glow: what its agent sessions do

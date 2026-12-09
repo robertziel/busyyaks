@@ -10,7 +10,7 @@ class ConfigTest < Minitest::Test
          "author_emails" => ["Me@x.io"], "window_days" => 7, "reap_protect" => [], "auth" => { "provider" => "none" },
          "agents" => { "collector" => "none" },
          "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS,
-         "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS,
+         "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS, "mcp_calls" => MCP_CALLS_SETTINGS,
          "launch" => LAUNCH_CLAUDE, }.freeze
 
   def test_valid = assert_equal ["me@x.io"], Busyyaks::Config.new(OK).author_emails
@@ -19,6 +19,19 @@ class ConfigTest < Minitest::Test
   def test_a_dictation_block_is_refused_naming_the_move
     e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.merge("dictation" => "none")) }
     assert_match(%r{dictation moved to the database: Settings → Dictation edits it.*bin/dictation-settings import}, e.message)
+  end
+
+  # How long the MCP call log keeps a row is stated, 1..3650 days, no default
+  def test_mcp_calls_is_required_with_a_retention_in_days
+    assert_equal 30, Busyyaks::Config.new(OK).mcp_calls_retention_days
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.except("mcp_calls")) }
+    assert_match(/missing keys: mcp_calls/, e.message)
+    [nil, 30, {}, { "retention_days" => 0 }, { "retention_days" => 3651 }, { "retention_days" => "30" },
+     { "retention_days" => 1.5 }, { "retention_days" => 30, "x" => 1 },].each do |bad|
+      e = assert_raises(Busyyaks::Config::Invalid, bad.inspect) { Busyyaks::Config.new(OK.merge("mcp_calls" => bad)) }
+      assert_match(/\Amcp_calls/, e.message)
+    end
+    [1, 3650].each { |ok| assert_equal ok, Busyyaks::Config.new(OK.merge("mcp_calls" => { "retention_days" => ok })).mcp_calls_retention_days }
   end
 
   # The skills bin/launcher hands each session are stated — limits, project skills, the deployment's dir

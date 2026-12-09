@@ -23,6 +23,7 @@ TERMINAL_DENY = { "public_host" => "deny", "max_open" => 4 }.freeze
 SKILLS_SETTINGS = { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil }.freeze
 UPDATES_SETTINGS = { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags",
                      "check_minutes" => 60, }.freeze
+MCP_CALLS_SETTINGS = { "retention_days" => 30 }.freeze
 CI_SETTINGS = { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } }.freeze
 
 # The agent settings the suite runs on (test/fixtures/agents.yml: two launchers) as the newest revision — written once
@@ -64,7 +65,7 @@ module DBReset
        board_labels card_activity cards projects commits reports notes scans daily gh_users gh_follows gh_repos gh_stars
        gh_pages gh_runs gh_events gh_pr_checks gh_pr_states ci_watches gh_merged_prs gh_pr_runs
        setup_completions gh_pollers workflow_files dictation_settings session_roles project_models
-       terminal_settings github_bot_requests].each { |t| db[t].delete }
+       terminal_settings github_bot_requests mcp_calls].each { |t| db[t].delete }
     # the projects' boards go; the TEMPLATE board (project_slug "", seeded by the migration) stays — every project is
     # instantiated from it
     %i[board_transitions board_columns boards].each { |t| db[t].exclude(project_slug: "").delete }

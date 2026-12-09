@@ -1,6 +1,6 @@
 // The settings cog at the right end of the header: a menu with the signed-in account, Agents & launchers (/settings),
 // Agent rules (/settings/agent-rules: busyyaks's own skills layers, every global markdown a launched session gets),
-// Daily report (/settings/daily-report), Runtime (/settings/runtime), Dictation (/settings/dictation; card 634), Git hosts (/settings/git-hosts), Shortcuts (/settings/shortcuts),
+// Daily report (/settings/daily-report), Runtime (/settings/runtime), MCP activity (/settings/mcp-activity), Dictation (/settings/dictation; card 634), Git hosts (/settings/git-hosts), Shortcuts (/settings/shortcuts),
 // Updates (/settings/updates; card 536: a dot on the cog + the link's tag while an update is available),
 // the hello screen (/hello),
 // the skin and Sign out.
@@ -116,6 +116,9 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         </Link>
         <Link className="settings-link" to="/settings/runtime">
           {t("settings.runtime")}
+        </Link>
+        <Link className="settings-link" to="/settings/mcp-activity">
+          {t("settings.mcpActivity")}
         </Link>
         <Link className="settings-link" to="/settings/git-hosts">
           {t("settings.gitHosts")}

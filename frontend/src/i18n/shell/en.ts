@@ -31,6 +31,7 @@ export const en = {
   "settings.dailyReport": "Daily report",
   "settings.appearance": "Appearance",
   "settings.runtime": "Runtime",
+  "settings.mcpActivity": "MCP activity",
   "settings.gitHosts": "Git hosts",
   "settings.terminal": "Terminal",
   "settings.install": "Install",
