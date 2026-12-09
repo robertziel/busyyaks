@@ -39,6 +39,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_PARKED = 20_261_225_613_000 # the last migration before v19 (parked exits are the operator's)
   BEFORE_GATEWAY_CONTEXT = 20_261_231_752_100 # the last migration before the daily report's context from the gateway
   BEFORE_AGENT_MODELS = 20_261_229_675_000 # the last migration before the models per harness
+  BEFORE_IMPLEMENT = 20_261_231_798_000 # the last migration before the implement subagent role
 
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
   # <POSTGRES_DB>_mig created on the same server (the CI role has CREATEDB) and dropped after each test.
@@ -414,7 +415,7 @@ class MigrationsTest < Minitest::Test
     fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
     old = fixture.except("subagents").merge("launchers" => fixture["launchers"].map { |l| l.except("models") })
     @db[:agent_settings].insert(doc: JSON.generate(old), author: "op", created_at: 1)
-    migrate
+    migrate(BEFORE_IMPLEMENT) # the implement role stacks a revision on top: its own test
     assert @db.table_exists?(:project_models)
     newest = @db[:agent_settings].reverse(:id).first
     assert_equal "migration 20261230744000 (models per harness: launcher models + subagents)", newest[:author]
@@ -434,8 +435,47 @@ class MigrationsTest < Minitest::Test
     # a newest revision that has the keys already (a fresh install's template): up writes nothing
     @db[:agent_settings].insert(doc: JSON.generate(fixture), author: "op", created_at: 4)
     n = @db[:agent_settings].count
-    migrate
+    migrate(BEFORE_IMPLEMENT)
     assert_equal n, @db[:agent_settings].count, "a revision with the model keys is left alone: no new row"
+  end
+
+  # the worker's skill names the implement role — the newest revision gets it as a NEW revision, its model null
+  # on every launcher (a launch is refused naming it until the operator sets it); a revision that has it (the
+  # template) or no subagents at all is left alone; the rollback brings the old one back while nothing came after
+  def test_the_implement_subagent_is_added_unset_as_a_new_revision
+    migrate(BEFORE_IMPLEMENT)
+    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
+    old = fixture.merge("subagents" => fixture["subagents"].reject { |s| s["key"] == "implement" })
+    @db[:agent_settings].insert(doc: JSON.generate(old), author: "op", created_at: 1)
+    migrate
+    newest = @db[:agent_settings].reverse(:id).first
+    assert_equal "migration 20261231815000 (subagent role: implement)", newest[:author]
+    doc = JSON.parse(newest[:doc])
+    assert_equal old["subagents"] + [{ "key" => "implement", "model" => { "fullclaude" => nil, "localclaude" => nil } }],
+                 doc["subagents"]
+    assert_equal old.except("subagents"), doc.except("subagents"), "nothing else changes"
+    later = @db[:agent_settings].insert(doc: newest[:doc], author: "op", created_at: 3)
+    e = assert_raises(StandardError) { migrate(BEFORE_IMPLEMENT) }
+    assert_match(/rollback refused: 1 agent settings revision\(s\) saved after migration 20261231815000/, e.message)
+    @db[:agent_settings].where(id: later).delete
+    migrate(BEFORE_IMPLEMENT)
+    back = @db[:agent_settings].reverse(:id).first
+    assert_equal ["migration 20261231815000 (subagent role: implement) rollback", old],
+                 [back[:author], JSON.parse(back[:doc])]
+    # a newest revision that has the role already (a fresh install's template): up writes nothing
+    @db[:agent_settings].insert(doc: JSON.generate(fixture), author: "op", created_at: 4)
+    n = @db[:agent_settings].count
+    migrate
+    assert_equal n, @db[:agent_settings].count, "a revision with the role is left alone: no new row"
+  end
+
+  def test_a_revision_without_subagents_gets_no_implement_role
+    migrate(BEFORE_IMPLEMENT)
+    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
+    @db[:agent_settings].insert(doc: JSON.generate(fixture.except("subagents")), author: "op", created_at: 1)
+    migrate
+    refute_includes @db[:agent_settings].select_map(:author), "migration 20261231815000 (subagent role: implement)",
+                    "no subagents (before the models-per-harness step): left alone"
   end
 
   # 2026-11-25, the operator: "what's sub team? where is lead?" — the lead's rules were titled "Launch" (its label was

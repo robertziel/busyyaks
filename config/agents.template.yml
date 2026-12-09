@@ -116,3 +116,4 @@ subagents:
   - { key: design, model: { claude: sonnet } }
   - { key: audit, model: { claude: sonnet } }
   - { key: supervisor, model: { claude: haiku } }
+  - { key: implement, model: { claude: sonnet } }   # writes the code from the worker's plan

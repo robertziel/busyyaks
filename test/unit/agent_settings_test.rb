@@ -365,7 +365,7 @@ class AgentSettingsTest < Minitest::Test
     layer = Busyyaks::Skills.busyyaks!(root, types: S.template["agent_types"].map { _1["key"] },
                                              settings: Busyyaks::Skills.settings!(SKILLS_SETTINGS)).first
     briefs = layer.skills.to_h { [_1.name, _1] }
-    assert_equal %w[critic design github-reviewer qa reviewer security], briefs.keys.sort
+    assert_equal %w[critic design github-reviewer implement qa reviewer security], briefs.keys.sort
     # the subagents' briefs are the worker's to dispatch; github-reviewer is a session's own brief (github_bots)
     briefs.except("github-reviewer").each_value { |b| assert_match(/\A(the worker|the worker, )/, b.dispatch, b.name) }
     assert_match(/\Athe session of github_bots.reviewer.type/, briefs["github-reviewer"].dispatch)

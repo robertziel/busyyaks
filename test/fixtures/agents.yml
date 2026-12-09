@@ -76,3 +76,4 @@ subagents:
   - { key: design, model: { fullclaude: sonnet, localclaude: gw-small } }
   - { key: audit, model: { fullclaude: sonnet, localclaude: gw-small } }
   - { key: supervisor, model: { fullclaude: haiku, localclaude: gw-small } }
+  - { key: implement, model: { fullclaude: sonnet, localclaude: gw-small } }

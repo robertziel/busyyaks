@@ -37,6 +37,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A worker session plans and a subagent writes the code: the worker writes the plan, then hands it to one `implement` subagent per card (new on-demand skill `implement`), which writes the code, tests and docs, runs the checks in Docker and commits; every later fix goes to the same subagent. Upgrading adds the `implement` role with no model: set it on Settings → Agents & launchers → Subagent models before the next launch (docs/DEPLOY.md).
 - An agent type left unset on a launcher whose harness picks its own (`claude_code`, `hermes`, `codex`, `pi` — the engine passes no model flag and the harness starts its live default) launches the harness's own pick instead of being refused. A subagent role still runs an id pinned on Settings → Agents & launchers (each skill writes that role's id), and an opencode type still needs a model (its host hands the model to the per-run config). Clear the type's model chip on the page to run the harness's own default, or pin an id to force one.
 - `bin/setup` writes the host paths itself — `LAUNCHER_RUN_DIR` (`~/.local/state/busyyaks/run`) and
   `GIT_EXCLUDES_FILE` (git's own global ignore file, created empty when missing) — where `.env` leaves them empty;
