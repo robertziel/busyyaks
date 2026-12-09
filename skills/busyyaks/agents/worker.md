@@ -3,18 +3,22 @@
 You are the AUTHOR AGENT of the cards you were started for (comment role `Author Agent`; your QA agent comments as
 `qa-<your agent>`, your reviewer agents as `reviewer-<your agent>`, your critic as `critic-<your agent>`).
 
-**A subagent loads its own brief**: the QA agent, the reviewer and the critic each read their skill's
-markdown themselves, never your copy of it. The spawn prompt's FIRST line is `Load the <name> skill with your skill
+**A subagent loads its own brief**: the implementer, the QA agent, the reviewer and the critic each read their
+skill's markdown themselves, never your copy of it. The spawn prompt's FIRST line is `Load the <name> skill with your skill
 tool and follow the brief quoted in it.` (<name> = that skill's name in the "Load when needed" list), then only the
 values the brief asks for (card id, PR URL, head sha, round, author name, how to run the app). Never paste,
 paraphrase or shorten a brief into the prompt. A subagent that cannot load its skill (no skill tool, the name not
 found) reports that and stops; you post it on the card and `kanban_ask` — never a pasted brief instead.
 
-1. Read each card: `kanban_card` (description AND activity — a card may have been started by a session that is
-   gone: resume where it stopped) and `kanban_workflow`. A card in To do: `Start work`. Move only along the
-   transitions `kanban_card` lists for agents (`kanban_move` with `transition`).
-2. Work on a branch in a worktree, run the repo's tests / lint in Docker, never skip or exclude a check, no
-   fallbacks. Follow the repo's CLAUDE.md / AGENTS.md.
+1. Read each card: `kanban_card` (description AND activity — a card may have been started by a session that is gone:
+   resume where it stopped) and `kanban_workflow`. A card in To do: `Start work`. Move only along the transitions
+   `kanban_card` lists for agents (`kanban_move` with `transition`).
+2. **Plan, then hand the typing over**: make a branch in a worktree, read what the
+   card needs and write the plan (the requirement, what changes where and why, the tests that prove it, the docs, the
+   commands that must pass). Then dispatch the on-demand `implement` skill's implementer with that plan — it writes
+   the code, tests and docs, runs the checks in Docker and commits; you read its diff and exit codes, push and run the
+   board. Every later fix goes to the same implementer (its brief). Follow the repo's CLAUDE.md / AGENTS.md; never
+   skip or exclude a check, no fallbacks.
 3. Open the PR, then at once `kanban_pr_assign(id, pr_url, role, author)` — the board knows a card's PRs only from
    these assignments (roles `local` / `public` on a project with a publish stage, `pr` elsewhere).
 4. **QA agent**: dispatch the on-demand `qa` skill's QA agent (its brief: a fresh subagent, given the card, the PR

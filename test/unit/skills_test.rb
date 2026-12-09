@@ -74,7 +74,7 @@ class SkillsTest < Minitest::Test
     assert_equal "core", own.core.name
     # + the preset types' briefs (config/agent_presets.yml), staged once a deployment adds the type
     assert_equal %w[copywriter lead researcher team worker], own.agents.keys.sort
-    assert_equal %w[critic design github-reviewer qa reviewer security], own.skills.map(&:name)
+    assert_equal %w[critic design github-reviewer implement qa reviewer security], own.skills.map(&:name)
     TYPES.each { |t| S.check_selection!(S.select(layers, t), SET) }
     assert_empty S.select(layers, "plain").parts, "plain = core alone"
   end
@@ -89,6 +89,20 @@ class SkillsTest < Minitest::Test
     assert_includes lead, "`dispatch.idle_workers`"
     assert_match(/Backlog cards are never yours to hand\s+out: only the operator moves them on/, lead)
     refute_match(/never owns or works a card itself/, lead, "the old wording (it owns, for routing) is gone")
+  end
+
+  # the worker plans and hands the typing to ONE implement subagent per card (its role's model, written at
+  # launch), continued for every later fix; the implementer never pushes or touches the board
+  def test_the_worker_plans_and_one_implementer_per_card_writes_the_code
+    worker = File.read(File.join(ROOT, "skills/busyyaks/agents/worker.md"))
+    assert_match(/\*\*Plan, then hand the typing over\*\*/, worker)
+    assert_match(/dispatch the on-demand `implement` skill's implementer with that plan/, worker)
+    brief = File.read(File.join(ROOT, "skills/busyyaks/implement/SKILL.md"))
+    assert_match(/ONE subagent per card with \{\{model_arg:implement\}\},\s+`name: "implement-<card id>"`/, brief)
+    assert_match(/CONTINUES that same\s+implementer with `SendMessage`/, brief)
+    assert_match(/Never push, never open or edit a PR, never move, comment on or claim a card/, brief)
+    staged = Busyyaks::AgentModels.render(brief, { "implement" => "sonnet" })
+    assert_match(/with `model: "sonnet"`,\s+`name: "implement-<card id>"`/, staged)
   end
 
   # busyyaks's own repo layer (.busyyaks/skills, committed): only additions for agent types, nothing replaced

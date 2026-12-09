@@ -34,7 +34,7 @@ class ProjectModelsTest < Minitest::Test
     assert_equal({ "fullclaude" => "opus", "localclaude" => "gw-large" }, body[:global]["types"]["worker"])
     assert_equal({ "fullclaude" => %w[opus sonnet haiku], "localclaude" => %w[gw-large gw-small] }, body[:harnesses])
     assert_equal %w[lead worker team plain], body[:types].map { _1[:key] }
-    assert_equal %w[qa reviewer critic security design audit supervisor], body[:subagents]
+    assert_equal %w[qa reviewer critic security design audit supervisor implement], body[:subagents]
     assert_equal [404, { error: "no project nope" }], API.show("nope", db: db)
   end
 

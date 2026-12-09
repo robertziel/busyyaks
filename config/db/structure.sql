@@ -652,4 +652,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231752200_daily_report_context_from_gateway.rb'),
 ('20261231763000_appearance_aurora_default.rb'),
 ('20261231777000_terminal_settings.rb'),
-('20261231798000_github_bot_requests.rb');
+('20261231798000_github_bot_requests.rb'),
+('20261231815000_implement_subagent.rb');

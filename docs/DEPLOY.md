@@ -230,7 +230,7 @@ backed by a self-hosted model server, and `hermes` are different harnesses with 
 |---|---|---|---|
 | a launcher's model ids | `launchers[].models` (the ids that harness runs) | Settings → Agents & launchers → Launchers | `bin/model-settings show \| import` |
 | global, per agent type | `agent_types[].model` = `{launcher: id \| null}` | the type's drawer — the chip names the harness default when unset | same |
-| global, per subagent | `subagents[]` = `{key, model: {launcher: id}}` (qa, reviewer, critic, security, design, audit, supervisor) | Settings → Agents & launchers → Subagent models | same |
+| global, per subagent | `subagents[]` = `{key, model: {launcher: id}}` (qa, reviewer, critic, security, design, audit, supervisor, implement) | Settings → Agents & launchers → Subagent models | same |
 | per project | table `project_models` (revisions; newest = current) — only the pairs it overrides, always an id | a project's Settings tab → Models (Clear = back to global) | `bin/model-settings show \| import --project <slug>` |
 
 - Effective model = the project's override, else the global one. `bin/launcher` passes it (`--model` / `-m`) when set, and writes
@@ -263,6 +263,10 @@ backed by a self-hosted model server, and `hermes` are different harnesses with 
   `types` and `subagents`: one that lacks any is refused); or set them on the Settings page.
   Rollback: the migration's `down` restores the previous agent-settings revision (refused once a later one exists) and
   drops `project_models`.
+- **Upgrading to the implement role**: the migration adds the `implement` role (the subagent that writes the code from the
+  worker's plan) with no model — every launch is refused, naming it, until it is set: Settings → Agents & launchers →
+  Subagent models (the template: Sonnet), or `bin/model-settings import` as above. Rollback: its `down` restores the
+  previous revision while nothing was saved after it.
 
 ### Comment metrics
 
