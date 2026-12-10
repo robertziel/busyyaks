@@ -235,6 +235,27 @@ Known limits:
   the box to ask). coi leaves empty `.claude/` and `.codex/` placeholders in the repo (untracked). After the agent
   exits, its pane is a shell on the host, as you.
 
+### Sandbox options
+
+`launch.sandbox` in `config/busyyaks.yml` is a required key with exactly two accepted values:
+
+| option | `launch.sandbox` | where sessions run | chosen by |
+|---|---|---|---|
+| none | `null` | on this host, as you | `install.sh --no-sandbox` / `bin/setup --no-sandbox`, or by hand: set `null`, restart the launcher (off is host-only) |
+| coi (default) | `{ kind: coi, coi: coi, incus: incus, incus_project: default, profile: busyyaks }` | one [coi](https://github.com/coipond/coi) container per session | `install.sh` / `yaks sandbox setup`; or from the web (`/hello` Sandbox step, Settings → Agents & launchers) |
+
+The `coi` keys, all required:
+
+| key | value |
+|---|---|
+| `kind` | `coi` |
+| `coi`, `incus` | the program: `coi` / `incus` on `PATH`, or an absolute path to a program of that name |
+| `incus_project` | the Incus project the containers are made in |
+| `profile` | the coi profile (`~/.coi/profiles/<name>/config.toml`, installed from `deploy/coi/profile.example.toml`) |
+
+Any other value, an unknown or missing key, a `kind` other than `coi`, or a missing `launch.sandbox` stops boot
+naming it. Details: [docs/DEPLOY.md § Sandbox](docs/DEPLOY.md#sandbox-launchsandbox-each-session-in-its-own-coi-container).
+
 ---
 
 ## Install
@@ -251,7 +272,7 @@ curl -fsSL https://raw.githubusercontent.com/robertziel/busyyaks/main/install.sh
 | 1 | the release's source → `~/.local/share/busyyaks` (`--dir`), at the latest release (`--version`) |
 | 2 | `libexec/busyyaks` (launcher, collector, `yaks`: one executable with its own Ruby) + `libexec/tmux` (static), checked against the release's `SHA256SUMS` |
 | 3 | `bin/setup --projects-root …`: secrets, host paths — nothing left to fill; `launch.tmux` = the bundled tmux |
-| 3b | `yaks sandbox setup`: the host ready for `launch.sandbox: coi` ([Isolation and security](#isolation-and-security)) — may ask for sudo, stops the install when a check cannot pass; `--no-sandbox` = sessions on this host instead |
+| 3b | `yaks sandbox setup`: the host ready for `launch.sandbox: coi` ([Sandbox options](#sandbox-options)) — may ask for sudo, stops the install when a check cannot pass; `--no-sandbox` = sessions on this host instead |
 | 4 | `docker compose up` (the image builds here, a few minutes the first time) |
 | 5 | the collector + launcher as systemd user units, `~/.local/bin/yaks` |
 
@@ -829,7 +850,7 @@ A deployment is configuration, never code. One place per value; an unknown or mi
 | File | Holds |
 |---|---|
 | `.env` (from [`.env.example`](.env.example)) | edited on **Settings → Install** once the dashboard runs (the launcher checks, applies and rolls back; secrets only rotated). Wiring and secrets: ports, `PROJECTS_ROOT`, the host user the containers run as (`HOST_UID`/`HOST_GID`), timezone, session secret, `MCP_TOKEN`, GitHub login and token, attachment limits (the services' timing is Settings → Runtime, in the database). Compose uses `${VAR:?}`, so a missing value stops it. |
-| `config/busyyaks.yml` (from [`config/busyyaks.example.yml`](config/busyyaks.example.yml)) | repo roots and search depth, your remotes and author emails, the history window, `reap_protect` (sessions "Clear idle" never stops), `auth` ([Sign-in](#sign-in)), `agents` ([Agent sessions](#agent-sessions)), optional `engines:` and `daily_report_runners` (the runners Settings → Daily report may pick; a bad one stops the scanner and github services at boot and fails the `daily_report_config` tool). |
+| `config/busyyaks.yml` (from [`config/busyyaks.example.yml`](config/busyyaks.example.yml)) | repo roots and search depth, your remotes and author emails, the history window, `reap_protect` (sessions "Clear idle" never stops), `auth` ([Sign-in](#sign-in)), `agents` ([Agent sessions](#agent-sessions)), `launch.sandbox` ([Sandbox options](#sandbox-options)), optional `engines:` and `daily_report_runners` (the runners Settings → Daily report may pick; a bad one stops the scanner and github services at boot and fails the `daily_report_config` tool). |
 | `config/engines.yml` (committed) | the coding-agent engine names a collector reports → sidebar label + behaviour family (`claude` · `hermes`); `engines:` in `config/busyyaks.yml` adds or relabels. |
 | `config/kanban.yml` (from [`config/kanban.example.yml`](config/kanban.example.yml); the file `KANBAN_CONFIG` names) | the kanban module's host settings: concurrency caps, theme, the handoff / approval gates, the review loop. Not the launchers and agent types: they are rows in the database, edited on **Settings → Agents & launchers** (the header's cog). |
 | Settings → Agents & launchers (`/settings`; repo default [`config/agents.template.yml`](config/agents.template.yml)) | the launchers (the commands that start an agent session: kind `claude_code`, `hermes`, `codex`, `opencode` or `pi`, command, args, via shell) and the agent types (their launchers, model per launcher, prompt, caps), plus each launcher's model ids and the model every subagent role (qa, reviewer, critic, …) runs on it; a project's Settings tab → Models overrides any of them for that board (`bin/model-settings`, [docs/DEPLOY.md](docs/DEPLOY.md#models-per-harness)). Every save is a new revision (history kept). A launcher is one of the invocations on `config/busyyaks.yml` `launch.commands`, **the host allowlist** (each a whole `{kind, command, args, via_shell}`): the page offers only those, and anything else is refused when saved and again by `bin/launcher` when it starts — no dashboard user can add an argument the host did not list. The fresh database runs plain `claude` in Claude Code's default permission mode (a permission prompt becomes a question on the card). |
