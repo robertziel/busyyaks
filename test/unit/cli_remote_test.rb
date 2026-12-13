@@ -62,6 +62,7 @@ class CliRemoteTest < Minitest::Test
   end
 
   def teardown
+    @held&.each(&:close)
     FileUtils.rm_rf(@home)
   end
 
@@ -80,9 +81,20 @@ class CliRemoteTest < Minitest::Test
     [JSON.generate(host: host, web_port: web, mcp_host: "127.0.0.1", mcp_port: mcp), "", 0]
   end
 
+  # a port the test keeps bound (released, another process could take it before the connect probes it);
+  # connect's probe is stubbed where it is not under test (test_connect_refuses_a_taken_forward_port runs it)
   def free_port
     s = TCPServer.new("127.0.0.1", 0)
-    s.addr[1].tap { s.close }
+    (@held ||= []) << s
+    s.addr[1]
+  end
+
+  def without_port_probe
+    probe = CLI::Remote.method(:free!)
+    CLI::Remote.define_singleton_method(:free!) { |*| nil }
+    yield
+  ensure
+    CLI::Remote.define_singleton_method(:free!, probe)
   end
 
   # --- add / list / remove -----------------------------------------------------------------------------------------
@@ -149,7 +161,7 @@ class CliRemoteTest < Minitest::Test
     yaks("remote", "add", "box")
     web = free_port
     @runner = FakeRunner.new(answer: ports_answer(web: web))
-    code, out, = yaks("remote", "connect", "box")
+    code, out, = without_port_probe { yaks("remote", "connect", "box") }
     assert_equal 0, code
     assert_includes out, "srv (box): http://127.0.0.1:#{web}/?remote=srv"
     assert_equal [[:capture_all, %w[ssh -T -o BatchMode=yes -o ConnectTimeout=10 box -- yaks env --ports]],
@@ -162,7 +174,7 @@ class CliRemoteTest < Minitest::Test
     web = free_port
     mcp = free_port
     @runner = FakeRunner.new(answer: ports_answer(web: web, mcp: mcp))
-    code, out, = yaks("remote", "connect", "box", "--mcp")
+    code, out, = without_port_probe { yaks("remote", "connect", "box", "--mcp") }
     assert_equal 0, code
     assert_includes @runner.calls.last[1], "127.0.0.1:#{mcp}:127.0.0.1:#{mcp}"
     assert_includes out, %(claude mcp add --transport http --scope local busyyaks-srv "http://127.0.0.1:#{mcp}/mcp" ) +

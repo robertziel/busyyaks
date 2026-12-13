@@ -19,6 +19,10 @@ class CliChooserTest < Minitest::Test
   CLI = Busyyaks::CLI
   ROOT = File.expand_path("../..", __dir__)
 
+  # ports handed out by free_port stay bound by the test until a forward takes them over: a released port can be bound
+  # by another process on a busy host before it is used (the TOCTOU the "is taken" probe of Remote.free! trips on)
+  RESERVED = {}
+
   # spawn: the browser → a finished child, its argv kept; the ports probe (ssh … yaks env --ports) → the answer on its
   # out/err pipes and a child that exits with its status after `delay`; the forward (ssh -N) → a sleeping child in its
   # own group, plus (forward:) a listener on the forwarded port that answers /up 200 while the child lives
@@ -62,7 +66,7 @@ class CliChooserTest < Minitest::Test
 
     def listen(argv)
       port = Integer(argv[argv.index("-L") + 1].split(":")[1])
-      srv = TCPServer.new("127.0.0.1", port)
+      srv = RESERVED.delete(port) || TCPServer.new("127.0.0.1", port)
       Thread.new do
         loop do
           c = srv.accept
@@ -84,12 +88,18 @@ class CliChooserTest < Minitest::Test
     FileUtils.mkdir_p(File.join(@home, "public/static/fonts"))
     FileUtils.cp_r(File.join(ROOT, "skins"), @home)
     File.write(File.join(@home, "public/static/logo-light.svg"), "<svg/>")
+    @free_probe = CLI::Remote.method(:free!)
+    # the probe (Remote.free!) binds the port to see it is free: it cannot succeed on a port the test keeps
+    # reserved (the real probe runs in test_a_taken_port_fails_the_row_before_a_forward_starts)
+    CLI::Remote.define_singleton_method(:free!) { |*| nil }
     @local = free_port
     File.write(File.join(@home, ".env"), "PUBLIC_HOST=\nWEB_HOST_PORT=#{@local}\n")
     @runner = FakeRunner.new
   end
 
   def teardown
+    CLI::Remote.define_singleton_method(:free!, @free_probe)
+    RESERVED.each_value(&:close).clear
     @server&.stop!
     Wait.join(@thread, "the chooser to end", seconds: 5) if @thread
     @runner.close
@@ -105,7 +115,7 @@ class CliChooserTest < Minitest::Test
 
   def free_port
     s = TCPServer.new("127.0.0.1", 0)
-    s.addr[1].tap { s.close }
+    s.addr[1].tap { RESERVED[_1] = s }
   end
 
   def state_dir = File.join(@home, ".local/state/busyyaks")
@@ -220,7 +230,7 @@ class CliChooserTest < Minitest::Test
   # --- Local, the saved servers ----------------------------------------------------------------------------------
 
   def test_local_comes_first_and_opens_a_window_on_this_checkouts_dashboard
-    up = TCPServer.new("127.0.0.1", @local)
+    up = RESERVED.delete(@local)
     Thread.new do
       loop do
         c = up.accept
@@ -356,6 +366,14 @@ class CliChooserTest < Minitest::Test
     assert process_gone?(@runner.probes.first), "no probe outlives the chooser"
   end
 
+  # pins the harness: a port free_port hands out is held until a forward takes it over, so a port held by
+  # another process cannot change a row's error ("is taken on this machine" instead of the spawn error, the flake of
+  # test_a_spawn_error_fails_the_row_with_its_reason): no other process can bind it in between (a released one could)
+  def test_free_port_keeps_its_port_bound_against_another_process
+    port = free_port
+    assert_raises(Errno::EADDRINUSE) { TCPServer.new("127.0.0.1", port).close }
+  end
+
   def test_a_spawn_error_fails_the_row_with_its_reason
     @runner = FakeRunner.new(answer: ports_json(free_port), spawn_error: Errno::EAGAIN)
     CLI::Remote.add!(ctx, "box")
@@ -365,6 +383,22 @@ class CliChooserTest < Minitest::Test
     failed = event_until(s) { _1["servers"].first["state"] == "failed" }["servers"].first
     assert_equal "Errno::EAGAIN: Resource temporarily unavailable", failed["detail"]
     assert_equal "200", api(cookie, "/api/open", "box").first, "Connect works again"
+  ensure
+    s&.close
+  end
+
+  # the real probe on a port the test holds: the row says the port is taken, and no forward starts
+  def test_a_taken_port_fails_the_row_before_a_forward_starts
+    CLI::Remote.define_singleton_method(:free!, @free_probe)
+    port = free_port
+    @runner = FakeRunner.new(answer: ports_json(port))
+    CLI::Remote.add!(ctx, "box")
+    cookie = sign_in(start)
+    api(cookie, "/api/open", "box")
+    s, = first_event(cookie)
+    failed = event_until(s) { _1["servers"].first["state"] == "failed" }["servers"].first
+    assert_match(/\A127\.0\.0\.1:#{port} is taken on this machine/, failed["detail"])
+    assert_empty @runner.pids
   ensure
     s&.close
   end

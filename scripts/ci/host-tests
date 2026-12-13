@@ -13,6 +13,7 @@ test/unit/deploy_template_test.rb
 test/unit/install_launcher_test.rb
 test/unit/deploy_units_test.rb
 test/unit/collector_test.rb
+test/unit/collector_tmux_runner_test.rb
 test/unit/install_collector_test.rb
 test/integration/collector_test.rb
 test/unit/setup_test.rb
@@ -21,6 +22,7 @@ test/unit/ci_settings_test.rb
 test/unit/skills_test.rb
 test/unit/no_global_skill_test.rb
 test/unit/home_test.rb
+test/unit/host_program_test.rb
 test/unit/install_settings_test.rb
 test/unit/sandbox_test.rb
 test/unit/proc_tree_test.rb

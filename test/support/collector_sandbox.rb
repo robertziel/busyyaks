@@ -29,7 +29,13 @@ module CollectorSandbox
   # the agent settings revision a launch carries (card #277): the suite's
   AGENTS = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
 
-  def sandbox_up!
+  # clock: :driven → the collector's Busyyaks::Clock.monotonic (the one thing its tmux deadline reads) stands still
+  # until the test calls pass_the_deadline!, which moves it 1000 s forward (see driven_clock!: a preload file, so the
+  # packaged binary loads it too), each call 1000 s further, never back: only a call the test has seen hang can reach
+  # its deadline, whatever the host's load. The launcher keeps the real clock.
+  def sandbox_up!(clock: :real)
+    @driven_clock = clock == :driven
+    @jumps = 0
     @base = File.realpath(Dir.mktmpdir("collector-contract", Etc.getpwuid(Process.uid).dir))
     @co = File.join(@base, "checkout")
     @bin = File.join(@base, "bin")
@@ -51,7 +57,9 @@ module CollectorSandbox
     stub("tmux", tmux_stub)
     record_launches
     @env = { "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "TMUX_TMPDIR" => File.join(@base, "tmuxtmp") }
-    @collector = spawn_up("bin/collector", "collector.log", File.join(@coll, "read.sock"))
+    @collector = spawn_up("bin/collector", "collector.log", File.join(@coll, "read.sock"),
+                          @driven_clock ? { "COLLECTOR_CLOCK_FILE" => File.join(@base, "clock-jumps") } : {},
+                          preload: (driven_clock! if @driven_clock))
     @launcher = spawn_up("bin/launcher", "launcher.log", launcher_socket)
   end
 
@@ -71,6 +79,37 @@ module CollectorSandbox
     end
     @tmux_server&.close
     FileUtils.rm_rf(@base) if @base
+  end
+
+  # the collector's monotonic clock reads one fixed value plus 1000 s per jump the file COLLECTOR_CLOCK_FILE counts: it
+  # only ever moves forward
+  def pass_the_deadline!
+    @jumps += 1
+    tmp = File.join(@base, "clock-jumps.tmp") # renamed into place: the collector never reads a half-written count
+    File.write(tmp, @jumps.to_s)
+    File.rename(tmp, File.join(@base, "clock-jumps"))
+  end
+
+  # Writes the preload file (outside the checkout copy, so the packaged binary's embedded lib is untouched) and returns
+  # its path; HostProgram.command loads it with RUBYOPT=-r in the checkout's Ruby and in the binary alike. It loads
+  # BEFORE lib/busyyaks/clock.rb, whose `module_function` defines monotonic on the singleton: the override is
+  # prepended to the singleton class, so it stays in front of that later definition.
+  def driven_clock!
+    path = File.join(@base, "driven_clock.rb")
+    File.write(path, <<~RUBY)
+      module Busyyaks
+        module Clock
+          STOOD = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          singleton_class.prepend(Module.new do
+            def monotonic
+              f = ENV.fetch("COLLECTOR_CLOCK_FILE")
+              STOOD + (File.exist?(f) ? 1000 * File.read(f).to_i : 0)
+            end
+          end)
+        end
+      end
+    RUBY
+    path
   end
 
   def write_sandbox_config
@@ -138,6 +177,8 @@ module CollectorSandbox
     <<~SH
       echo "$*" >> #{b}/tmux.log
       for a; do case "$a" in -S) ;; *) [ -n "$cmd" ] || case "$a" in /*|-*) ;; *) cmd=$a ;; esac ;; esac; done
+      # an ordinary call that takes a while: the file slow-<command> holds its seconds (a host stalling this one call)
+      [ -f #{b}/slow-$cmd ] && sleep "$(cat #{b}/slow-$cmd)"
       case "$cmd" in
         list-panes) [ -f #{b}/fail-list ] && { echo "server exited unexpectedly" >&2; exit 1; }
                     # bin/launcher's own `list-panes -a -F <name>\t<pid>` (launched?): one tab-separated line per session
@@ -170,9 +211,10 @@ module CollectorSandbox
     File.chmod(0o755, File.join(@bin, name))
   end
 
-  def spawn_up(prog, log, sock)
+  def spawn_up(prog, log, sock, env = {}, preload: nil)
     path = File.join(@base, log)
-    pid = Process.spawn(*HostProgram.command(@env, @co, File.basename(prog), base: @base), %i[out err] => [path, "w"])
+    argv = HostProgram.command(@env.merge(env), @co, File.basename(prog), base: @base, preload: preload)
+    pid = Process.spawn(*argv, %i[out err] => [path, "w"])
     Wait.for(-> { "#{prog}'s socket: #{File.read(path)}" }, seconds: BOOT_SECONDS, every: 0.1) do
       flunk "#{prog} exited: #{File.read(path)}" if Process.waitpid(pid, Process::WNOHANG)
       File.socket?(sock) && (UNIXSocket.open(sock) { true } rescue false)
