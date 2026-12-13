@@ -173,34 +173,6 @@ r.values_at("ok", "unsupported", "error")
     assert_match(/send \d+ chars → by_app_lead \(%7\)/, File.read(File.join(@base, "collector.log")))
   end
 
-  # review round 1: a hung tmux is killed at agents.collector.tmux_timeout_seconds and that request answers the error;
-  # the input lock is released, so the next send goes through. Only the collector's calls hang (theirs carry -S; the
-  # launcher's own capture-pane does not)
-  def test_a_hung_tmux_is_an_error_answer_never_a_hang
-    FileUtils.touch(File.join(@base, "hang-capture"))
-    r = launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => "x")
-    assert_equal [false, true], r.values_at("ok", "retry"), r.inspect
-    assert_match(/\Acannot read its screen: tmux did not answer within 2s \(agents.collector.tmux_timeout_seconds\): killed\z/,
-                 r["error"])
-    FileUtils.rm(File.join(@base, "hang-capture"))
-    # a paste that hung and was killed may have typed: outcome unknown, ended (`unsupported`), never resent
-    FileUtils.touch(File.join(@base, "hang-paste"))
-    r = launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => "x")
-    assert_equal [false, true, true], r.values_at("ok", "unsupported", "unconfirmed"), r.inspect
-    assert_match(/\Aoutcome unknown, not resent \(it may have been typed\): the paste failed .*tmux did not answer within 2s/,
-                 r["error"])
-    FileUtils.rm(File.join(@base, "hang-paste"))
-    assert_equal({ "ok" => true }, launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => "y"))
-    # this collector's children only (the flake stage runs copies of this file side by side)
-    hung = Dir.glob("/proc/[0-9]*").select do |d|
-      stat = File.read("#{d}/stat")
-      stat[(stat.rindex(")") + 2)..].split[1].to_i == @collector && File.read("#{d}/cmdline") == "sleep\0" "3001\0"
-    rescue SystemCallError
-      false
-    end
-    assert_empty hung, "the hung tmux calls were killed"
-  end
-
   # a collector that takes the connection and never answers (stopped): the launcher refuses by name at
   # answer_timeout_seconds, never parks
   def test_a_silent_collector_is_refused_by_name
@@ -286,5 +258,76 @@ File.read(log))
     r = launcher("op" => "notify", "session" => "by_app", "socket" => "default", "text" => "assigned: card #5")
     assert_equal [false, true, "session by_app is not running"], r.values_at("ok", "gone", "error"), r.inspect
     refute File.exist?(File.join(@base, "inputs"))
+  end
+end
+
+# The collector's tmux deadline on a driven clock (sandbox_up!(clock: :driven)): it passes only when the test
+# says the call it hung has hung, so a host that stalls an ordinary call for any time cannot make it fire. The clock is a
+# preload file (RUBYOPT=-r), so the packaged binary (scripts/ci/test.sh binary) runs on it as the checkout's Ruby does.
+class CollectorDrivenClockTest < Minitest::Test
+  include CollectorSandbox
+
+  def setup = sandbox_up!(clock: :driven)
+  def teardown = sandbox_down!
+
+  # this collector's `sleep 3001` children (the hung tmux calls; the flake stage runs copies of this file side by side)
+  def hung_children
+    Dir.glob("/proc/[0-9]*").select do |d|
+      stat = File.read("#{d}/stat")
+      stat[(stat.rindex(")") + 2)..].split[1].to_i == @collector && File.read("#{d}/cmdline") == "sleep\0" "3001\0"
+    rescue SystemCallError
+      false
+    end
+  end
+
+  # the deadline passing also kills the snapshot's own ordinary tmux call if one is in flight: that snapshot says so
+  # (its `error`), and a send into a session missing from it is retried — so each notify waits for a snapshot with none
+  def good_snapshot!
+    Wait.for("a snapshot without an error", seconds: BOOT_SECONDS, every: 0.2) do
+      JSON.parse(File.read(File.join(@coll, "sessions.json")))["error"].nil?
+    rescue JSON::ParserError
+      false
+    end
+  end
+
+  # a notify that hangs in tmux: sent from a thread, then the clock jumps past the deadline once the hung child exists
+  def notify_until_its_deadline(text)
+    good_snapshot!
+    th = Thread.new { launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => text) }
+    Wait.for("the hung tmux call", seconds: BOOT_SECONDS) { hung_children.any? }
+    pass_the_deadline!
+    Wait.join(th, "the notify to answer", seconds: BOOT_SECONDS).value
+  end
+
+  # an ordinary send-keys that takes 2.5 s (a host stalling it, past the 2 s deadline) is not a hung call: the clock
+  # has not passed the deadline, so the send goes through
+  def test_a_slow_ordinary_tmux_call_is_not_a_hung_one
+    File.write(File.join(@base, "slow-send-keys"), "2.5")
+    r = launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => "slow")
+    assert_equal({ "ok" => true }, r)
+    assert_equal "slow", File.read(File.join(@base, "pasted"))
+  end
+
+  # review round 1: a hung tmux is killed at agents.collector.tmux_timeout_seconds and that request answers the error;
+  # the input lock is released, so the next send goes through. Only the collector's calls hang (theirs carry -S; the
+  # launcher's own capture-pane does not)
+  def test_a_hung_tmux_is_an_error_answer_never_a_hang
+    FileUtils.touch(File.join(@base, "hang-capture"))
+    r = notify_until_its_deadline("x")
+    assert_equal [false, true], r.values_at("ok", "retry"), r.inspect
+    assert_match(/\Acannot read its screen: tmux did not answer within 2s \(agents.collector.tmux_timeout_seconds\): killed\z/,
+                 r["error"])
+    FileUtils.rm(File.join(@base, "hang-capture"))
+    # a paste that hung and was killed may have typed: outcome unknown, ended (`unsupported`), never resent
+    FileUtils.touch(File.join(@base, "hang-paste"))
+    r = notify_until_its_deadline("x")
+    assert_equal [false, true, true], r.values_at("ok", "unsupported", "unconfirmed"), r.inspect
+    assert_match(/\Aoutcome unknown, not resent \(it may have been typed\): the paste failed .*tmux did not answer within 2s/,
+                 r["error"])
+    FileUtils.rm(File.join(@base, "hang-paste"))
+    good_snapshot!
+    assert_equal({ "ok" => true }, launcher("op" => "notify", "session" => "by_app_lead", "socket" => "default", "text" => "y"))
+    hung = hung_children
+    assert_empty hung, "the hung tmux calls were killed"
   end
 end

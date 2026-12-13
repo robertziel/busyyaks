@@ -78,48 +78,14 @@ if CHECK
 end
 
 PROCFS = Busyyaks::Collector::Procfs.new("/proc")
-# tmux, an argv (no shell), TMUX / TMUX_PANE cleared (a collector started from a pane acts relative to none)
+# tmux, an argv (no shell), TMUX / TMUX_PANE cleared (a collector started from a pane acts relative to none); one call
+# within `seconds` (agents.collector.tmux_timeout_seconds), its own process group, killed whole at the deadline (the wait:
+# Collector::TmuxRunner, decided by Busyyaks::Clock alone)
 TMUX_ENV = { "TMUX" => nil, "TMUX_PANE" => nil }.freeze
-# one tmux call within `seconds` (agents.collector.tmux_timeout_seconds): its own process group, killed whole at the
-# deadline → the timed-out error (that request's answer), never a hung read or a waiter left parked
-def drain(outs, bufs, deadline)
-  until outs.empty?
-    left = deadline - Busyyaks::Clock.monotonic
-    ready = left.positive? ? IO.select(outs, nil, nil, left) : nil
-    return false unless ready
-
-    ready.first.each do |io|
-      chunk = io.read_nonblock(65_536, exception: false)
-      next if chunk == :wait_readable
-
-      chunk.nil? ? outs.delete(io) : bufs[io] << chunk
-    end
-  end
-  true
-end
-
 RUN_TMUX = lambda do |argv, stdin, seconds|
-  deadline = Busyyaks::Clock.monotonic + seconds
+  started = Busyyaks::Clock.monotonic
   Open3.popen3(TMUX_ENV, *argv, pgroup: true) do |i, o, e, t|
-    begin
-      i.write(stdin.to_s)
-    rescue Errno::EPIPE
-      nil # it read no stdin: its answer says why
-    end
-    i.close
-    bufs = { o => String.new(encoding: Encoding::BINARY), e => String.new(encoding: Encoding::BINARY) }
-    done = drain([o, e], bufs, deadline)
-    left = deadline - Busyyaks::Clock.monotonic
-    unless done && left.positive? && t.join(left)
-      begin
-        Process.kill("KILL", -t.pid)
-      rescue Errno::ESRCH
-        nil
-      end
-      next ["", Busyyaks::Collector::Tmux.timed_out(seconds), false]
-    end
-    # tmux writes UTF-8 (a pane's ❯, its box drawing): the bytes as read, as the text they are
-    [bufs[o].force_encoding(Encoding::UTF_8), bufs[e].force_encoding(Encoding::UTF_8), t.value.success?]
+    Busyyaks::Collector::TmuxRunner.collect([i, o, e], t, stdin, started, seconds)
   end
 rescue SystemCallError => e
   ["", "#{Busyyaks::Collector::Tmux::NOT_RUNNABLE} (#{argv.first}: #{e.class})", false]
