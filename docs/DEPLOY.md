@@ -326,6 +326,18 @@ the migration's uses `under` / `standalone` (import a pre-463 revision with `bin
 stays the newest). With no later revision it writes the one from before the migration as the newest again; then it
 drops the three columns.
 
+## Sub-boards: the required `sub_boards` key
+
+`config/kanban.yml` has the required key `sub_boards` (the sub-board's separator, its board template and workflow). **Upgrading:**
+copy the `sub_boards:` block from `config/kanban.example.yml` into your `config/kanban.yml` (or set `sub_boards: null` for no
+sub-boards); without the key the services refuse to boot (`unknown` / missing key, naming it) and the launcher must be
+restarted (`deploy/install-launcher.sh`) to read it. To let a project's cards be split, add a column of type `split` to its
+board in the board editor (after In progress, no agent transition in or out). The migration `20261231830000` adds
+`cards.split_from` and `boards.branch`; its `down` drops them. A repo whose directory name holds the separator (`~`) is refused by
+the scanner (a recorded scan failure naming it, on every scan, with its row left as it was): an already-enrolled repo whose directory name
+holds `~` therefore STOPS being scanned on upgrade until its directory is renamed (`bin/rename-project <old> <new>` moves its rows and its
+sub-boards; it refuses a new slug with the separator).
+
 ## Skins and Appearance (card 752)
 
 - `./custom/` (git-ignored, yours) holds a deployment's own additions; compose mounts it read-only into `web` alone as

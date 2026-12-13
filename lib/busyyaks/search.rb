@@ -94,7 +94,7 @@ module Busyyaks
       hits.sort_by { |c| [score(c[:title], q), -c[:updated_at].to_i] }.map do |c|
         body = c[:title].downcase.include?(q.downcase) ? c[:notes] : (comment_of[c[:id]]&.first&.dig(:body) || c[:notes])
         Item.call(kind: "card", title: c[:title], subtitle: "#{c[:project_slug]} · #{@columns.fetch(c[:column], c[:column])}",
-                  snippet: snippet(body, q), href: "#{path(c[:project_slug])}?tab=board&card=#{c[:id]}", at: c[:updated_at],
+                  snippet: snippet(body, q), href: Kanban.card_path(c[:project_slug], c[:id]), at: c[:updated_at],
                   meta: { id: c[:id], column: c[:column], assignee: c[:assignee], priority: c[:priority] })
       end
     end

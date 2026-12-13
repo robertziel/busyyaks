@@ -733,6 +733,7 @@ board has one; a new project gets a copy of the template. Gates are configured h
 | `gate` | waits for the operator; agents enter only with `kanban_handoff`; its one forward operator exit is an approval step |
 | `done` | exactly one per board; agents enter only from a gate, once approved (a board without a gate: anyone may finish a card), and never leave |
 | `cancelled` | at most one; only the operator moves a card in or out |
+| `split` | at most one; the card waits here while its [sub-board](#sub-boards) runs; entered by splitting, left by the engine (or the operator) — never by an agent |
 
 | Transition `{name, from, to, by}` | |
 |---|---|
@@ -751,6 +752,22 @@ board has one; a new project gets a copy of the template. Gates are configured h
 | operator | the board's **Workflow** button → graph editor: add / rename / retype / delete columns (refused while cards sit in one), connect transitions, reorder, Save · Discard · Reset to template; the layout is automatic (top to bottom) |
 | agents | `kanban_workflow` (read-only: no tool writes a workflow); each card's JSON lists its `transitions` |
 | API | `GET` / `POST` / `DELETE /api/projects/<slug>/workflow` ([`docs/API-kanban.md`](docs/API-kanban.md)) |
+
+### Sub-boards
+
+A card too big for one PR is **split** into a board of its own, `<project>~<card id>` (nested: `<project>~12~34`): its
+worker calls `kanban_split(id, branch, author, tmux_session)` after pushing the card's branch, or the operator presses **Split into
+sub-board** in the card dialog. The card moves to its board's `split` column (**Subtickets**) and waits; the sub-cards
+are created on the sub-board (they start in its Backlog, only the operator prioritises them), run the short workflow in
+`config/kanban.yml` `sub_boards` (Human review → Awaiting merge → Done), and their PRs target that branch, not the
+project's. When every sub-card is done or cancelled the card comes back by itself to the column it was split from and
+its owner is pinged. On the board a split card shows **Subtickets done/total** and a segmented bar; the chip opens the
+sub-board (`/projects/<project>?tab=board&epic=<slug>`). A sub-board belongs to its project: the same repo, sessions,
+PR roles and CI; the project's lead dispatches its sub-cards like any card (`kanban_spawn` stays lead-only).
+
+To use it, give the project's board a column of type `split` (board editor: add a column after In progress, type
+`split`, no agent transition in or out; the template carries none), and keep `sub_boards` in `config/kanban.yml`
+(`config/kanban.example.yml`; `null` = off).
 
 <p align="center">
   <img src="docs/images/workflow.webp" width="720" alt="The Workflow graph editor on busyyaks' own 15-column board, top to bottom: Backlog (parked) → To do (queued) → In progress (working) → Agent review ↔ Author response loops, Local and Public Human review, Deploy check and Awaiting merge gates marked waits for you, Done and Cancelled; each arrow is a named transition such as Start work, Hand over, Approve, Merge (Rework, from every review and gate, is a note on In progress); the column list with each column's type is on the right">

@@ -108,6 +108,69 @@ class KanbanApiTest < Minitest::Test
     assert_equal 0, api(:get, "/api/projects/g/r/board")["on_hold_count"]
   end
 
+  # the project's board gets a split column: the template has none, a board gets one in the board editor
+  def add_split_column
+    shape = JSON.parse(JSON.generate(kb.board_of("g/r").to_h))
+    shape["columns"].insert(3, { "key" => "subtickets", "label" => "Subtickets", "type" => "split" })
+    shape["transitions"] << { "name" => "Move out", "from" => "subtickets", "to" => "*", "by" => "operator" }
+    kb.board_save("g/r", shape, by: "op")
+  end
+
+  # the operator splits a card; the sub-board is a board of the project (links, sessions, PRs are the root's), its
+  # cards open on the project page's sub-board view, and a sub-board of nothing is a 404
+  def test_split_and_the_sub_board_through_the_api
+    add_split_column
+    epic = kb.create(slug: "g/r", title: "epic", by: "op", column: "doing")
+    s = api(:post, "/api/cards/#{epic}/split", branch: "epic/e")
+    assert_equal 200, last_response.status, s.inspect
+    slug = "g/r~#{epic}"
+    assert_equal [slug, "created", "epic/e", "subtickets"], [s["project"], s["state"], s["branch"], s["card"]["column"]]
+    sub = kb.create(slug: slug, title: "part", by: "op", column: "todo")
+    board = api(:get, "/api/projects/#{slug}/board")
+    assert_equal 200, last_response.status, board.inspect
+    assert_equal [slug, epic, "epic/e"], [board["project"], board["epic"]["id"], board["epic"]["branch"]]
+    assert_equal [{ "slug" => "g/r", "epic_id" => nil, "title" => nil }], board["parents"]
+    assert_equal %w[backlog todo doing agent_review author human_review awaiting_merge subtickets done cancelled],
+                 board["columns"].map { |c| c["column"] }
+    assert_equal [sub], board["columns"].flat_map { |c| c["cards"] }.map { |c| c["id"] }
+    parent = api(:get, "/api/projects/g/r/board")["columns"].flat_map { |c| c["cards"] }.find { |c| c["id"] == epic }
+    assert_equal [slug, 1, 0], [parent["sub_board"]["slug"], parent["sub_board"]["total"], parent["sub_board"]["done"]]
+    api(:get, "/api/projects/#{slug}/board/rev") # (presence needs a launcher: test/integration/launch_test.rb)
+    assert_equal 200, last_response.status
+    # a card of the sub-board: its card JSON links the ROOT project's repo, and its page is the sub-board view
+    card = api(:get, "/api/cards/#{sub}")
+    assert_equal 200, last_response.status, card.inspect
+    assert_equal slug, card["card"]["project"]
+    assert_equal "/projects/g/r?tab=board&epic=#{ERB::Util.url_encode(slug)}&card=#{sub}", Busyyaks::Kanban.card_path(slug, sub)
+    assert_a_sub_card_waiting_for_the_operator_is_on_the_waiting_list(slug, sub)
+    assert_equal 404, (api(:get, "/api/projects/g/r~999/board") && last_response.status)
+    assert_equal 404, (api(:get, "/api/projects/zz~#{epic}/board") && last_response.status)
+  end
+
+  # a sub-card in its gate waits for the operator like any card: on the waiting list under its own slug and counted
+  def assert_a_sub_card_waiting_for_the_operator_is_on_the_waiting_list(slug, sub)
+    kb.move(sub, column: "human_review", by: "op")
+    waiting = api(:get, "/api/waiting")
+    assert_equal 200, last_response.status, waiting.inspect
+    group = waiting["projects"].find { |g| g["slug"] == slug }
+    assert_equal [sub], group["cards"].map { |c| c["id"] }
+    assert_equal waiting["total"], waiting["projects"].sum { |g| g["count"] }
+  end
+
+  def test_split_refusals_are_json_errors
+    epic = kb.create(slug: "g/r", title: "no split column", by: "op", column: "doing")
+    api(:post, "/api/cards/#{epic}/split", branch: "b")
+    assert_equal 422, last_response.status
+    assert_match(/no split column/, JSON.parse(last_response.body)["error"])
+    add_split_column
+    api(:post, "/api/cards/#{epic}/split", branch: "a b")
+    assert_equal 422, last_response.status
+    api(:post, "/api/cards/#{epic}/split", branch: "b", extra: 1)
+    assert_equal 422, last_response.status
+    api(:post, "/api/cards/99999/split", branch: "b")
+    assert_equal 404, last_response.status
+  end
+
   def test_refusals_are_json_errors
     id = kb.create(slug: "g/r", title: "x", by: "op")
     assert_match(/column must be one of/, api(:post, "/api/cards/#{id}/move", column: "done")["error"])
@@ -470,7 +533,7 @@ ans.values_at("body", "author")
     assert_equal [200, tpl["columns"], tpl["transitions"], "busyyaks"],
                  [last_response.status, j["columns"], j["transitions"], j["updated_by"]]
     assert_equal %w[human_check ready], j["rules"]["waiting"]
-    assert_equal 7, j["types"].size
+    assert_equal 8, j["types"].size
     db = Hanami.app["db.gateway"].connection
     assert_equal 1, db[:boards].where(project_slug: "g/r").count
     strict = strict_shape(tpl)

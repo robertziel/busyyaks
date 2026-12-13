@@ -91,6 +91,44 @@ class CiChecksApprovalTest < Minitest::Test
     assert_equal "card ##{@id}: the public PR o/r's base branch is not known: guard.publicBase is not set", e.message
   end
 
+  # a sub-board's PR targets the sub-board's branch (boards.branch), whatever side or enrolment: on its own repo's
+  # base it is refused, on the epic branch it is approved
+  def test_a_sub_board_cards_pr_must_be_based_on_the_epic_branch
+    @port = CK::Port.new(db: @conn, projects: ->(s) { @conn[:projects].where(slug: s).first },
+                         approvals: ->(s) { CK.steps(@kb.board_of(s)) }, launcher: @launcher, sub_branch: ->(_) { "epic/x" },
+                         stale_after: 180, wanted_for: 600, clock: -> { @now })
+    row = local_gate(PR) # based on `local`, the enrolment's branch
+    assert_equal "the local PR #112 is based on local, not epic/x", row[:reason]
+    assert_equal "blocked", row[:state]
+    @http.pulls = [PR.merge("base" => { "ref" => "epic/x" })]
+    @poller.run
+    assert_equal "success", @port.approval_checks(@kb.card(@id), LOCAL_STEP)[:state]
+    # not enrolled: the card's `pr` PR is held to the epic branch too, where any base passed before
+    @conn[:projects].where(slug: "o-r").update(local_mode: nil)
+    assign!("pr", "https://github.com/o/r/pull/112")
+    @http.pulls = [PR]
+    2.times { @port.approval_checks(@kb.card(@id), LOCAL_STEP); @poller.run }
+    assert_equal "the PR #112 is based on local, not epic/x", @port.approval_checks(@kb.card(@id), LOCAL_STEP)[:reason]
+  end
+
+  # the middle steps of a plain project read each PR as it stands: a sub-board's card is held to the epic
+  # branch there too
+  def test_a_sub_board_cards_pr_is_held_to_the_epic_branch_on_a_middle_step_too
+    @port = CK::Port.new(db: @conn, projects: ->(s) { @conn[:projects].where(slug: s).first },
+                         approvals: ->(s) { CK.steps(@kb.board_of(s)) }, launcher: @launcher, sub_branch: ->(_) { "epic/x" },
+                         stale_after: 180, wanted_for: 600, clock: -> { @now })
+    middle = { from: "somewhere_between", to: "further_on", then: nil, name: "Middle", final: false }
+    @conn[:projects].where(slug: "o-r").update(local_mode: nil)
+    assign!("pr", "https://github.com/o/r/pull/112")
+    @http.pulls = [PR]
+    @http.statuses = [{ "state" => "success", "updated_at" => finish_at(@now - 5) }]
+    2.times { @port.approval_checks(@kb.card(@id), middle); @poller.run }
+    assert_equal "the PR #112 is based on local, not epic/x", @port.approval_checks(@kb.card(@id), middle)[:reason]
+    @http.pulls = [PR.merge("base" => { "ref" => "epic/x" })]
+    @poller.run
+    assert_equal "success", @port.approval_checks(@kb.card(@id), middle)[:state]
+  end
+
   # the CI poll read a draft's checks like any PR's: a green draft could be approved
   def test_approval_refuses_a_draft_pr
     row = local_gate(PR.merge("draft" => true))

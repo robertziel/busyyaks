@@ -1,6 +1,7 @@
 // The "waiting for you" widget's data (GET /api/waiting, the engine's Api#waiting) and the pure bits the view shows.
 import type { CarriedOn, LaunchFailure, LeadEnd } from "../vendor/agents_kanban";
-import { durationText, projectPath } from "./format";
+import { durationText } from "./format";
+import { cardPath } from "./subBoard";
 import { t } from "../i18n/shell";
 
 // kind: "ask" = flagged needs_operator (a question, in whatever column) · "review" = in a gate column (work to check, a
@@ -44,7 +45,7 @@ export type Waiting = {
   lead_ends: LeadEnd[];
 };
 
-export const cardHref = (slug: string, id: number) => `${projectPath(slug)}?tab=board&card=${id}`;
+export const cardHref = cardPath;
 
 // The widget's segments, by what each asks of the operator, most important first: a question to
 // answer · work to review (every other waiting card: ask + review = total) · approved, its agent carrying it on

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiDelete, apiGet, apiPost, apiPostForm, apiUpload, dictationOn, invalidate, userEmail } from "../api";
 import { projectPath } from "../lib/format";
+import { boardChoice, cardPath, subBoardQuery } from "../lib/subBoard";
 import { pickYak } from "./YakLoader";
 import { cardTerminals } from "./CardTerminals";
 import { prPreview } from "./PrPreview";
@@ -28,6 +29,7 @@ import {
   type KeyCombo,
   type MoveResult,
   type Panel,
+  type SplitResult,
   type Transcript,
 } from "../vendor/agents_kanban";
 
@@ -55,6 +57,8 @@ export function busyyaksKanbanApi(): KanbanApi {
     archive: (id, archived) => apiPost<CardData>(`/api/cards/${id}/archive`, { archived }),
     // the operator's On hold (the card dialog's Put on hold / Release hold)
     hold: (id, onHold) => apiPost<CardData>(`/api/cards/${id}/hold`, { on_hold: onHold }),
+    // the operator splits a card into a sub-board (the card dialog's Split into sub-board)
+    split: (id, branch) => apiPost<SplitResult>(`/api/cards/${id}/split`, { branch }),
     setOwner: (id, session) => apiPost<CardData>(`/api/cards/${id}/owner`, { session }),
     approve: (id, approved, force) =>
       apiPost<CardData>(`/api/cards/${id}/approve`, force ? { approved, force } : { approved }),
@@ -124,6 +128,8 @@ export function ProjectBoard({ slug }: { slug: string }) {
     archived: params.get("archived") === "1",
     onHold: params.get("hold") === "1",
   };
+  // ?epic=<sub-board slug> shows that sub-board in place of the project's board
+  const choice = boardChoice(slug, params.get("epic"));
   const onView = (change: Partial<typeof view>) => {
     const p = new URLSearchParams(params);
     const set = (k: string, v: string | null) => (v == null ? p.delete(k) : p.set(k, v));
@@ -133,18 +139,20 @@ export function ProjectBoard({ slug }: { slug: string }) {
     if ("onHold" in change) set("hold", change.onHold ? "1" : null);
     setParams(p, { replace: !("card" in change) });
   };
+  if ("error" in choice) return <p className="flash err">{choice.error}</p>;
   return (
     <div className="yak-board" data-yak={yak}>
       <WorkflowFile slug={slug} enc={encSlug} />
       <KanbanBoard
         api={api}
         me={userEmail()}
-        slug={slug}
+        slug={choice.slug}
         view={view}
         onView={onView}
         navigate={go}
         projectHref={projectPath(slug)}
-        cardHref={(s, id) => `${projectPath(s)}?tab=board&card=${id}`}
+        cardHref={cardPath}
+        subBoardHref={(s) => `${projectPath(slug)}${subBoardQuery(s)}`}
         onChanged={() => invalidate("/api/boards")}
         dictation={dictation}
         cardTerminals={cardTerminals}

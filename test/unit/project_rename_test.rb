@@ -29,6 +29,28 @@ class ProjectRenameTest < Minitest::Test
     end
   end
 
+  # a slug holding the sub-board separator would be read as a sub-board of the part before it
+  def test_a_new_slug_with_the_sub_board_separator_is_refused
+    seed
+    e = assert_raises(Busyyaks::ProjectRename::Refused) do
+      Busyyaks::ProjectRename.run(db, from: "old", to: "new~7")
+    end
+    assert_match(/contains the sub-board separator "~"/, e.message)
+    assert_equal 1, db[:cards].where(project_slug: "old").count, "nothing was written"
+  end
+
+  # the sub-boards of a renamed project (<old>~<id>, nested too) follow it
+  def test_the_sub_boards_of_a_renamed_project_move_with_it
+    seed
+    now = Busyyaks::Clock.epoch
+    %w[old~5 old~5~9].each do |s|
+      db[:cards].insert(project_slug: s, column: "todo", position: 0, title: "sub", created_by: "x", created_at: now,
+                        updated_at: now)
+    end
+    Busyyaks::ProjectRename.run(db, from: "old", to: "new")
+    assert_equal %w[new new~5 new~5~9 other], db[:cards].select_map(:project_slug).uniq.sort
+  end
+
   def test_moves_every_project_slug_row_and_only_that_project
     seed
     out = Busyyaks::ProjectRename.run(db, from: "old", to: "new")

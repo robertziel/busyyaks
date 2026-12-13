@@ -24,8 +24,9 @@ module Busyyaks
           def handle(req, res)
             res.headers["Cache-Control"] = "no-store"
             projects = store.projects
-            status, body = api(req).waiting(projects)
-            body = Index.enrich(body, projects, kanban.waiting_cards(projects.map { |p| p[:slug] })) if status == 200
+            boards = Busyyaks::Kanban.with_sub_boards(projects) # a sub-board's cards wait for you too
+            status, body = api(req).waiting(boards)
+            body = Index.enrich(body, projects, kanban.waiting_cards(boards.map { |p| p[:slug] })) if status == 200
             answer(res, [status, body])
           end
 
@@ -39,7 +40,7 @@ module Busyyaks
             body.merge(projects: body[:projects].map do |g|
               b = waiting.boards.fetch(g[:slug])
               cards = g[:cards].map { |c| c.merge(kind: kind(c, b), owner_session: owners[c[:id]]) }
-              g.merge(icon: icons[g[:slug]], cards: cards)
+              g.merge(icon: icons[Busyyaks::Kanban.root_slug(g[:slug])], cards: cards)
             end,
                        held: aside(body[:held], "held", icons, owners) { |c| { since: handoffs[c[:id]] } },
                        external: aside(body[:external], "external", icons, owners) { {} },
@@ -49,7 +50,7 @@ module Busyyaks
           def self.aside(groups, kind, icons, owners)
             groups.map do |g|
               cards = g[:cards].map { |c| c.merge(kind: kind, owner_session: owners[c[:id]], **yield(c)) }
-              g.merge(icon: icons[g[:slug]], cards: cards)
+              g.merge(icon: icons[Busyyaks::Kanban.root_slug(g[:slug])], cards: cards)
             end
           end
 

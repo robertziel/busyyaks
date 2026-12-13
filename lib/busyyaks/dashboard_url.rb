@@ -26,8 +26,12 @@ module Busyyaks
     end
 
     # The SPA path that opens a card on its project's board (API.card_path: the engine's "card #N" chips, search hits).
-    def card_path(slug, id)
-      "/projects/#{slug.to_s.split('/').map { |s| ERB::Util.url_encode(s) }.join('/')}?tab=board&card=#{id}"
+    # A sub-board's card (slug `<project>~<epic id>[~<epic id>…]`, sub_separator = the host's) opens on the project
+    # page's sub-board view: `?tab=board&epic=<the sub-board's slug>&card=<id>` (the whole slug: one form, nested or not).
+    def card_path(slug, id, sub_separator: nil)
+      root = sub_separator ? slug.to_s.split(sub_separator, 2).first.to_s : slug.to_s
+      epic = root == slug.to_s ? "" : "&epic=#{ERB::Util.url_encode(slug.to_s)}"
+      "/projects/#{root.split('/').map { |s| ERB::Util.url_encode(s) }.join('/')}?tab=board#{epic}&card=#{id}"
     end
 
     # The SPA path of a card on a SESSION board (an agent session's own board, no project): the read-only

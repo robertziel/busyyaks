@@ -70,7 +70,7 @@ class PrAssignHostTest < Minitest::Test
     assert_equal [LOCAL, "https://github.com/o/eng_local/pull/91", "https://github.com/o/r_local/pull/6", PUBLIC,
                   "https://github.com/o/eng/pull/4",], urls(card)
     rows = PS::Flags.new(PS::Reader.new(db: @conn, stale_after: 180, wanted_for: 600),
-                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all })
+                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, sub_branch: ->(_) {})
                     .apply([], card, @conn[:projects].where(slug: "o-r").first)
     assert_equal [["#5 r_local", "local"], ["#91 eng_local", "local"], ["#6 r_local", "local"], ["#9 r", "public"],
                   ["#4 eng", "public"],], rows.map { |l| l.values_at(:label, :group) }
@@ -127,7 +127,7 @@ class PrAssignHostTest < Minitest::Test
     meta = { "prs" => { "local" => LOCAL } } # the pre-list shape, never read as none
     project = @conn[:projects].where(slug: "o-r").first
     rows = PS::Flags.new(PS::Reader.new(db: @conn, stale_after: 180, wanted_for: 600),
-                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all })
+                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, sub_branch: ->(_) {})
                     .apply([], { id: 4, metadata: meta }, project)
     assert_equal ["PRs"], rows.map { |l| l[:label] }
     assert_match(/card #4 metadata prs is not a list of PRs: /, rows.first[:detail].find { |d| d[:label] == "Why" }[:value])
