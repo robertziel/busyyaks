@@ -273,6 +273,40 @@ class ScannerTest < Minitest::Test
     end
   end
 
+  # a repo whose slug holds the sub-board separator is a recorded failure, not a project
+  def test_a_repo_whose_slug_holds_the_sub_board_separator_is_refused
+    Dir.mktmpdir do |root|
+      %w[fine odd~one].each do |n|
+        d = File.join(root, n)
+        Dir.mkdir(d)
+        git(d, "init", "-q", "-b", "main")
+        git(d, "commit", "-q", "--allow-empty", "-m", n)
+      end
+      assert_equal 2, Busyyaks::Scanner.new(scan_config([[root, ""]]), store).run
+      assert_match(/\A1 of 2 repos not read — odd~one: its slug contains the sub-board separator "~" .*of odd\): rename/,
+                   store.last_scan[:error])
+      assert_nil store.project("odd~one")
+      assert_equal 1, store.project("fine")[:commits_window]
+    end
+  end
+
+  # a project row that already holds the separator in its slug is reported on every scan, never routed
+  def test_an_existing_row_with_the_separator_is_reported_on_each_scan
+    Dir.mktmpdir do |root|
+      d = File.join(root, "odd~one")
+      Dir.mkdir(d)
+      git(d, "init", "-q", "-b", "main")
+      git(d, "commit", "-q", "--allow-empty", "-m", "x")
+      store.upsert_project(slug: "odd~one", path: d, remote: nil, branch: "main", own: true, last_commit_at: 1,
+                           commits_window: 0, mine_window: 0, dirty: 0, unpushed: nil, scanned_at: 1)
+      2.times do
+        Busyyaks::Scanner.new(scan_config([[root, ""]]), store).run
+        assert_match(/\A1 of 1 repos not read — odd~one: its slug contains the sub-board separator/, store.last_scan[:error])
+      end
+      assert_equal 1, store.project("odd~one")[:scanned_at], "the row is not rescanned"
+    end
+  end
+
   def assert_bad_kept_its_last_read(row)
     assert_match(/\A1 of 2 repos not read — bad: .*core\.worktree is set/, store.last_scan[:error])
     after = store.project("bad")

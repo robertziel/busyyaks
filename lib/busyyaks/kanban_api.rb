@@ -46,7 +46,7 @@ module Busyyaks
     # launcher's live sessions for the owner picker.
     def card_extras(card, body)
       comments = body[:activity].select { |a| a[:kind] == "comment" }.map { |a| a[:body] }
-      row = store.project(card[:project_slug])
+      row = store.project(Kanban.root_slug(card[:project_slug]))
       project = Github.work_project(row)
       links, row = checkout_links(card, comments, project, row)
       refs = AgentsKanban::CardLinks::Refs.new(repo: project && Github.repo_url(project[:remote]), pr_url: card[:pr_url],
@@ -129,7 +129,7 @@ module Busyyaks
     def owner_sessions(project)
       snap = LauncherClient.agents
       groups = Busyyaks::Agents.groups(snap, store.projects)
-      mine = groups.find { |_, s, _| project && s == project[:slug] }&.last || []
+      mine = groups.find { |_, s, _| project && s == Kanban.root_slug(project[:slug]) }&.last || []
       # model: what the pane runs now (the collector's reading), nil when it does not report one — shown on the card,
       # never guessed
       models = groups.flat_map { |_, _, ss| ss }.to_h { |s| [s.name, s.model] }
@@ -155,7 +155,7 @@ module Busyyaks
       return [404, { error: "no card #{id}" }] unless card
 
       live = live_sessions
-      mine = live.select { |name, (s, _)| s.project == card[:project_slug] || name == card[:owner_session] }
+      mine = live.select { |name, (s, _)| s.project == Kanban.root_slug(card[:project_slug]) || name == card[:owner_session] }
       present = present_json(card[:project_slug], live).fetch(card[:id], [])
       [200, { sessions: mine.transform_values { |(_, l)| l }, present: present }]
     rescue LauncherClient::Unavailable, LauncherClient::Refused => e
@@ -170,7 +170,7 @@ module Busyyaks
     # (Agents.groups still files those by the longest project path, so a nested repo's session stays out). The
     # launcher down → 503 with the reason, never an empty "nobody works".
     def board_live(slug)
-      project = store.project(slug) or return [404, { error: "no project #{slug}" }]
+      project = store.project(Kanban.root_slug(slug)) or return [404, { error: "no project #{slug}" }]
 
       owners = kanban.cards.where(project_slug: slug, archived_at: nil).exclude(owner_session: nil)
                      .distinct.select_map(:owner_session).to_set
@@ -181,7 +181,8 @@ module Busyyaks
           s["panes"].any? { |p| (pp = p["project_path"]) && (pp == root || pp.start_with?("#{root}/")) }
       end
       sessions = Busyyaks::Agents.groups(snap.merge("sessions" => here), store.projects).flat_map { |_, _, ss| ss }
-      [200, { sessions: sessions.select { |s| s.project == slug || owners.include?(s.name) }.to_h { |s| [s.name, s.live] } }]
+      mine = sessions.select { |s| s.project == project[:slug] || owners.include?(s.name) }
+      [200, { sessions: mine.to_h { |s| [s.name, s.live] } }]
     rescue LauncherClient::Unavailable, LauncherClient::Refused => e
       [503, { error: "agent sessions: #{e.message}" }]
     end
@@ -189,9 +190,9 @@ module Busyyaks
     # GET /api/projects/*slug/board/presence → {cards: {id => [PresentAgent]}}: who works on each card right now (the
     # engine's Store#presence over the launcher's live reading), polled by the board
     def board_presence(slug)
-      p = store.project(slug.to_s) or return [404, { error: "no project #{slug}" }]
+      p = store.project(Kanban.root_slug(slug)) or return [404, { error: "no project #{slug}" }]
 
-      [200, { cards: present_json(p[:slug], live_sessions) }]
+      [200, { cards: present_json(slug.to_s, live_sessions) }]
     rescue LauncherClient::Unavailable, LauncherClient::Refused => e
       [503, { error: "agent sessions: #{e.message}" }]
     end

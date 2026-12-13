@@ -79,6 +79,16 @@ class SkillsTest < Minitest::Test
     assert_empty S.select(layers, "plain").parts, "plain = core alone"
   end
 
+  # core teaches the sub-board flow (split, create on the sub-board, the sub-PR base, the epic returns by itself)
+  def test_core_teaches_sub_boards
+    core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
+    assert_match(/^## Sub-boards/, core)
+    assert_includes core, "`kanban_split(id, branch, tmux_session, author)`"
+    assert_includes core, "`epic.branch`"
+    assert_match(/returns BY ITSELF/, core)
+    assert_match(/only the\s+operator prioritises them/, core)
+  end
+
   # card 612: the lead skill carries the rule — never a card's assignee; each card waiting for a worker goes to an
   # idle worker (kanban_assign_worker) or a new one (kanban_spawn); Backlog is not the lead's to hand out
   def test_the_lead_skill_says_the_lead_is_never_an_assignee_and_how_it_dispatches

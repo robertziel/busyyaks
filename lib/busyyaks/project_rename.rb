@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "kanban"
+
 module Busyyaks
   # Moves one project's rows to a new slug after its directory was renamed:
   # projects.slug + its path's last segment, and every table's project_slug column (commits, daily, cards, boards,
@@ -31,6 +33,12 @@ module Busyyaks
         raise Refused, "refused: repo must be owner/name, got #{repo.inspect}"
       end
 
+      sep = Kanban.sub_separator
+      if sep && to.include?(sep)
+        raise Refused, "refused: #{to.inspect} contains the sub-board separator #{sep.inspect} (it would be read as a " \
+                       "sub-board of #{to.split(sep, 2).first})"
+      end
+
       cols = slug_columns(db)
       taken = cols.select { |t, c| db[t].where(c => to).count.positive? }
       raise Refused, "refused: #{to.inspect} already has rows in #{taken.map { |t, c| "#{t}.#{c}" }.join(', ')}" if taken.any?
@@ -40,6 +48,7 @@ module Busyyaks
 
       db.transaction do
         out = cols.to_h { |t, c| ["#{t}.#{c}", db[t].where(c => from).update(c => to)] }
+        move_sub_boards(db, cols, from, to, sep) if sep
         new_path = row[:path].delete_suffix(tail) + "/#{to.split('/').last}"
         out["projects.path"] = db[:projects].where(slug: to).update(path: new_path)
         if author
@@ -47,6 +56,19 @@ module Busyyaks
         end
         rename_repo(db, *repo, out) if repo
         out
+      end
+    end
+
+    # a project's sub-boards (its slug + the separator + card ids, nested too) are rows of their own: they
+    # follow the project, or they would be orphaned under a slug nothing owns.
+    def move_sub_boards(db, cols, from, to, sep)
+      prefix = "#{from}#{sep}"
+      cols.each do |t, c|
+        next if t == :projects
+
+        db[t].where(Sequel.like(c, "#{db[t].escape_like(prefix)}%")).distinct.select_map(c).each do |was|
+          db[t].where(c => was).update(c => "#{to}#{sep}#{was.delete_prefix(prefix)}")
+        end
       end
     end
 

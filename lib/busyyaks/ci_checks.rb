@@ -97,8 +97,11 @@ module Busyyaks
     # {"ok"=>true, "branch"=>…, "last_commit_at"=>…}.
     class Port
       # approvals: ->(slug) { the board's approval steps, in order } (CiChecks.steps(Store#board_of(slug)))
-      def initialize(db:, projects:, approvals:, launcher:, stale_after:, wanted_for:, clock: -> { Busyyaks::Clock.epoch })
+      # sub_branch: ->(slug) { the git branch the sub-PRs of that sub-board target, nil = not a sub-board }
+      def initialize(db:, projects:, approvals:, launcher:, stale_after:, wanted_for:, sub_branch:,
+                     clock: -> { Busyyaks::Clock.epoch })
         @db = db
+        @sub_branch = sub_branch
         @approvals = approvals
         @wanted_for = wanted_for
         @projects = projects # ->(slug) { project row or nil }
@@ -303,11 +306,13 @@ module Busyyaks
       # unmerged or not found blocks, named repo#N.
       def plain_step(card, step)
         prs = targets(card)
-        return gate_checks(card, prs, nil, nil) if prs.empty? || step[:final] || first_step?(card, step)
+        epic_branch = @sub_branch.call(card[:project_slug])
+        want = epic_branch && ->(_repo) { epic_branch } # a sub-board's PRs target the epic's branch
+        return gate_checks(card, prs, nil, want) if prs.empty? || step[:final] || first_step?(card, step)
 
         combine(prs.map do |repo, number|
           merged = answer(repo, "pr:#{number}")[:state] == "merged"
-          tagged(merged ? merge_ci(repo, number, nil) : gate_read(card, repo, number, nil, nil), repo)
+          tagged(merged ? merge_ci(repo, number, nil) : gate_read(card, repo, number, nil, want), repo)
         end)
       end
 
@@ -400,6 +405,9 @@ module Busyyaks
       # repo; the card's own project counts as enrolled); not known → the approval is refused with the reason, never
       # let through on any base.
       def base_of(card, project, repo, side)
+        epic_branch = @sub_branch.call(card[:project_slug])
+        return epic_branch if epic_branch # a sub-board's PRs target the epic's branch, on whatever side
+
         rows = [project] + @db[:projects].exclude(local_mode: nil).order(:slug).all
         base, why = PrStates.side_base(rows, repo, side)
         base || raise(Unavailable, "card ##{card[:id]}: the #{side} PR #{repo}'s base branch is not known: #{why}")

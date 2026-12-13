@@ -158,14 +158,35 @@ module Busyyaks
     # The engine's prs: port: the PR roles of a card, from its project's enrolment and every enrolled
     # project's repos (a card may change several: busyyaks and the engine it vendors).
     def pr_roles(conn = db)
-      PrStates::Roles.new(projects: ->(slug) { conn[:projects].where(slug: slug.to_s).first },
+      PrStates::Roles.new(projects: ->(slug) { conn[:projects].where(slug: root_slug(slug)).first },
                           enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all })
     end
 
     def default = store
 
     def attachments(st = default) = AgentsKanban::Attachments.new(st, root: ENV.fetch("ATTACHMENTS_DIR"), policy: policy)
-    def project(slug) = Store.default.project(slug.to_s)
+    # The project a board slug belongs to: a sub-board's slug (`<project>~<card id>`) names its ROOT project — its
+    # repo, links, sessions, PR roles and CI are the project's. A host with sub_boards off answers the slug as it is.
+    def root_slug(slug)
+      sep = sub_separator
+      sep ? slug.to_s.split(sep, 2).first.to_s : slug.to_s
+    end
+
+    # config/kanban.yml sub_boards' separator (nil = sub-boards off). The key is required (KeyError when missing).
+    def sub_separator = file_config.fetch("sub_boards")&.fetch("separator")
+
+    def project(slug) = Store.default.project(root_slug(slug))
+
+    # The project rows plus a `{slug:}` row for each sub-board of each: the lists that ask the engine for every board's cards
+    # (the waiting widget, the agents' owned cards, the daily report) must include the sub-boards, whose cards wait for the
+    # operator like any other. A host with sub_boards off adds none.
+    def with_sub_boards(projects, st = default)
+      projects + projects.flat_map { |p| st.sub_slugs_of(p[:slug]).map { |s| { slug: s } } }
+    end
+
+    # ->(slug) { the git branch a sub-board's sub-PRs target (boards.branch, set by the split), nil = not a sub-board }: the
+    # base every PR of a sub-board's card must have, on every side
+    def sub_branch(conn) = ->(slug) { conn[:boards].where(project_slug: slug.to_s).exclude(branch: nil).get(:branch) }
     def backlog(project, board) = AgentsKanban::BacklogMd.read(project[:path], board: board, status_map: BACKLOG_STATUS_MAP)
     def backlog_md?(path) = AgentsKanban::BacklogMd.present?(path)
 
@@ -196,7 +217,7 @@ module Busyyaks
       pre = session_prefix
       return DashboardUrl.session_card_path(slug.to_s.delete_prefix(pre), id) if pre && slug.to_s.start_with?(pre)
 
-      DashboardUrl.card_path(slug, id)
+      DashboardUrl.card_path(slug, id, sub_separator: sub_separator)
     end
 
     def card_url(slug, id) = "#{DashboardUrl.origin}#{card_path(slug, id)}"
@@ -238,9 +259,9 @@ module Busyyaks
     # interval: the CI poll interval (Settings → Runtime) — given only where the runtime_settings table is not there yet
     # (test/unit/migrations_test.rb runs the store on a schema before its migration)
     def ci_port(conn = db, clock: -> { Busyyaks::Clock.epoch }, interval: ci_interval(conn))
-      CiChecks::Port.new(db: conn, projects: ->(slug) { conn[:projects].where(slug: slug.to_s).first },
+      CiChecks::Port.new(db: conn, projects: ->(slug) { conn[:projects].where(slug: root_slug(slug)).first },
                          approvals: ->(slug) { CiChecks.steps(store(conn, clock: clock).board_of(slug)) },
-                         launcher: SessionGit,
+                         launcher: SessionGit, sub_branch: sub_branch(conn),
                          stale_after: 3 * interval, wanted_for: CiChecks.wanted_for(interval), clock: clock)
     end
 
@@ -249,7 +270,8 @@ module Busyyaks
     def pr_flags(conn = db)
       interval = ci_interval(conn)
       PrStates::Flags.new(PrStates::Reader.new(db: conn, stale_after: 3 * interval, wanted_for: PrStates.wanted_for(interval)),
-                          enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all })
+                          enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all },
+                          sub_branch: sub_branch(conn))
     end
 
     # CardLinks' `git:` port (one per process: its files_at answers are kept per scan). No git in this process.

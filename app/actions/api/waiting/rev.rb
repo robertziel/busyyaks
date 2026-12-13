@@ -12,7 +12,7 @@ module Busyyaks
 
           def handle(req, res)
             res.headers["Cache-Control"] = "no-store"
-            answer(res, api(req).waiting_rev(store.projects))
+            answer(res, api(req).waiting_rev(Busyyaks::Kanban.with_sub_boards(store.projects)))
           end
         end
       end

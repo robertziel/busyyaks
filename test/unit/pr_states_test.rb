@@ -226,7 +226,8 @@ class PrStatesTest < Minitest::Test
     @gate = Busyyaks::GithubPollers.new(db: @db, clock: -> { @now })
     @poller = PS::Poller.new(db: @db, client: client, gate: @gate, wanted_for: 600, clock: -> { @now })
     @reader = PS::Reader.new(db: @db, stale_after: 180, wanted_for: 600, clock: -> { @now })
-    @flags = PS::Flags.new(@reader, enrolled: -> { @db[:projects].exclude(local_mode: nil).all }, clock: -> { @now })
+    @flags = PS::Flags.new(@reader, enrolled: -> { @db[:projects].exclude(local_mode: nil).all },
+                           sub_branch: ->(_) {}, clock: -> { @now })
   end
 
   def test_states_open_draft_merged_closed_and_a_merged_pr_is_polled_once
@@ -714,6 +715,21 @@ class PrStatesTest < Minitest::Test
     plain_out = links_for(plain, [], metadata: prs_meta("pr", "https://github.com/o/r/pull/7"))
     assert_equal ["#7 r [open checks: not read yet]"], shown(plain_out), "a plain project's PR: any base"
     assert_equal "anything", detail(plain_out[0])["Base"]
+  end
+
+  # a sub-board card's PR is expected on the sub-board's branch, enrolled or not, whatever its side
+  def test_a_sub_board_cards_pr_is_flagged_against_the_epic_branch
+    meta = prs_meta("local", "https://github.com/o/widgets_local/pull/5")
+    flags = PS::Flags.new(@reader, enrolled: -> { @db[:projects].exclude(local_mode: nil).all },
+                          sub_branch: ->(slug) { slug == "o/widgets~9" ? "epic/w" : nil }, clock: -> { @now })
+    links_for(ENROLLED, [], metadata: meta)
+    @http.pulls = [pr(5, "o/widgets_local")] # on `local`, the enrolment's branch
+    @poller.run
+    epic = flags.apply([], { id: 3, project_slug: "o/widgets~9", metadata: meta }, ENROLLED)
+    assert_equal ["local", "epic/w"], detail(epic[0]).values_at("Base", "Expected base")
+    assert_equal "warn", epic[0][:tags][-2][:tone]
+    plain = flags.apply([], { id: 3, project_slug: "o/widgets", metadata: meta }, ENROLLED)
+    assert_equal ["local", nil], detail(plain[0]).values_at("Base", "Expected base"), "a project board's card: its side's base"
   end
 
   # a PR on another enrolled project's repo is checked against THAT project's base, not the card's;

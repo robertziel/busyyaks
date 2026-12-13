@@ -502,8 +502,22 @@ class LaunchTest < Minitest::Test
       assert_equal "no-store", last_response.headers["Cache-Control"]
       api(:get, "/api/projects/nope/board/presence")
       assert_equal 404, last_response.status
+      assert_presence_reads_a_sub_board_through_its_root(k)
       assert_presence_says_the_launcher_is_gone
     end
+  end
+
+  # a sub-board's presence is read through its root project (its sessions are the project's)
+  def assert_presence_reads_a_sub_board_through_its_root(k)
+    shape = JSON.parse(JSON.generate(k.board_of("group/repo").to_h))
+    shape["columns"].insert(3, { "key" => "subtickets", "label" => "Subtickets", "type" => "split" })
+    k.board_save("group/repo", shape, by: "op")
+    epic = k.create(slug: "group/repo", title: "split", by: "op", column: "doing")
+    slug = k.split!(epic, by: "op", branch: "epic/p")[:slug]
+    api(:get, "/api/projects/#{slug}/board/presence")
+    assert_equal 200, last_response.status
+    api(:get, "/api/projects/nope~#{epic}/board/presence")
+    assert_equal 404, last_response.status
   end
 
   def assert_presence_says_the_launcher_is_gone

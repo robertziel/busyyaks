@@ -386,6 +386,65 @@ err("kanban_move", id: c["id"], column: "qa", author: "lead"))
     end
   end
 
+  # kanban_split is listed (the host has sub_boards) and splits; the sub-board's cards are created and read with its
+  # slug, which names the root project everywhere busyyaks looks a project up (the call log, the board agents' state)
+  def test_a_card_is_split_into_a_sub_board_over_mcp
+    names = rpc("tools/list").dig("result", "tools").map { |t| t["name"] }
+    assert_includes names, "kanban_split"
+    kb = Busyyaks::Kanban.default
+    shape = JSON.parse(JSON.generate(kb.board_of("g/r").to_h))
+    shape["columns"].insert(3, { "key" => "subtickets", "label" => "Subtickets", "type" => "split" })
+    kb.board_save("g/r", shape, by: "op")
+    lead = kb.register_session(session: "tl_g_r", project: "g/r", type: "lead", launcher: "fullclaude", by: "op")
+    id = op_card("doing", "epic", owner: "tl_g_r")
+    stranger = err("kanban_split", id: id, branch: "epic/mcp", author: "claude-tl_g_r", tmux_session: "lead_1")
+    assert_match(/is not yours/, stranger)
+    out = ok("kanban_split", id: id, branch: "epic/mcp", author: "claude-tl_g_r", tmux_session: "tl_g_r")
+    assert_equal ["g/r~#{id}", "created", "epic/mcp"], out.values_at("project", "state", "branch")
+    assert_equal "subtickets", out["card"]["column"]
+    sub = ok("kanban_create", project: "g/r~#{id}", title: "part", author: "claude-tl_g_r", tmux_session: "tl_g_r")
+    assert_equal "g/r~#{id}", sub["project"]
+    assert_match(%r{\?tab=board&epic=g%2Fr~#{id}&card=#{sub['id']}\z}, sub["url"])
+    board = ok("kanban_board", project: "g/r~#{id}")
+    assert_equal [id, "epic/mcp"], board["epic"].values_at("id", "branch")
+    assert_match(/no board g\/r~999: card #999 was never split/, err("kanban_board", project: "g/r~999"))
+    assert_a_worker_splits_only_the_card_it_owns(kb, lead)
+  end
+
+  # a worker's card carries its agent name as the assignee and its session as the owner (kanban_claim / kanban_spawn):
+  # the split is accepted from that session as that agent, refused from the same session under any other author
+  def assert_a_worker_splits_only_the_card_it_owns(kb, lead)
+    live_sessions << "wk_g_r"
+    worker = kb.register_session(session: "wk_g_r", project: "g/r", type: "worker", launcher: "fullclaude", by: "op",
+                                 lead_id: lead[:id])
+    id = op_card("doing", "worker epic", owner: "wk_g_r")
+    kb.update(id, { assignee: worker[:agent] }, by: "op")
+    assert_match(/is not yours/, err("kanban_split", id: id, branch: "epic/w", author: "someone", tmux_session: "wk_g_r"))
+    assert_match(/is not yours/, err("kanban_split", id: id, branch: "epic/w", author: worker[:agent], tmux_session: "tl_g_r"))
+    out = ok("kanban_split", id: id, branch: "epic/w", author: worker[:agent], tmux_session: "wk_g_r")
+    assert_equal ["g/r~#{id}", "created"], out.values_at("project", "state")
+  end
+
+  # the daily report's board facts (human_check / human_input) cover the sub-boards, attributed to the root repo
+  def test_the_daily_facts_list_sub_cards_waiting_for_the_operator
+    kb = Busyyaks::Kanban.default
+    shape = JSON.parse(JSON.generate(kb.board_of("g/r").to_h))
+    shape["columns"].insert(3, { "key" => "subtickets", "label" => "Subtickets", "type" => "split" })
+    kb.board_save("g/r", shape, by: "op")
+    epic = op_card("doing", "epic", owner: "tl_g_r")
+    slug = kb.split!(epic, by: "op", branch: "epic/d")[:slug]
+    asking = kb.create(slug: slug, title: "asks", by: "op", column: "doing")
+    kb.set_owner(asking, session: "tl_g_r", by: "op")
+    kb.ask(asking, question: "which way?", by: "claude-tl_g_r")
+    header "Authorization", "Bearer #{TOKEN}"
+    post "/mcp", JSON.generate(jsonrpc: "2.0", id: 1, method: "tools/call",
+                               params: { name: "daily_facts", arguments: { hours: 24, series: "Daily report" } }),
+         "CONTENT_TYPE" => "application/json"
+    facts = JSON.parse(JSON.parse(last_response.body).dig("result", "content", 0, "text"))
+    asks = facts["human_input"].select { |c| c["card"] == asking }
+    assert_equal [["g/r", slug]], asks.map { |c| c.values_at("repo", "sub_board") }
+  end
+
   # a session's own board over busyyaks's MCP server — opened by kanban_session_board, used only by that
   # session, every card's url on the read-only /session-boards page
   def test_a_session_board_is_its_sessions_own

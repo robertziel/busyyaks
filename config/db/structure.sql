@@ -129,7 +129,8 @@ CREATE TABLE `cards`(
   `on_hold_at` integer,
   `on_hold_by` varchar(255),
   `worker_wait_at` integer,
-  `worker_wait_told_at` integer
+  `worker_wait_told_at` integer,
+  `split_from` varchar(255)
 );
 CREATE INDEX `cards_project_slug_column_position_index` ON `cards`(
   `project_slug`,
@@ -364,7 +365,8 @@ CREATE TABLE `boards`(
   `updated_by` varchar(255) NOT NULL,
   `updated_at` integer NOT NULL,
   `created_at` integer NOT NULL,
-  `archived_at` integer
+  `archived_at` integer,
+  `branch` varchar(255)
 );
 CREATE TABLE `board_columns`(
   `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -670,4 +672,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231777000_terminal_settings.rb'),
 ('20261231798000_github_bot_requests.rb'),
 ('20261231815000_implement_subagent.rb'),
-('20261231823000_mcp_calls.rb');
+('20261231823000_mcp_calls.rb'),
+('20261231830000_sub_boards.rb');

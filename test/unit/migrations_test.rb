@@ -97,6 +97,15 @@ class MigrationsTest < Minitest::Test
                                  prs: Busyyaks::Kanban.pr_roles(@db))
   end
 
+  # A board edit on a schema BEFORE v21: the store's board_save also asks cards.split_from (sub-boards), a column
+  # these rollback tests' schema does not have yet, so the edit goes through the board rows' own repository.
+  def save_board(slug, shape)
+    host = Busyyaks::AgentSettings.migration_host(Busyyaks::Kanban::CONFIG_PATH)
+    AgentsKanban::BoardRepo.new(@db, tables: AgentsKanban::Schema.tables(host.table_prefix), host: host,
+                                     known: ->(s) { @db[:projects].where(slug: s).any? })
+                           .save(slug, shape, by: "op", cards_in: ->(*) { {} })
+  end
+
   def project(slug)
     @db[:projects].insert(slug: slug, path: "/nonexistent/#{slug}", branch: "main", own: true, last_commit_at: 1,
                           commits_window: 0, mine_window: 0, dirty: 0, unpushed: nil, scanned_at: 1)
@@ -132,10 +141,9 @@ class MigrationsTest < Minitest::Test
     %w[g/r p same].each { |s| project(s) }
     st = store
     shape = coding
-    st.board_save("g/r", shape.merge("transitions" => [{ "name" => "Go", "from" => "todo", "to" => "doing", "by" => "agent" },
-                                                       { "name" => "Approve", "from" => "human_check", "to" => "ready",
-                                                         "by" => "operator", },]),
-                  by: "op")
+    save_board("g/r", shape.merge("transitions" => [{ "name" => "Go", "from" => "todo", "to" => "doing", "by" => "agent" },
+                                                    { "name" => "Approve", "from" => "human_check", "to" => "ready",
+                                                      "by" => "operator", },]))
     st.board_of("same") # the template's copy, unchanged: no workflows row on rollback (main's "no row = default")
     migrate(WORKFLOWS)
     refute_includes applied, BOARDS
@@ -157,7 +165,7 @@ class MigrationsTest < Minitest::Test
     project("g/r")
     shape = coding
     staging = { "key" => "staging", "label" => "Staging", "type" => "review" }
-    store.board_save("g/r", shape.merge("columns" => shape["columns"] + [staging]), by: "op")
+    save_board("g/r", shape.merge("columns" => shape["columns"] + [staging]))
     e = assert_raises(Sequel::Error) { migrate(WORKFLOWS) }
     assert_match(%r{irreversible: the boards of g/r have columns the template has not.*restore the pre-migration backup},
                  e.message)
@@ -405,6 +413,19 @@ class MigrationsTest < Minitest::Test
     assert_includes @db.schema(:card_activity).map(&:first), :metrics
     migrate(20_261_230_744_000)
     refute_includes @db.schema(:card_activity).map(&:first), :metrics
+  end
+
+  # engine v21 — sub-boards: cards.split_from and boards.branch; the rollback drops both
+  def test_v21_adds_the_sub_board_columns_and_the_rollback_drops_them
+    migrate(20_261_231_823_000)
+    refute_includes @db.schema(:cards).map(&:first), :split_from
+    refute_includes @db.schema(:boards).map(&:first), :branch
+    migrate
+    assert_includes @db.schema(:cards).map(&:first), :split_from
+    assert_includes @db.schema(:boards).map(&:first), :branch
+    migrate(20_261_231_823_000)
+    refute_includes @db.schema(:cards).map(&:first), :split_from
+    refute_includes @db.schema(:boards).map(&:first), :branch
   end
 
   # an existing install's newest revision gets each launcher's `models` and the subagents as a NEW revision —

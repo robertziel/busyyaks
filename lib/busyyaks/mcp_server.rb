@@ -237,7 +237,7 @@ module Busyyaks
       case kind
       when :method then METHODS.include?(value)
       when :tool then tools_for(:board).any? { |t| t[:name].to_s == value }
-      when :project then !store.project(value).nil?
+      when :project then !store.project(Kanban.root_slug(value)).nil? # a sub-board's slug names its root project
       else raise ArgumentError, "unknown kind #{kind.inspect}"
       end
     end
@@ -440,8 +440,8 @@ module Busyyaks
 
     def board_agents
       st = Kanban.default
-      BoardAgents.new(store: st, projects: ->(slug) { store.project(slug.to_s) }, revision: Kanban.revision_of(st.config),
-                      db: store.db)
+      BoardAgents.new(store: st, projects: ->(slug) { store.project(Kanban.root_slug(slug)) },
+                      revision: Kanban.revision_of(st.config), db: store.db)
     end
 
     def whats_new(date)
@@ -484,7 +484,7 @@ module Busyyaks
            previous_window: { commits: prev.size, mine: prev.count { |c| c[:mine] }, repos_active: prev_by.size },
            repos: repos,
            pending: pending_facts(projects, to - (7 * 86_400)),
-           **board_facts(projects.map { |p| p[:slug] }),
+           **board_facts(Kanban.with_sub_boards(projects).map { |p| p[:slug] }),
            previous_report: before && { id: before[:id], title: before[:title], created_at: iso(before[:created_at]),
                                         figures: ReportBlocks.digest(before[:body_md], Markdown.report_ctx(store))[:figures], },
            last_scan: ScanFreshness.json(scan, interval: @scan_interval.call, now: now))
@@ -576,8 +576,14 @@ module Busyyaks
       [asks, checks, quiet]
     end
 
+    # The repo a card is attributed to: its ROOT project, and the sub-board it sits on when it is a sub-card.
+    def repo_of(c)
+      root = Kanban.root_slug(c[:project_slug])
+      root == c[:project_slug] ? { repo: root } : { repo: root, sub_board: c[:project_slug] }
+    end
+
     def question_fact(c)
-      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+      { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label], since: iso(c[:since]),
         assignee: c[:assignee], owner_session: c[:owner_session],
         needs_operator: !c[:asked_at].nil?, question: c[:question],
         options: c[:question_options] && JSON.parse(c[:question_options]), asked_by: c[:asked_by],
@@ -587,29 +593,29 @@ module Busyyaks
     end
 
     def check_fact(c)
-      { card: c[:id], repo: c[:project_slug], title: c[:title], since: iso(c[:since]), assignee: c[:assignee],
+      { card: c[:id], **repo_of(c), title: c[:title], since: iso(c[:since]), assignee: c[:assignee],
         priority: c[:priority], comments: c[:comments], }
     end
 
     def quiet_fact(c)
-      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+      { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label], since: iso(c[:since]),
         reason: c[:progress_stale], owner_session: c[:owner_session], }
     end
 
     def held_fact(c)
-      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], hold: c[:gate_hold],
+      { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label], hold: c[:gate_hold],
         owner_session: c[:owner_session], }
     end
 
     def approved_fact(c, kanban, boards)
       on = kanban.carried_on_json(c, boards[c[:project_slug]])
-      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label],
+      { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label],
         approved: iso(c[:approved_at]), approved_by: c[:approved_by], owner_session: c[:owner_session],
         next: on.fetch(:next_label), final: on.fetch(:final), }
     end
 
     def external_fact(c)
-      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:since]),
+      { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label], since: iso(c[:since]),
         reason: c[:blocked_reason], url: c[:blocked_url], by: c[:blocked_author], owner_session: c[:owner_session], }
     end
 

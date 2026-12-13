@@ -5,6 +5,7 @@ require_relative "icons"
 require_relative "git_read"
 require_relative "owner_remotes"
 require_relative "clock"
+require_relative "kanban"
 
 module Busyyaks
   # Reads the git state of every repo under the configured roots — each repo in its own killable child (GitRead:
@@ -17,6 +18,16 @@ module Busyyaks
     # commits in the 371-day series past which a repo's daily series is an error, never a cut one
     MAX_DAILY_COMMITS = 50_000
     DAILY_DAYS = 371
+    # a sub-board's slug is "<project>~<card id>", so a repo whose own slug holds the separator would be read as
+    # a sub-board of the project before the `~`. It is refused (not scanned, no row), never renamed.
+    def separator_clash(slug)
+      sep = Kanban.sub_separator
+      return unless sep && slug.include?(sep)
+
+      "its slug contains the sub-board separator #{sep.inspect} (it would be read as a sub-board of " \
+        "#{slug.split(sep, 2).first}): rename the directory"
+    end
+
     # what the child reads of each repo's config: the push remote chain and the private-mirror guard
     CONFIG_KEYS = %w[branch.%{branch}.pushRemote remote.pushDefault branch.%{branch}.remote guard.mode
                      guard.mirrorRemote guard.upstreamRemote guard.publicRemote guard.localBranch guard.publicBase].freeze
@@ -153,6 +164,9 @@ module Busyyaks
 
     # → nil, or why the repo (or its daily series) was not read
     def scan_repo(path, slug, root, now)
+      clash = separator_clash(slug)
+      return clash if clash
+
       since = now - (@config.window_days * 86_400)
       r = GitRead.call("scan", path: path, root: root, since: since, max_commits: MAX_COMMITS,
                                daily_since: now - (DAILY_DAYS * 86_400), max_daily: MAX_DAILY_COMMITS, config_keys: CONFIG_KEYS)

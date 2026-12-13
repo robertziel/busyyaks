@@ -2,6 +2,8 @@
 // /api/mcp_calls/summary) as what the page shows. Pure: the filters ↔ the URL query, a row → its display, the error
 // share, the feed merge. Nothing is guessed: a value the server did not send is null and shows as "—", never 0.
 
+import { cardPath } from "./subBoard";
+
 export const OUTCOMES = ["ok", "tool_error", "refused", "rpc_error", "started"] as const;
 export const SCOPES = ["operator", "board", "report"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -119,8 +121,7 @@ export const subject = (c: Call): string => c.tool ?? c.method;
 // where a card's number leads: its board, the card dialog open — only when the log holds the project too
 export function cardHref(c: Pick<Call, "card_id" | "project">): string | null {
   if (c.card_id == null || !c.project) return null;
-  const slug = c.project.split("/").map(encodeURIComponent).join("/");
-  return `/projects/${slug}?tab=board&card=${c.card_id}`;
+  return cardPath(c.project, c.card_id);
 }
 
 export type SortKey = "calls" | "errors" | "p95_ms";

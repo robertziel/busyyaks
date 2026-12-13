@@ -116,8 +116,8 @@ module CiChecksCase
     @gate = Busyyaks::GithubPollers.new(db: @conn, clock: -> { @now })
     @poller = CK::Poller.new(db: @conn, client: client, gate: @gate, wanted_for: 600, ci: ci_settings, clock: -> { @now })
     @port = CK::Port.new(db: @conn, projects: ->(s) { @conn[:projects].where(slug: s).first },
-                         approvals: ->(s) { CK.steps(@kb.board_of(s)) }, launcher: @launcher,
-                         stale_after: 180, wanted_for: 600, clock: -> { @now })
+                         approvals: ->(s) { CK.steps(@kb.board_of(s)) }, launcher: @launcher, stale_after: 180, wanted_for: 600,
+                         clock: -> { @now }, sub_branch: Busyyaks::Kanban.sub_branch(@conn))
     @states = Busyyaks::PrStates::Poller.new(db: @conn, client: client, gate: @gate, wanted_for: 600, clock: -> { @now })
     @kb = Busyyaks::Kanban.store(@conn, clock: -> { @now })
     GreenCi.on!(@kb, "o-r") # every gate of the test board asks CI

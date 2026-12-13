@@ -491,8 +491,10 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
 
       # enrolled: -> { every enrolled project row } — a PR's expected base is its own repo's enrolment's (side_base);
       # clock: the epoch now (a removed PR's day is shown without its year while that is this year)
-      def initialize(reader, enrolled:, clock: -> { Busyyaks::Clock.epoch })
+      # sub_branch: ->(slug) { the git branch a sub-board's PRs target, nil = not a sub-board }
+      def initialize(reader, enrolled:, sub_branch:, clock: -> { Busyyaks::Clock.epoch })
         @reader = reader
+        @sub_branch = sub_branch
         @enrolled = enrolled
         @clock = clock
       end
@@ -520,7 +522,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         prs = PrStates.assigned(card)
         rows = enrolled ? [project] + @enrolled.call : []
         live = prs.sort_by.with_index { |p, i| [ROLE_ORDER.index(p[:role]) || ROLE_ORDER.size, i] }.map do |p|
-          want, why = want_base(rows, enrolled, p)
+          want, why = want_base(rows, enrolled, p, card)
           flagged(p, enrolled, @reader.lookup(p[:repo], "pr:#{p[:number]}"), want_base: want, why: why)
         end
         live + PrStates.removed(card).map { |p| removed_row(p) }
@@ -542,9 +544,11 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
           tags: [tag(day || "removed", "muted")], detail: detail.compact, struck: true, }
       end
 
-      # The branch a PR must be based on → [base | :unknown, why]: its own repo's enrolment's (PrStates.side_base; the
-      # card's project counts as enrolled); [nil, nil] = any (a plain project's `pr`).
-      def want_base(rows, enrolled, pr)
+      # The branch a PR must be based on → [base | :unknown, why]: a sub-board card's epic branch; else its own repo's
+      # enrolment's (PrStates.side_base; the card's project counts as enrolled); [nil, nil] = any (a plain project's `pr`).
+      def want_base(rows, enrolled, pr, card)
+        epic_branch = @sub_branch.call(card[:project_slug])
+        return [epic_branch, nil] if epic_branch # a sub-board's PRs target the epic's branch, whatever the side
         return [nil, nil] unless enrolled && SIDES.key?(pr[:role])
 
         base, why = PrStates.side_base(rows, pr[:repo], pr[:role])

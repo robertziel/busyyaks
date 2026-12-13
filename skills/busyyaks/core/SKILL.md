@@ -94,6 +94,25 @@ overrides the engine's "before/after, mobile + desktop" screenshots (the `kanban
   outage) → re-run once and note it; red again → fix the cause or `kanban_block` with the build URL. Post the cause
   and what you did on the card. Never stop, wait or hand off on red.
 
+## Sub-boards (a plan with independent parts)
+
+A card too big for one PR is **split**: `kanban_split(id, branch, tmux_session, author)` (listed only when the host has sub-boards) after
+you pushed the card's own branch `branch`. The card moves to its board's split column and WAITS there; its sub-board is
+`<project>~<card id>`, and `kanban_board(project: <that slug>)` shows `epic.branch` (what every sub-PR targets) and `parents`.
+
+- Split only a plan whose parts are independent; one part, or parts that must land together, stay one card.
+- Create the sub-cards with `kanban_create(project: "<project>~<id>")` — they land in the sub-board's Backlog and only the
+  operator prioritises them. A sub-card can be split again (`proj~12~34`).
+- You own the epic; you do not spawn workers for its sub-cards: the project's lead's normal dispatch takes them (only a lead
+  runs `kanban_spawn`).
+  A sub-card's session works in the project's checkout; its PR base is `epic.branch`, never the project's default branch.
+  The launch prompt does not carry it: read it with `kanban_board(project: "<project>~<id>")` → `epic.branch` before you branch
+  and open the PR (the CI and PR checks refuse a PR on any other base).
+- A sub-card follows the sub-board's own workflow: hand off, the operator approves, then merge the sub-PR INTO the epic branch.
+- When every sub-card is done or cancelled the epic returns BY ITSELF to the column it was split from (you are pinged): its own
+  PR, `branch` into the project's base, goes through the card's normal flow. Never move the epic in or out of the split column.
+- A sub-board has no Public: / Deploy steps: those belong to the epic's own PR.
+
 ## Links
 
 For every reference decide what it IS and link to where it lives, read from data: a card → its `url`
