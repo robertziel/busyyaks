@@ -145,7 +145,7 @@ class CiChecksPrWatchTest < Minitest::Test
   def test_gate_card_whose_pr_closed_is_told_not_silent
     enrol!
     v3 = GreenCi.fixture("local_v4")
-    @kb.board_save("o-r", v3, by: "operator")
+    a_second_earlier { @kb.board_save("o-r", v3, by: "operator") }
     assign!("local", "https://github.com/o/r_local/pull/112")
     assign!("public", "https://github.com/o/r/pull/43")
     @conn[:cards].where(id: @id).update(column: "public_human_review")

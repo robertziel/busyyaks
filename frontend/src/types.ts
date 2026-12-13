@@ -387,7 +387,7 @@ export type GithubData = {
   feed: GithubFeed;
   pollers: GithubPollers | null;
   html: { repos: string; people: string; feed: string };
-  // enrolled projects' repos config ci.required does not list: their cards' CI gate is refused (card #470)
+  // enrolled projects' repos no project's workflow ci_required lists, or whose lists conflict: their cards' CI gate is refused
   ci_unconfigured: string[];
   // cards the operator can Approve whose CI reads fell out of the poll window: their Approve is refused "not read
   // yet" (card #511); ci_window = that window in seconds

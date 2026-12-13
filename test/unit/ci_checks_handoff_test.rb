@@ -76,7 +76,7 @@ class CiChecksHandoffTest < Minitest::Test
   def test_the_store_gates_the_public_step_on_the_local_merge_and_the_public_ci
     enrol!
     v3 = GreenCi.fixture("local_v4")
-    @kb.board_save("o-r", v3, by: "operator")
+    a_second_earlier { @kb.board_save("o-r", v3, by: "operator") }
     assign!("local", "https://github.com/o/r_local/pull/112")
     @conn[:cards].where(id: @id).update(column: "public_human_review")
     unread = "the local PR o/r_local#112 is not read yet (asked now — try again in a minute)" # an approval or a handoff

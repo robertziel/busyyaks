@@ -31,7 +31,7 @@ module Busyyaks
     def read
       pr = pull
       total = pr["changed_files"]
-      raise GithubNetwork::Error, "#{@name}: GitHub sent no file count" unless total.is_a?(Integer)
+      raise GithubNetwork::Error, "#{@name}: the host sent no file count" unless total.is_a?(Integer)
 
       files = files(total)
       now = pull

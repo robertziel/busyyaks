@@ -349,7 +349,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "rc.rendering": "レンダリング中…",
   "rc.previewFailed": "プレビューに失敗しました: {error}",
   // the card dialog's PR preview (components/PrPreview.tsx)
-  "prv.github": "GitHub で開く",
+  "prv.open": "{host} で開く",
   "prv.close": "閉じる",
   "prv.reading": "GitHub から PR を読み込み中…",
   "prv.retry": "再試行",

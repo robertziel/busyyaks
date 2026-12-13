@@ -76,13 +76,33 @@ class CiChecksGateGuardTest < Minitest::Test
                  log.string.lines.map(&:chomp)
   end
 
-  # public inside the window, a row the github service stopped answering refuses the Approve
+  # a stored answer judged by the repo's former checks is no answer — the guard names it, and the Approve list
+  # never shows the old verdict; judged again, it is fresh
+  def test_the_gate_guard_names_an_answer_judged_before_the_required_checks_changed
+    gates = gated_cards
+    n = AgentsKanban::Notifier.new(@kb, client: @launcher, ci: @port, clock: -> { @now }, grace: 60, log: StringIO.new)
+    wait_in_the_gates(n, 60)
+    first = gates.fetch("local_human_review")
+    assert_empty CK.stale_gates(@kb, @port)
+    @now += 1
+    @conn[:boards].where(project_slug: "o-r").update(updated_at: @now) # the list was saved after those answers
+    stale = CK.stale_gates(@kb, @port).to_h { |g| [g[:card], g[:reads]] }
+    assert_equal [{ repo: "o/r_local", ref: "pr:112", age: 1, why: "the repo's required checks changed" }], stale[first]
+    @conn[:gh_pr_checks].update(checked_at: @now + 1, requested_at: @now + 1)
+    @now += 1
+    assert_empty CK.stale_gates(@kb, @port), "judged by the new list: an answer again"
+  end
+
+  # inside the window, a row the github service stopped answering refuses the Approve
   # (Unavailable) — the guard names it: requested and never polled, or an answer older than stale_after
   def test_the_gate_guard_names_a_stalled_github_service
     gates = gated_cards
     n = AgentsKanban::Notifier.new(@kb, client: @launcher, ci: @port, clock: -> { @now }, grace: 60, log: StringIO.new)
     wait_in_the_gates(n, 60)
     first = gates.fetch("local_human_review")
+    # the board was saved long before the answers this test ages: an answer older than its repo's list is read again
+    #, which is not the stall under test
+    @conn[:boards].where(project_slug: "o-r").update(updated_at: @now - 1000)
     @conn[:gh_pr_checks].where(repo: "o/r_local", ref: "pr:112").update(checked_at: @now - 181)
     assert_raises(CK::Unavailable) { @port.approval_checks(@kb.card(first), CK.steps(@kb.board_of("o-r")).first) }
     @conn[:gh_pr_checks].where(repo: "o/r_local", ref: "pr:112").update(checked_at: @now - 181, requested_at: @now)

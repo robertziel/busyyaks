@@ -13,8 +13,9 @@ module Busyyaks
             error!(res, 404, "no commit #{sha}") unless commit
 
             project = store.project(commit[:project_slug])
-            json(res, { commit: Busyyaks::API.commit(commit, project && project[:remote]),
-                        project: project && Busyyaks::API.project(project), })
+            web = Busyyaks::RepoWeb.current
+            json(res, { commit: Busyyaks::API.commit(commit, project && project[:remote], web: web),
+                        project: project && Busyyaks::API.project(project, web: web), })
           end
         end
       end

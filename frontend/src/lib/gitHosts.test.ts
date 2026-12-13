@@ -9,33 +9,69 @@ import {
   failure,
   offParts,
   summaryLine,
+  prProvider,
+  connectionOf,
   type GitHostConnection,
   type GitHostProvider,
 } from "./gitHosts";
 
-const github: GitHostProvider = { key: "github", label: "GitHub", available: true, note: null };
-const gitlab: GitHostProvider = { key: "gitlab", label: "GitLab", available: false, note: "coming soon" };
+const github: GitHostProvider = { key: "github", label: "GitHub", available: true, note: null, server: false };
+const gitea: GitHostProvider = { key: "gitea", label: "Gitea", available: true, note: null, server: true };
+const gitlab: GitHostProvider = {
+  key: "gitlab",
+  label: "GitLab",
+  available: false,
+  note: "coming soon",
+  server: false,
+};
 const cur: GitHostConnection = {
   id: 3,
   provider: "github",
   label: "GitHub",
+  base_url: null,
+  host: null,
   login: "octocat",
   token_hint: "…abcd",
   author: "op",
   at: 1000,
 };
+const bot: GitHostConnection = {
+  ...cur,
+  id: 4,
+  provider: "gitea",
+  label: "Gitea",
+  base_url: "https://gitea.example.test",
+  host: "gitea.example.test",
+  login: "bot",
+};
 
 describe("cardState", () => {
-  it("connected when the current connection is this provider", () => {
-    expect(cardState(github, cur)).toBe("connected");
+  it("connected when a connection of this provider exists, whatever else is connected", () => {
+    expect(cardState(github, [cur])).toBe("connected");
+    expect(cardState(github, [bot, cur])).toBe("connected");
+    expect(cardState(gitea, [bot, cur])).toBe("connected");
   });
-  it("open when nothing (or another provider) is connected and it is available", () => {
-    expect(cardState(github, null)).toBe("open");
-    expect(cardState(github, { ...cur, provider: "gitlab" })).toBe("open");
+  it("one provider's connection does not close the other's card", () => {
+    expect(cardState(github, [bot])).toBe("open");
+    expect(cardState(gitea, [cur])).toBe("open");
+    expect(cardState(github, [])).toBe("open");
   });
   it("soon when the provider is not available, connected or not", () => {
-    expect(cardState(gitlab, null)).toBe("soon");
-    expect(cardState(gitlab, cur)).toBe("soon");
+    expect(cardState(gitlab, [])).toBe("soon");
+    expect(cardState(gitlab, [cur, bot])).toBe("soon");
+  });
+  it("connectionOf finds the provider's own row", () => {
+    expect(connectionOf([cur, bot], "gitea")).toBe(bot);
+    expect(connectionOf([cur], "gitea")).toBeNull();
+  });
+});
+
+describe("prProvider", () => {
+  it("github.com is GitHub, any other host is Gitea", () => {
+    expect(prProvider("https://github.com/o/r/pull/5")).toBe("github");
+    expect(prProvider("https://GitHub.com/o/r/pull/5")).toBe("github");
+    expect(prProvider("https://gitea.example.test/o/r/pulls/5")).toBe("gitea");
+    expect(prProvider("https://gitea.example.test:3000/o/r/pulls/5")).toBe("gitea");
   });
 });
 
@@ -62,19 +98,20 @@ describe("collectorLine", () => {
 
 describe("connectRefusal", () => {
   it("off while empty or blank, with the reason", () => {
-    expect(connectRefusal("", false, null, "github")).toBe("paste a token");
-    expect(connectRefusal("   ", false, null, "github")).toBe("paste a token");
+    expect(connectRefusal("", false)).toBe("paste a token");
+    expect(connectRefusal("   ", false)).toBe("paste a token");
   });
   it("off while a call runs", () => {
-    expect(connectRefusal("ghp_x", true, null, "github")).toBe("connecting…");
+    expect(connectRefusal("ghp_x", true)).toBe("connecting…");
   });
-  it("off while another provider is connected", () => {
-    expect(connectRefusal("t", false, { ...cur, provider: "gitlab", label: "GitLab" }, "github")).toBe(
-      "GitLab is connected: disconnect it first",
-    );
+  it("a server provider also needs its URL, asked before the token", () => {
+    expect(connectRefusal("t", false, "")).toBe("enter the server URL");
+    expect(connectRefusal("", false, "  ")).toBe("enter the server URL");
+    expect(connectRefusal("", false, "https://gitea.example.test")).toBe("paste a token");
+    expect(connectRefusal("t", false, "https://gitea.example.test")).toBeNull();
   });
-  it("on with a token", () => {
-    expect(connectRefusal("ghp_x", false, null, "github")).toBeNull();
+  it("on with a token; another provider's connection never turns it off", () => {
+    expect(connectRefusal("ghp_x", false)).toBeNull();
   });
 });
 
@@ -95,9 +132,10 @@ describe("failure", () => {
 });
 
 describe("summaryLine", () => {
-  it("the connected host and its login, or optional", () => {
-    expect(summaryLine(cur)).toBe("GitHub · octocat");
-    expect(summaryLine(null)).toBe("not connected (optional)");
+  it("every connected host and its login, or optional", () => {
+    expect(summaryLine([cur])).toBe("GitHub · octocat");
+    expect(summaryLine([cur, bot])).toBe("GitHub · octocat, Gitea gitea.example.test · bot");
+    expect(summaryLine([])).toBe("not connected (optional)");
   });
 });
 
@@ -118,10 +156,15 @@ describe("offParts", () => {
 
 describe("testedLine", () => {
   it("the token still answers as the connected login", () => {
-    expect(testedLine({ ok: true, login: "octocat", same: true })).toBe("Token works: GitHub answers as octocat");
+    expect(testedLine({ ok: true, login: "octocat", same: true }, "GitHub")).toBe(
+      "Token works: GitHub answers as octocat",
+    );
+  });
+  it("names the host asked: Gitea answers, not GitHub", () => {
+    expect(testedLine({ ok: true, login: "bot", same: true }, "Gitea")).toBe("Token works: Gitea answers as bot");
   });
   it("another login: says to connect again", () => {
-    expect(testedLine({ ok: true, login: "other", same: false })).toBe(
+    expect(testedLine({ ok: true, login: "other", same: false }, "GitHub")).toBe(
       "Token works, but GitHub answers as other, not the connected login: connect it again",
     );
   });

@@ -201,7 +201,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "github.following": "팔로잉 {n}",
   "github.window": "기간",
   "github.ciUnconfigured": "{repos}의 CI 컨텍스트가 설정되지 않았습니다",
-  "github.ciConfig": "설정 ci.required",
+  "github.ciConfig": "프로젝트의 .busyyaks/workflow.yml 의 ci_required",
   "github.card": "카드 {n}",
   "github.pollFailed": "폴링 실패: {error}",
   "github.neverAsked": "요청한 적 없음",

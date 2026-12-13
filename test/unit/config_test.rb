@@ -43,23 +43,25 @@ class ConfigTest < Minitest::Test
     assert_match(/skills: missing project/, e.message)
   end
 
-  # card #470: how the github service reads CI is stated — the stuck limit + the contexts that gate per repo, no default
-  def test_ci_is_required_with_the_stuck_limit_and_the_required_contexts
-    ci = Busyyaks::Config.new(OK).ci
-    assert_equal [3600, ["jenkins/ci"], ["jenkins/ci"], nil],
-                 [ci.max_pending_seconds, ci.required_for("o/r"), ci.required_for("O/R"), ci.required_for("o/x")]
+  # how the github service reads CI is stated — the stuck limit, no default; the checks that gate a
+  # repo are each project's workflow, so the old `required` key is refused at boot, naming where it moved
+  def test_ci_is_required_with_the_stuck_limit_only
+    assert_equal 3600, Busyyaks::Config.new(OK).ci.max_pending_seconds
     e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.except("ci")) }
     assert_match(/missing keys: ci/, e.message)
-    [nil, "60", {}, { "max_pending_minutes" => 60 }, CI_SETTINGS.merge("x" => 1),
-     CI_SETTINGS.merge("max_pending_minutes" => 0), CI_SETTINGS.merge("max_pending_minutes" => 1441),
-     CI_SETTINGS.merge("max_pending_minutes" => 1.5), CI_SETTINGS.merge("required" => {}),
-     CI_SETTINGS.merge("required" => { "o/r" => [] }), CI_SETTINGS.merge("required" => { "o/r" => "jenkins/ci" }),
-     CI_SETTINGS.merge("required" => { "o/r" => [" "] }), CI_SETTINGS.merge("required" => { "r" => ["jenkins/ci"] }),
-     CI_SETTINGS.merge("required" => { "o/r" => %w[a a] }),
-     CI_SETTINGS.merge("required" => { "o/r" => ["a"], "O/r" => ["a"] }),].each do |bad|
+    [nil, "60", {}, CI_SETTINGS.merge("x" => 1), CI_SETTINGS.merge("max_pending_minutes" => 0),
+     CI_SETTINGS.merge("max_pending_minutes" => 1441), CI_SETTINGS.merge("max_pending_minutes" => 1.5),].each do |bad|
       e = assert_raises(Busyyaks::Config::Invalid, bad.inspect) { Busyyaks::Config.new(OK.merge("ci" => bad)) }
       assert_match(/\Aci/, e.message)
     end
+  end
+
+  def test_the_old_ci_required_key_is_refused_naming_where_it_moved
+    e = assert_raises(Busyyaks::Config::Invalid) do
+      Busyyaks::Config.new(OK.merge("ci" => CI_SETTINGS.merge("required" => { "o/r" => ["jenkins/ci"] })))
+    end
+    assert_includes e.message, "ci.required has moved: each project's required CI checks are `ci_required` in its " \
+                               ".busyyaks/workflow.yml"
   end
 
   # the terminal is stated — public_host allow|deny + max_open 1..64 (Busyyaks::Terminal.parse!)

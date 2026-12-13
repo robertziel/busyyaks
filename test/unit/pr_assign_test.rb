@@ -43,7 +43,8 @@ class PrAssignHostTest < Minitest::Test
   end
 
   def roles = PS::Roles.new(projects: ->(s) { @conn[:projects].where(slug: s).first },
-                            enrolled: -> { @conn[:projects].exclude(local_mode: nil).order(:slug).all })
+                            enrolled: -> { @conn[:projects].exclude(local_mode: nil).order(:slug).all },
+                            hosts: -> { [] })
 
   def test_roles_come_from_every_enrolment_the_scanner_wrote
     assert_equal({ "local" => { repos: ["o/r_local"], required: true }, "public" => { repos: ["o/r"], required: false } },
@@ -53,8 +54,8 @@ class PrAssignHostTest < Minitest::Test
                    "public" => { repos: %w[o/eng o/r], required: false }, }, roles.pr_roles({ project_slug: "o-r" }))
     assert_equal({ "pr" => { repos: ["o/p"], required: false } }, roles.pr_roles({ project_slug: "plain" }))
     @conn[:projects].where(slug: "plain").update(remote: "https://gitlab.com/o/p.git", pr_remote: nil)
-    assert_equal({ repos: [], required: false, error: "the repo of plain is not on github.com (https://gitlab.com/o/p.git)" },
-                 roles.pr_roles({ project_slug: "plain" })["pr"])
+    why = "the repo of plain is not on github.com or a connected Gitea (https://gitlab.com/o/p.git)"
+    assert_equal({ repos: [], required: false, error: why }, roles.pr_roles({ project_slug: "plain" })["pr"])
     e = assert_raises(AgentsKanban::Delivery::Unavailable) { roles.pr_roles({ project_slug: "gone" }) }
     assert_equal "project gone is not a scanned project", e.message
   end
@@ -70,7 +71,7 @@ class PrAssignHostTest < Minitest::Test
     assert_equal [LOCAL, "https://github.com/o/eng_local/pull/91", "https://github.com/o/r_local/pull/6", PUBLIC,
                   "https://github.com/o/eng/pull/4",], urls(card)
     rows = PS::Flags.new(PS::Reader.new(db: @conn, stale_after: 180, wanted_for: 600),
-                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, sub_branch: ->(_) {})
+                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, hosts: -> { [] }, sub_branch: ->(_) {})
                     .apply([], card, @conn[:projects].where(slug: "o-r").first)
     assert_equal [["#5 r_local", "local"], ["#91 eng_local", "local"], ["#6 r_local", "local"], ["#9 r", "public"],
                   ["#4 eng", "public"],], rows.map { |l| l.values_at(:label, :group) }
@@ -127,7 +128,7 @@ class PrAssignHostTest < Minitest::Test
     meta = { "prs" => { "local" => LOCAL } } # the pre-list shape, never read as none
     project = @conn[:projects].where(slug: "o-r").first
     rows = PS::Flags.new(PS::Reader.new(db: @conn, stale_after: 180, wanted_for: 600),
-                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, sub_branch: ->(_) {})
+                         enrolled: -> { @conn[:projects].exclude(local_mode: nil).all }, hosts: -> { [] }, sub_branch: ->(_) {})
                     .apply([], { id: 4, metadata: meta }, project)
     assert_equal ["PRs"], rows.map { |l| l[:label] }
     assert_match(/card #4 metadata prs is not a list of PRs: /, rows.first[:detail].find { |d| d[:label] == "Why" }[:value])

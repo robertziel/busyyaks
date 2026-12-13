@@ -6,6 +6,8 @@ require_relative "github"
 require_relative "github_hook"
 require_relative "clock"
 require_relative "git_hosts"
+require_relative "repo_id"
+require_relative "ci_required"
 
 module Busyyaks
   # The flags on a card's PR links: which repo the PR is in (local · public, from the project's
@@ -21,14 +23,14 @@ module Busyyaks
   #                       (its issue events, read once per close: base deleted · head deleted · by <login>).
   # A failed poll, or an answer older than `stale_after`, is said on the link — never shown as the PR's state.
   module PrStates
-    PR_URL = %r{\Ahttps://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)\z}
     FINAL = %w[merged].freeze
     UNKNOWN = "unknown: " # a closed PR for which GitHub itself has no reason (no closed_at / closed event / actor)
 
     module_function
 
-    # owner/name of a github.com remote, nil for any other host
-    def slug(remote) = Github.repo_url(remote)&.delete_prefix("https://github.com/")
+    # the repo id (RepoId) of a remote on github.com, or on one of `hosts` (the connected Gitea servers, "host[:port]");
+    # nil for a remote anywhere else
+    def slug(remote, hosts) = RepoId.of_remote(remote, hosts: hosts)
 
     # A card's PRs are the ones its agents ASSIGNED to it (the engine's kanban_pr_assign → metadata `prs`, a LIST of
     # {url, repo, number, role, by, at}: any number per role and repo) — never derived from branch
@@ -48,10 +50,12 @@ module Busyyaks
     # local_error first). Any other project: `pr`, on its own repo (its push remote, or origin), not required. A card
     # of no scanned project → Unavailable.
     class Roles
-      # projects: ->(slug) { project row or nil }; enrolled: -> { every enrolled project row (local_mode set) }
-      def initialize(projects:, enrolled:)
+      # projects: ->(slug) { project row or nil }; enrolled: -> { every enrolled project row (local_mode set) };
+      # hosts: -> { the connected Gitea servers "host[:port]" } (a remote on one has a repo id)
+      def initialize(projects:, enrolled:, hosts:)
         @projects = projects
         @enrolled = enrolled
+        @hosts = hosts
       end
 
       def pr_roles(card)
@@ -79,20 +83,23 @@ module Busyyaks
       private
 
       def side(project, rows, column, name, required:)
-        repos = rows.filter_map { |r| PrStates.slug(r[column]) }.uniq(&:downcase).sort
+        hosts = @hosts.call
+        repos = rows.filter_map { |r| PrStates.slug(r[column], hosts) }.uniq(&:downcase).sort
         return { repos: repos, required: required } unless repos.empty?
 
-        why = project[:local_error] || "no enrolled project has a #{name} repo on github.com " \
+        why = project[:local_error] || "no enrolled project has a #{name} repo on github.com or a connected Gitea " \
                                        "(this one: #{project[column] || 'none'})"
         { repos: [], required: required, error: why }
       end
 
       def plain(project)
-        repos = [project[:pr_remote], project[:remote]].filter_map { |u| PrStates.slug(u) }.uniq(&:downcase)
+        hosts = @hosts.call
+        repos = [project[:pr_remote], project[:remote]].filter_map { |u| PrStates.slug(u, hosts) }.uniq(&:downcase)
         return { repos: repos, required: false } unless repos.empty?
 
         { repos: [], required: false,
-error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] || 'no remote'})", }
+          error: "the repo of #{project[:slug]} is not on github.com or a connected Gitea " \
+                 "(#{project[:remote] || 'no remote'})", }
       end
     end
 
@@ -114,11 +121,11 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       end
 
       list.filter_map do |p|
-        m = p.is_a?(Hash) ? p["url"].to_s.match(PR_URL) : nil
-        raise Invalid, "card ##{card[:id]} metadata prs has an entry that is no PR URL: #{p.to_s[0, 200].inspect}" unless m
+        repo, number = p.is_a?(Hash) ? RepoId.of_pr_url(p["url"]) : nil
+        raise Invalid, "card ##{card[:id]} metadata prs has an entry that is no PR URL: #{p.to_s[0, 200].inspect}" unless repo
         next if role && p["role"] != role
 
-        { url: p["url"], repo: m[1], number: m[2].to_i, role: p["role"], by: p["by"], at: p["at"] }
+        { url: p["url"], repo: repo, number: number, role: p["role"], by: p["by"], at: p["at"] }
       end
     end
 
@@ -132,11 +139,11 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       raise Invalid, "card ##{card[:id]} metadata prs_removed is not a list" unless list.is_a?(Array)
 
       list.map do |r|
-        m = r.is_a?(Hash) ? r["url"].to_s.match(PR_URL) : nil
+        repo, number = r.is_a?(Hash) ? RepoId.of_pr_url(r["url"]) : nil
         raise Invalid,
-"card ##{card[:id]} metadata prs_removed has an entry that is no PR URL: #{r.to_s[0, 200].inspect}" unless m
+              "card ##{card[:id]} metadata prs_removed has an entry that is no PR URL: #{r.to_s[0, 200].inspect}" unless repo
 
-        { url: r["url"], repo: m[1], number: m[2].to_i, role: r["role"], removed_by: r["removed_by"],
+        { url: r["url"], repo: repo, number: number, role: r["role"], removed_by: r["removed_by"],
           removed_at: r["removed_at"], reason: r["reason"], }
       end
     rescue JSON::ParserError => e
@@ -169,9 +176,9 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
     # vendors), never the card's own project's when the PR is elsewhere. rows = the enrolled project rows (local_mode
     # set). → [base, nil] | [nil, why]: no enrolled project has that repo on that side, its base is not read
     # (local_error), or two enrolments of the repo name different bases — never one picked.
-    def side_base(rows, repo, side)
+    def side_base(rows, repo, side, hosts)
       repo_col, base_col = SIDES.fetch(side)
-      hits = rows.select { |r| r[:local_mode] && PrStates.slug(r[repo_col])&.casecmp?(repo) }.uniq { |r| r[:slug] }
+      hits = rows.select { |r| r[:local_mode] && PrStates.slug(r[repo_col], hosts)&.casecmp?(repo) }.uniq { |r| r[:slug] }
                  .sort_by { |r| r[:slug].to_s }
       return [nil, "#{repo} is the #{side} repo of no enrolled project"] if hits.empty?
 
@@ -197,11 +204,19 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
     #   [:error, message]  the last poll failed, requested longer than stale_after ago and never polled, or an answer
     #                      older than stale_after while wanted (the github service stopped);
     #   [:row, row]        the answer.
-    def ci_read(db, repo, ref, now:, wanted_for:, stale_after:)
+    # required: the CURRENT CiRequired snapshot, asked before the row: a repo it cannot name checks for (no
+    # project lists it any more, a conflict, an unreadable board) is [:error, why] at once, whatever the row holds; the
+    # row is still marked wanted. An answer read at or before the repo's list last changed was judged by the old list —
+    # dropped like one that fell out of the window, asked afresh.
+    def ci_read(db, repo, ref, now:, wanted_for:, stale_after:, required:)
       table = db[:gh_pr_checks]
       row = table.where(repo: repo, ref: ref).first
-      unless row
-        table.insert_conflict(target: %i[repo ref]).insert(repo: repo, ref: ref, requested_at: now)
+      why = required.why_not(repo)
+      return [:error, why].tap { ask(table, row, repo, ref, now) } if why
+      return [:unread].tap { ask(table, row, repo, ref, now) } unless row
+
+      if judged_before?(row, required.changed_at(repo))
+        table.where(id: row[:id]).update(requested_at: now, checked_at: nil, error: nil)
         return [:unread]
       end
       fresh = !row[:error] && row[:checked_at] && now - row[:checked_at] <= stale_after
@@ -224,6 +239,20 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       [:row, row]
     end
 
+    # the poll row of repo / ref, marked wanted now (inserted when there is none)
+    def ask(table, row, repo, ref, now)
+      if row
+        table.where(id: row[:id]).update(requested_at: now)
+      else
+        table.insert_conflict(target: %i[repo ref]).insert(repo: repo, ref: ref, requested_at: now)
+      end
+    end
+
+    # an answer read at or before the moment its repo's required checks last changed may have been judged by the old list
+    # (epoch seconds; the poller stamps a tick's start before it loads the lists, so a save in that same second can sit
+    # behind an old-list verdict): it is read once more — a wanted row is simply re-judged
+    def judged_before?(row, since) = !since.nil? && !row[:checked_at].nil? && row[:checked_at] <= since
+
     # Seconds a row stays polled after the web last asked for it (Poller and Reader share it).
     def wanted_for(interval) = 10 * interval
 
@@ -237,13 +266,17 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         @clock = clock
       end
 
-      # a GitHub account is connected (read once per Reader: one page / pass)
-      def connected? = @connected.nil? ? (@connected = !GitHosts.github_login(@db).nil?) : @connected
+      # the host of this repo id is connected (the connections are read once per Reader: one page / pass)
+      def connected?(repo)
+        @connections ||= GitHosts.connections(@db)
+        host = RepoId.host_of(repo)
+        @connections.any? { host ? _1[:host] == host : _1[:provider] == "github" }
+      end
 
       # → {state:, number:, url:} | {state: "checking"} | {error: "…"} — and marks the row wanted.
       def lookup(repo, ref)
         # no git host connected: the flag says so — never "checking" (nothing would ever answer)
-        return { error: GitHosts.not_connected } unless connected?
+        return { error: GitHosts.not_connected_for(repo) } unless connected?(repo)
 
         now = @clock.call
         row = @db[:gh_pr_states].where(repo: repo, ref: ref).first
@@ -254,7 +287,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         end
         @db[:gh_pr_states].where(id: row[:id]).update(requested_at: now)
         unwanted_since = row[:requested_at] + @wanted_for # the Poller stopped polling the row then
-        return { error: "GitHub read failed: #{row[:error]}" } if row[:error]
+        return { error: "#{RepoId.label_of(repo)} read failed: #{row[:error]}" } if row[:error]
         if row[:checked_at].nil?
           waited = now - row[:requested_at]
           if waited > @stale_after
@@ -267,7 +300,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
           # nobody looked for a while → the old answer is not this PR's state; asked again just now
           return { state: "checking" } if [now, unwanted_since].min - row[:checked_at] <= @stale_after
 
-          return { error: "last GitHub read #{(now - row[:checked_at]) / 60} min ago (github service stopped?)" }
+          return { error: "last #{RepoId.label_of(repo)} read #{(now - row[:checked_at]) / 60} min ago " \
+                          "(github service stopped?)" }
         end
 
         out = { state: row[:state], number: row[:number], url: row[:url], checked_at: row[:checked_at], base: row[:base],
@@ -276,20 +310,27 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       end
 
       # The CI of an open PR as the gates read it: the CiChecks poller's gh_pr_checks pr:<n> row — its
-      # repo's REQUIRED contexts only (config ci.required), on the head it names — and marks the row wanted, so viewing
+      # repo's REQUIRED contexts only (the projects' ci_required), on the head it names — and marks the row wanted, so viewing
       # the card asks the poller. → {state:, detail:, head:, checked_at:} | {state: "unread"} | {error: "…"}: no row
       # yet, or an old answer nobody wanted (fell out of the poll window) = unread, asked now; a failed poll or an
       # answer older than stale_after while wanted = error — never shown as a pass or a failure.
       def checks(repo, number)
-        return { error: GitHosts.not_connected } unless connected?
+        return { error: GitHosts.not_connected_for(repo) } unless connected?(repo)
 
         kind, got = PrStates.ci_read(@db, repo, "pr:#{number}", now: @clock.call, wanted_for: @wanted_for,
-                                                                stale_after: @stale_after)
+                                                                stale_after: @stale_after, required: required)
         return { state: "unread" } if kind == :unread
         return { error: got } if kind == :error
 
         { state: got[:state], detail: got[:detail], head: got[:head], checked_at: got[:checked_at] }
       end
+
+      private
+
+      # the projects' lists, read once per Reader (one page / pass), as the connections are
+      # — so `checks` is for a Reader built per page (Flags); one kept longer (CiChecks::Port's, `lookup` only) would
+      # hold an old list
+      def required = @required ||= CiRequired.load(@db)
     end
 
     # The github service's side. Every read is conditional, like CiChecks::Poller's: the ETag GitHub gave for the PR
@@ -301,9 +342,13 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       KEEP = %w[number title html_url state draft merged_at closed_at base head mergeable mergeable_state auto_merge].freeze
       PAGE = "pr:"
 
-      def self.cache_key(url) = GithubNetwork.cache_key(PAGE, KEEP, url)
+      # host: the git host this poller's client speaks to — nil = GitHub, else a Gitea server's "host[:port]";
+      # it reads only the rows of its host's repo ids, and its cached URLs carry the host (the same /repos/o/r path on
+      # two hosts is two repos)
+      def self.cache_key(url, host: nil) = GithubNetwork.cache_key(PAGE, KEEP, host ? "#{host}#{url}" : url)
 
-      def initialize(db:, client:, gate:, wanted_for:, clock: -> { Busyyaks::Clock.epoch })
+      def initialize(db:, client:, gate:, wanted_for:, host: nil, clock: -> { Busyyaks::Clock.epoch })
+        @host = host
         @db = db
         @client = client
         @gate = gate
@@ -319,7 +364,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         # in id order: one batch, the same order on every database (PostgreSQL returns an updated row last)
         scope = @db[:gh_pr_states].where(Sequel.lit("requested_at >= ?", now - @wanted_for))
         scope = scope.exclude(dirty: nil) if dirty
-        rows, final = scope.order(:id).all.partition { |r| !settled?(r) }
+        mine = scope.order(:id).all.select { |r| RepoId.host_of(r[:repo]) == @host }
+        rows, final = mine.partition { |r| !settled?(r) }
         # a final row is never read again: a mark it still carries (a hook landed while the pass that made it final
         # read it) is cleared here, or the waker would wake for it every wake_seconds
         clean(final)
@@ -358,7 +404,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         # a PR assigned to a card: a 404 is "not visible to the token / no such PR", never a state
         raise GithubNetwork::Error, "#{row[:repo]} #{row[:ref]}: not a pr:<n> ref" unless kind == "pr"
 
-        pr = get("/repos/#{row[:repo]}/pulls/#{Integer(name)}")
+        path = RepoId.path_of(row[:repo])
+        pr = get("/repos/#{path}/pulls/#{Integer(name)}")
         raise GithubNetwork::Error, "#{row[:repo]}##{name}: 404 — no such PR, or the token cannot see the repo" unless pr
 
         state = state(pr)
@@ -399,7 +446,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       # none). No closed event → "unknown: …": GitHub has no reason to give.
       def reason(repo, number)
         events = []
-        url = "/repos/#{repo}/issues/#{number}/events?per_page=#{GithubNetwork::PER_PAGE}"
+        url = "/repos/#{RepoId.path_of(repo)}/issues/#{number}/events?per_page=#{GithubNetwork::PER_PAGE}"
         while url
           page = @client.get(url)
           events.concat(page.body)
@@ -424,7 +471,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
 
       # one conditional GET → the PR's KEEP fields (a 304 = the stored ones, its cache entry marked read now); 404 → nil
       def get(url)
-        key = self.class.cache_key(url)
+        key = self.class.cache_key(url, host: @host)
         cached = @pages.page(key)
         cached = nil unless cached&.dig(:items)
         page = @client.get(url, etag: cached&.dig(:etag), missing_ok: true)
@@ -490,12 +537,14 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       CI_STATES = %w[open draft].freeze
 
       # enrolled: -> { every enrolled project row } — a PR's expected base is its own repo's enrolment's (side_base);
-      # clock: the epoch now (a removed PR's day is shown without its year while that is this year)
+      # hosts: -> { the connected Gitea servers "host[:port]" }; clock: the epoch now (a removed PR's day is shown
+      # without its year while that is this year)
       # sub_branch: ->(slug) { the git branch a sub-board's PRs target, nil = not a sub-board }
-      def initialize(reader, enrolled:, sub_branch:, clock: -> { Busyyaks::Clock.epoch })
+      def initialize(reader, enrolled:, hosts:, sub_branch:, clock: -> { Busyyaks::Clock.epoch })
         @reader = reader
         @sub_branch = sub_branch
         @enrolled = enrolled
+        @hosts = hosts
         @clock = clock
       end
 
@@ -551,7 +600,7 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         return [epic_branch, nil] if epic_branch # a sub-board's PRs target the epic's branch, whatever the side
         return [nil, nil] unless enrolled && SIDES.key?(pr[:role])
 
-        base, why = PrStates.side_base(rows, pr[:repo], pr[:role])
+        base, why = PrStates.side_base(rows, pr[:repo], pr[:role], @hosts.call)
         [base || :unknown, why]
       end
 
@@ -576,14 +625,14 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         detail << row("Why closed", st[:reason]) if st[:reason]
         # an absolute time: a relative "Ns ago" changed the card JSON on every request, so the card dialog's rev poll
         # refetched the whole card every 3 s
-        detail << row("Read", "#{at(st[:checked_at])} (GitHub)") if st[:checked_at]
+        detail << row("Read", "#{at(st[:checked_at])} (#{RepoId.label_of(pr[:repo])})") if st[:checked_at]
         detail << row("Read", "waiting for the github service") if state == "checking"
         # unassign: the rail offers the operator's unassign on it (an assigned PR; the config / error rows are not)
-        # preview: the rail opens the PR in the page, the same rows; provider: a PR URL is github.com's (PR_URL); by: who
+        # preview: the rail opens the PR in the page, the same rows; provider: the host of the repo id (RepoId); by: who
         # assigned it, the row's face — card 735
         { kind: "pr", label: "##{pr[:number]} #{pr[:repo].split('/').last}", url: pr[:url], group: role, tags: tags,
           detail: detail.compact, unassign: true, preview: true, state: SHOWN.fetch(state),
-          title: st[:title], provider: "github", by: pr[:by], }.compact
+          title: st[:title], provider: RepoId.provider_of(pr[:repo]), by: pr[:by], }.compact
       end
 
       # base · mergeability · auto-merge of a read PR → tags + hover rows. The base is shown on every read PR;
@@ -611,8 +660,8 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
       end
 
       # the CI tag of an open PR + its hover rows: what the required checks are, on which head, read when
-      # GitHub's REST pull has no review decision, so `blocked` alone cannot say which rule blocks; with the ci.required
-      # checks read green the hover says so — GitHub's own required list may differ from ci.required, so a check outside
+      # GitHub's REST pull has no review decision, so `blocked` alone cannot say which rule blocks; with the ci_required
+      # checks read green the hover says so — GitHub's own required list may differ from ci_required, so a check outside
       # it is still named as a possible cause
       def ci_flags(ci, st, tags, detail)
         if ci[:error]
@@ -641,11 +690,11 @@ error: "the repo of #{project[:slug]} is not on github.com (#{project[:remote] |
         tags << tag("informational check failed", "warn") if ci[:state] == "success" && ci[:detail]&.match?(INFORMATIONAL_RED)
         head = ci[:head] ? " · head #{ci[:head][0, 7]}" : ""
         detail << row("Checks", "#{ci[:detail] || ci[:state]}#{head}")
-        detail << row("Checks read", "#{at(ci[:checked_at])} (GitHub, ci.required checks)")
+        detail << row("Checks read", "#{at(ci[:checked_at])} (GitHub, ci_required checks)")
         return unless st[:merge_state] == "blocked" && ci[:state] == "success"
 
-        detail << row("Blocked by", "ci.required checks green — GitHub's block is another rule: a review, a ruleset, " \
-                                    "or a required check outside ci.required")
+        detail << row("Blocked by", "ci_required checks green — GitHub's block is another rule: a review, a ruleset, " \
+                                    "or a required check outside ci_required")
       end
     end
   end

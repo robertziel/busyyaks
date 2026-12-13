@@ -107,15 +107,11 @@ github_bots: null
 # ci:            how the github service reads a card's PR checks for the approval gate (docs/DEPLOY.md § CI checks).
 #                max_pending_minutes: 1..1440 — a required check pending longer than this (since it was posted / started)
 #                  is `stuck`: the gate says so and pings the card's owner once, instead of "CI is still running" forever.
-#                required: per repo (owner/name, as on github.com), the status contexts / check-run names that gate
-#                  (Jenkins posts `jenkins/ci`). Every other check on the commit is informational — named when it fails,
-#                  never a refusal. Every repo whose PRs cards are assigned must be listed: one that is not is refused
-#                  with that reason on its card, never guessed. A handoff's ci_url must be the build URL a required
-#                  check names for the head it hands over.
+#                Which checks gate a repo is not here: each project's `ci_required` in its .busyyaks/workflow.yml
+#                (or the board's Workflow editor → Required CI checks) names them per repo — owner/name on github.com,
+#                host/owner/name on a connected Gitea. The old `ci.required` key is refused at boot.
 ci:
   max_pending_minutes: 60
-  required:
-    your-user/your-repo: [jenkins/ci]
 # updates:       where this checkout's updates come from (card 536: `yaks update`, Settings → Updates). An update is a
 #                fast-forward of a clean tracked tree only — local commits or changed tracked files refuse it.
 #                  remote: the git remote of this checkout (`git remote -v`)

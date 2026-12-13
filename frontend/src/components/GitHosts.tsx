@@ -1,6 +1,6 @@
-// The git host cards: one per provider of GET /api/settings/git-hosts — GitHub connected (login · token
-// hint · since · the collector's last run · Disconnect, confirmed in the page) or a token to paste + Connect; GitLab
-// the same card, disabled, "coming soon". Rendered by Settings → Git hosts and the /hello wizard's Git host step.
+// The git host cards: one per provider of GET /api/settings/git-hosts — connected (login · server ·
+// token hint · since · the collector's last run · Test · Disconnect, confirmed in the page) or a token to paste (and,
+// for Gitea, the server URL) + Connect; GitLab the same card, disabled, "coming soon". GitHub and Gitea connect at once. Rendered by Settings → Git hosts and the /hello wizard's Git host step.
 // The token lives only in this component's state until the POST, and is cleared whatever the answer.
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -10,6 +10,7 @@ import {
   GIT_HOSTS_KEY,
   GIT_HOSTS_PATH,
   cardState,
+  connectionOf,
   collectorLine,
   connectRefusal,
   failure,
@@ -33,6 +34,8 @@ export type CardProps = {
   data: GitHostsData;
   token: string;
   onToken: (v: string) => void;
+  serverUrl: string;
+  onServerUrl: (v: string) => void;
   busy: boolean;
   failed: Failure | null;
   confirming: boolean;
@@ -49,7 +52,8 @@ export type CardProps = {
 
 export function ProviderCard(p: CardProps) {
   const { provider, data } = p;
-  const state = cardState(provider, data.current);
+  const state = cardState(provider, data.connections);
+  const current = connectionOf(data.connections, provider.key);
   const id = `gith-${provider.key}`;
   const failed = p.failed && p.failed.key === provider.key ? p.failed : null;
   return (
@@ -60,9 +64,9 @@ export function ProviderCard(p: CardProps) {
         {state === "open" && <span className="gith-badge">{t("gitHosts.notConnected")}</span>}
         {state === "soon" && <span className="gith-badge soon">{provider.note ?? t("gitHosts.comingSoon")}</span>}
       </div>
-      {state === "connected" && data.current && (
+      {state === "connected" && current && (
         <Connected
-          current={data.current}
+          current={current}
           data={data}
           busy={p.busy}
           confirming={p.confirming}
@@ -81,10 +85,12 @@ export function ProviderCard(p: CardProps) {
           disabled={state === "soon"}
           token={state === "soon" ? "" : p.token}
           onToken={p.onToken}
+          serverUrl={provider.server ? p.serverUrl : null}
+          onServerUrl={p.onServerUrl}
           refusal={
             state === "soon"
               ? (provider.note ?? t("gitHosts.comingSoon"))
-              : connectRefusal(p.token, p.busy, data.current, provider.key)
+              : connectRefusal(p.token, p.busy, provider.server ? p.serverUrl : null)
           }
           busy={p.busy}
           onConnect={p.onConnect}
@@ -134,6 +140,12 @@ function Connected({
   return (
     <>
       <dl className="gith-facts">
+        {current.base_url && (
+          <>
+            <dt>{t("gitHosts.server")}</dt>
+            <dd className="mono">{current.base_url}</dd>
+          </>
+        )}
         <dt>{t("gitHosts.login")}</dt>
         <dd>{tx("gitHosts.connectedAs", { login: <b>{current.login}</b> })}</dd>
         <dt>{t("gitHosts.token")}</dt>
@@ -142,8 +154,12 @@ function Connected({
         <dd>
           {at(current.at)} · {current.author}
         </dd>
-        <dt>{t("gitHosts.collector")}</dt>
-        <dd className={`gith-${col.tone}`}>{col.text}</dd>
+        {current.provider === "github" && (
+          <>
+            <dt>{t("gitHosts.collector")}</dt>
+            <dd className={`gith-${col.tone}`}>{col.text}</dd>
+          </>
+        )}
       </dl>
       <div className="gith-bar">
         {confirming ? (
@@ -184,6 +200,8 @@ function TokenForm({
   disabled,
   token,
   onToken,
+  serverUrl,
+  onServerUrl,
   refusal,
   busy,
   onConnect,
@@ -193,6 +211,8 @@ function TokenForm({
   disabled: boolean;
   token: string;
   onToken: (v: string) => void;
+  serverUrl: string | null; // null = a provider with no server of its own (GitHub)
+  onServerUrl: (v: string) => void;
   refusal: string | null;
   busy: boolean;
   onConnect: () => void;
@@ -203,6 +223,20 @@ function TokenForm({
   };
   return (
     <form className="gith-form" onSubmit={submit} noValidate>
+      {serverUrl !== null && (
+        <>
+          <label htmlFor={`${id}-url`}>{t("gitHosts.serverUrl", { host: provider.label })}</label>
+          <input
+            id={`${id}-url`}
+            type="url"
+            value={serverUrl}
+            onChange={(e) => onServerUrl(e.target.value)}
+            readOnly={busy}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </>
+      )}
       <label htmlFor={`${id}-token`}>{t("gitHosts.tokenLabel", { host: provider.label })}</label>
       <input
         id={`${id}-token`}
@@ -216,7 +250,9 @@ function TokenForm({
         aria-describedby={`${id}-hint ${id}-why`}
       />
       <p className="gith-hint" id={`${id}-hint`}>
-        {tx("gitHosts.hint", { command: <code>gh auth token</code> })}
+        {serverUrl !== null
+          ? t("gitHosts.hintServer", { host: provider.label })
+          : tx("gitHosts.hint", { command: <code>gh auth token</code> })}
       </p>
       <div className="gith-bar">
         {disabled ? (
@@ -241,10 +277,11 @@ function TokenForm({
 export function GitHosts() {
   const { data, error, loading, reload } = useResource<GitHostsData>(GIT_HOSTS_KEY);
   const [tokens, setTokens] = useState<Record<string, string>>({});
+  const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failure | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [tested, setTested] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null); // the provider whose Disconnect is asked
+  const [tested, setTested] = useState<{ key: string; text: string } | null>(null);
 
   if (loading) return <Loading what={t("gitHosts.what")} />;
   if (error && !data) return <ErrorState error={error} what={t("gitHosts.what")} retry={reload} />;
@@ -256,14 +293,16 @@ export function GitHosts() {
   };
   const done = () => DEPENDENT.forEach((k) => invalidate(k));
 
-  const connect = async (key: string) => {
+  const connect = async (p: GitHostProvider) => {
+    const key = p.key;
     const token = tokens[key] ?? "";
-    if (busy || connectRefusal(token, busy, data.current, key)) return;
+    const baseUrl = p.server ? (urls[key] ?? "").trim() : null;
+    if (busy || connectRefusal(token, busy, baseUrl)) return;
     setBusy(true);
     setFailed(null);
     setTokens((t) => ({ ...t, [key]: "" })); // never kept past the save, whatever the answer
     try {
-      await apiPost(GIT_HOSTS_KEY, { provider: key, token });
+      await apiPost(GIT_HOSTS_KEY, { provider: key, token, ...(baseUrl === null ? {} : { base_url: baseUrl }) });
       done();
     } catch (e) {
       fail(key, e);
@@ -271,13 +310,13 @@ export function GitHosts() {
       setBusy(false);
     }
   };
-  const test = async (key: string) => {
+  const test = async (key: string, label: string) => {
     if (busy) return;
     setBusy(true);
     setFailed(null);
     setTested(null);
     try {
-      setTested(testedLine(await apiPost<GitHostTest>(`${GIT_HOSTS_KEY}/test`, {})));
+      setTested({ key, text: testedLine(await apiPost<GitHostTest>(`${GIT_HOSTS_KEY}/${key}/test`, {}), label) });
     } catch (e) {
       fail(key, e);
     } finally {
@@ -289,8 +328,8 @@ export function GitHosts() {
     setBusy(true);
     setFailed(null);
     try {
-      await apiDelete(GIT_HOSTS_KEY);
-      setConfirming(false);
+      await apiDelete(`${GIT_HOSTS_KEY}/${key}`);
+      setConfirming(null);
       done();
     } catch (e) {
       fail(key, e);
@@ -314,16 +353,21 @@ export function GitHosts() {
           }}
           busy={busy}
           failed={failed}
-          confirming={confirming}
-          onConnect={() => void connect(p.key)}
+          serverUrl={urls[p.key] ?? ""}
+          onServerUrl={(v) => {
+            setUrls((u) => ({ ...u, [p.key]: v }));
+            setFailed(null);
+          }}
+          confirming={confirming === p.key}
+          onConnect={() => void connect(p)}
           onAskDisconnect={() => {
-            setConfirming(true);
+            setConfirming(p.key);
             setFailed(null);
           }}
           onDisconnect={() => void disconnect(p.key)}
-          onTest={() => void test(p.key)}
-          tested={tested}
-          onCancel={() => setConfirming(false)}
+          onTest={() => void test(p.key, p.label)}
+          tested={tested?.key === p.key ? tested.text : null}
+          onCancel={() => setConfirming(null)}
           onReload={() => {
             setFailed(null);
             done();

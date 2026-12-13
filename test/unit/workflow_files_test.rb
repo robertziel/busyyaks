@@ -106,6 +106,40 @@ class WorkflowFilesTest < Minitest::Test
     assert_match(/not a mapping/, @w.sync(project))
   end
 
+  # `ci_required` is an optional top-level key of the file, stored with the board; absent when the board names none
+  def test_ci_required_is_exported_applied_and_dropped_with_the_file_key
+    @w.sync(project)
+    refute doc.key?("ci_required"), "a board naming none exports no key"
+    edit! { |d| d["ci_required"] = { "acme/widget" => ["ci", "CI / Tests (linux, arm64)"] } }
+    @now = 2_000
+    assert_equal "applied", @w.sync(project)
+    assert_equal({ "acme/widget" => ["ci", "CI / Tests (linux, arm64)"] }, kb.board_of("g/r").ci_required)
+    assert_equal "unchanged", @w.sync(project), "same_board? sees the key: nothing is rewritten"
+    assert_equal({ "acme/widget" => ["ci", "CI / Tests (linux, arm64)"] }, doc["ci_required"])
+    edit! { |d| d["ci_required"] = { "github.com/acme/widget" => ["ci"] } }
+    @now = 3_000
+    assert_match(/\Arefused: .*ci_required/, @w.sync(project))
+    assert_equal ["acme/widget"], kb.board_of("g/r").ci_required.keys, "the stored list stays while the file is refused"
+    edit! { |d| d.delete("ci_required") }
+    @now = 4_000
+    assert_equal "applied", @w.sync(project)
+    assert_empty kb.board_of("g/r").ci_required
+  end
+
+  # saved in the Workflow editor (the board, not the file): the checks reach the file, and the file then says the same as
+  # the board — without the key the next hand edit of the file would clear them
+  def test_ci_required_saved_on_the_board_is_written_to_the_file
+    @w.sync(project)
+    checks = { "acme/widget" => ["ci", "CI / Tests (linux, arm64)"] }
+    kb.board_save("g/r", kb.board_of("g/r").to_h.merge("ci_required" => checks), by: "operator")
+    assert_equal "exported", @w.sync(project)
+    assert_equal checks, doc["ci_required"]
+    assert_equal "unchanged", @w.sync(project)
+    edit! { |d| d["columns"].first["label"] = "Ideas" }
+    assert_equal "applied", @w.sync(project)
+    assert_equal checks, kb.board_of("g/r").ci_required, "an edit of another key keeps them"
+  end
+
   def test_a_board_reshaped_outside_the_file_is_written_back
     @w.sync(project)
     shape = kb.board_of("g/r").to_h

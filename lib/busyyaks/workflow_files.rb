@@ -44,10 +44,13 @@ module Busyyaks
     MAX_BYTES = 256 * 1024
     AUTHOR = REL # who a board read from the file is recorded as (boards.updated_by)
     KEYS = %w[columns transitions].freeze
+    OPTIONAL_KEYS = %w[ci_required].freeze # the checks that gate each repo's PR
     HEADER = <<~TXT
       # busyyaks workflow of this repo: the board's columns (board order) and its named transitions.
       # Kept out of git (.git/info/exclude). Edit it here or with the board's Workflow editor; the writer service
       # applies a change within writer_sync_seconds and shows a refusal on the board.
+      # ci_required (optional): per repo — owner/name, or host/owner/name on another git host — the checks that gate its
+      # PR. A gate with requires_green_ci needs it. Example:  ci_required: { acme/widget: [ci] }
     TXT
 
     class Refused < StandardError; end
@@ -74,13 +77,13 @@ module Busyyaks
       File.binread(file)
     end
 
-    # bytes → {"columns" => […], "transitions" => […]} (the Board hash the engine validates). Refused: not YAML, not a
-    # mapping, other keys.
+    # bytes → {"columns" => […], "transitions" => […]} plus the optional "ci_required" (the Board hash the engine
+    # validates). Refused: not YAML, not a mapping, other keys.
     def parse(bytes)
       doc = YAML.safe_load(bytes.dup.force_encoding("UTF-8"), aliases: false, filename: REL)
       raise Refused, "#{REL} is not a mapping with #{KEYS.join(' + ')}" unless doc.is_a?(Hash)
 
-      extra = doc.keys - KEYS
+      extra = doc.keys - KEYS - OPTIONAL_KEYS
       missing = KEYS - doc.keys
       raise Refused, "#{REL}: unknown key#{'s' if extra.size > 1} #{extra.join(', ')}" if extra.any?
       raise Refused, "#{REL}: missing #{missing.join(', ')}" if missing.any?
@@ -90,9 +93,11 @@ module Busyyaks
       raise Refused, "#{REL} is not valid YAML: #{e.message}"
     end
 
-    # A Board hash → the file's text (columns as written by the engine: key, label, type, hide_after_hours).
+    # A Board hash → the file's text (columns as written by the engine: key, label, type, hide_after_hours; the
+    # ci_required key only when the board names some, so a file of a board without it is as it always was).
     def dump(board_hash)
       doc = { "columns" => board_hash.fetch("columns"), "transitions" => board_hash.fetch("transitions") }
+      doc["ci_required"] = board_hash["ci_required"] if board_hash["ci_required"]&.any?
       HEADER + JSON.parse(JSON.generate(doc)).to_yaml.delete_prefix("---\n")
     end
 

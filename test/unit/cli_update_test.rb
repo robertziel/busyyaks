@@ -327,7 +327,7 @@ class CliUpdateTest < Minitest::Test
     File.write(File.join(bin, "git"), "#!/bin/sh\nexec sleep 600\n")
     File.chmod(0o755, File.join(bin, "git"))
     ctx = CLI::Context.new(home: @home, env: {}, runner: CLI::Runner.new({ "PATH" => bin }), out: StringIO.new,
-                           err: StringIO.new, os: "Linux", ruby: RUBY_VERSION, http: Http.new, stdin: StringIO.new)
+                           err: StringIO.new, os: "Linux", ruby: RUBY_VERSION, http: Http.new, stdin: StringIO.new, cwd: @home)
     git = CLI::Update.git_for(ctx, timeout: 0.2)
     e = assert_raises(CLI::Refused) { git.call(%w[fetch origin]) }
     assert_equal "git -C #{@home} fetch did not finish within 0.2 s: killed", e.message

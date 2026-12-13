@@ -53,8 +53,9 @@
 #                                 then `ci: A exit 0 · B exit 1`; fails naming each red stage. An unknown name, or `all`
 #                                 beside another, is refused (exit 2) before anything runs
 #
+# The stage names are scripts/ci/stages (the one list the Jenkinsfile and the Actions workflow read too).
 # Where it runs: Jenkins (the maintainer's runner, Jenkinsfile) and GitHub Actions (.github/workflows/ci.yml, every
-# pull request on the public repo, forks included) run this same script; so does any machine with Docker.
+# pull request on the public repo, forks included) and Gitea Actions run this same script; so does any machine with Docker.
 #
 # Trust: every stage starts containers on the Docker daemon. On a rootful daemon, access to it is equivalent to root on
 # that host; the Ruby suite goes further: compose() hands the daemon's socket INTO a container (docker:cli, for the
@@ -80,9 +81,10 @@ SRC=$PWD
 
 # The stages, in `all`'s order. The arguments are checked here, before any Docker call: every one must be a stage
 # (`all` only alone) — a name that is not one never runs a subset quietly.
-STAGES=(lint ruby ruby-pg frontend flake audit secrets host distros binary)
+# The names live in scripts/ci/stages (the one list: the Jenkinsfile and the Actions workflow read it too).
+read -ra STAGES <<< "$(scripts/ci/stages words gates)"
 # the install / update machines: by name only, never in `all` — each needs a ROOTLESS daemon (scripts/ci/machine-run)
-MACHINE_STAGES=(machine-image install install-pg update update-pg)
+read -ra MACHINE_STAGES <<< "$(scripts/ci/stages prepare) $(scripts/ci/stages words install) $(scripts/ci/stages words manual)"
 usage() { echo "usage: $0 all | STAGE... (stages: ${STAGES[*]} ${MACHINE_STAGES[*]}; several run one after the other)" >&2; exit 2; }
 [ "$#" -gt 0 ] || usage
 for arg in "$@"; do
@@ -437,8 +439,8 @@ audit_suite() {
   # the image's libgit2 (Dockerfile ARG) against libgit2's security releases: not in any advisory db. GitHub's API with
   # CI_GITHUB_READ_TOKEN (required: never anonymous — one IP's 60/h is shared by every build on the host), handed in by
   # NAME (`-e VAR`: the value never on a command line), pages asked with their kept ETag (a 304 costs nothing) from
-  # CI_GITHUB_CACHE_DIR (required, the caller's: Jenkins the agent user's home, GitHub the job's temp dir — wiped per
-  # job, so a full read each run —, a local run its own; .env.example). The container writes it: as the caller (rootful) or as container root = the caller (rootless)
+  # CI_GITHUB_CACHE_DIR (required, the caller's: Jenkins the agent user's home, Actions the checkout's
+  # tmp/github-etags — a fresh checkout, so a full read each run —, a local run its own; .env.example). The container writes it: as the caller (rootful) or as container root = the caller (rootless)
   if [ -z "${CI_GITHUB_READ_TOKEN:-}" ]; then
     echo "audit: CI_GITHUB_READ_TOKEN is not set — a read-only GitHub token for the libgit2 release list (.env.example)" >&2
     status=1

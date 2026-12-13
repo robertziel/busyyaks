@@ -5,10 +5,18 @@ Docker only; nothing is installed on the host.
 ```bash
 # every stage at once, logs kept apart; the env: below the table
 CI_BASE_REF=origin/main CI_GITHUB_READ_TOKEN=$(gh auth token) CI_GITHUB_CACHE_DIR=~/.cache/busyyaks-ci scripts/ci/test.sh all
-scripts/ci/test.sh ruby                # one stage: lint | ruby | ruby-pg | frontend | flake | audit | secrets | host
+scripts/ci/test.sh ruby                # one stage: any name `scripts/ci/stages` lists (the one list; below)
 scripts/ci/test.sh lint frontend       # several: one after the other, each runs; fails naming the red ones (a typo: exit 2)
 docker compose run --rm --build test; s=$?; docker compose --profile test rm -sfv test-postgres; (exit $s)   # the Ruby suite only (its exit status kept), then its test-postgres (never `down`: it would stop the stack)
 ```
+
+**One stage list.** `scripts/ci/stages` is the only place the stage names are written: `gates` (what `all` runs),
+`prepare` + `install` (the install machines, after the gates), `manual` (`update` · `update-pg`, by name only). `test.sh`,
+the `Jenkinsfile` (a parallel branch per name) and `.github/workflows/ci.yml` (a matrix per list, for GitHub Actions and
+Gitea Actions) read it; `test/unit/ci_pipeline_test.rb` fails a stage named anywhere else, a Jenkinsfile that calls
+`scripts/ci/github`, a `.gitea/workflows` file (it would shadow the workflow) and a summary job that misses a job. The
+forge calls (commit status, default branch, branch head, the base fetch, the daily alert) are `scripts/ci/forge`, for
+GitHub or Gitea by the checkout's origin host; `test/unit/ci_forge_test.rb` runs it against a fake curl.
 
 | Stage | Runs |
 |---|---|
@@ -69,11 +77,11 @@ What a run needs (CI passes the same; `.env.example` § CI):
   the floor in `test/support/coverage.rb` (line 95 % / branch 84 %, raised as the suite covers more, never lowered) or
   when nothing was measured.
 - **CI**: two runners, one script. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs
-  `scripts/ci/test.sh all` on `ubuntu-latest` for every pull request (forks included) and every push to `main` —
-  the public check, `gates` (workflow `ci`). It runs on public repositories only: a private copy (the maintainer's private local repo, a
+  one `scripts/ci/test.sh <stage>` job per stage of `scripts/ci/stages`, on GitHub Actions and Gitea Actions, for every pull
+  request (forks included) and every push to the default branch — the public check, the job `ci`. It runs on public repositories only: a private copy (the maintainer's private local repo, a
   private fork) skips the job, so it spends no Actions minutes, unless the repository variable `CI_ON_PRIVATE` is
   `true`; while a repository is private the check shows as skipped, and a skipped check satisfies a required one,
-  so there `gates` is required only with `CI_ON_PRIVATE` set. The [`Jenkinsfile`](../Jenkinsfile) is the maintainer's runner: a Jenkins multibranch job reporting the
+  so there `ci` is required only with `CI_ON_PRIVATE` set. The [`Jenkinsfile`](../Jenkinsfile) is the maintainer's runner: a Jenkins multibranch job reporting the
   status `jenkins/ci` to GitHub, and the only one that updates the badges. Any CI that can run Docker can run the
   script.
 - **Trust**: the script needs the Docker daemon, and access to it is root on that host. The `ruby` stage also mounts

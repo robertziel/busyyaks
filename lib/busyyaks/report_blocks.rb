@@ -677,10 +677,11 @@ module Busyyaks
       slug = slug.to_s
       if ctx[:slugs].include?(slug)
         gh = gh && ctx[:repo_url]&.call(slug)
+        host = gh && (ctx[:web]&.label_of(gh) || "GitHub")
         %(<a class="tl-repo" href="#{project_href(slug)}">#{e(slug)}</a>) +
           (if gh
-             %(<a class="gh-repo-link" href="#{e(gh)}" target="_blank" rel="noopener" title="#{e(slug)} on GitHub">) +
-               %(#{AgentsKanban::CardLinks::ICONS['github']}</a>)
+             %(<a class="gh-repo-link" href="#{e(gh)}" target="_blank" rel="noopener" title="#{e(slug)} on #{host}">) +
+               %(#{AgentsKanban::CardLinks::ICONS[host == 'GitHub' ? 'github' : 'site']}</a>)
            else
              ""
            end)

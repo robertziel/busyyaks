@@ -227,7 +227,7 @@ export const es: Translation<typeof en, "es"> = {
   "github.following": "{n} seguidos",
   "github.window": "Periodo",
   "github.ciUnconfigured": "Contextos de CI sin configurar para {repos}",
-  "github.ciConfig": "config ci.required",
+  "github.ciConfig": "ci_required en el .busyyaks/workflow.yml del proyecto",
   "github.card": "tarjeta {n}",
   "github.pollFailed": "la consulta falló: {error}",
   "github.neverAsked": "nunca consultado",

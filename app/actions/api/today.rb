@@ -91,7 +91,8 @@ module Busyyaks
 
         def commits_json(since, projects)
           remotes = projects.to_h { |p| [p[:slug], p[:remote]] }
-          store.commits(since: since, limit: 60).map { |c| Busyyaks::API.commit(c, remotes[c[:project_slug]]) }
+          web = Busyyaks::RepoWeb.current
+          store.commits(since: since, limit: 60).map { |c| Busyyaks::API.commit(c, remotes[c[:project_slug]], web: web) }
         end
       end
     end

@@ -64,9 +64,9 @@ class PrDiffTest < Minitest::Test
     assert_match(/o\/r#5 changed while it was read/, e.message)
   end
 
-  def test_a_pull_without_a_file_count_is_githubs_error
+  def test_a_pull_without_a_file_count_is_the_hosts_error
     e = assert_raises(Busyyaks::GithubNetwork::Error) { read(Pulls.new(pull(changed_files: nil))) }
-    assert_match(/o\/r#5: GitHub sent no file count/, e.message)
+    assert_match(/o\/r#5: the host sent no file count/, e.message)
   end
 
   def test_only_a_repository_and_a_number_reach_the_api_path

@@ -128,12 +128,21 @@ module CiChecksCase
     @card = @kb.card(@id)
   end
 
+  # A board saved a second BEFORE the test's `now`: the poller's verdicts are stamped with the tick's `now`, and one read at
+  # or before its repo's list last changed is read again (PrStates.judged_before?), so a board saved in the very second a
+  # test reads in would never be served a verdict. The save is the setup's, not the moment under test.
+  def a_second_earlier
+    @now -= 1
+    yield
+  ensure
+    @now += 1
+  end
+
   def finish_at(t) = Time.at(t).utc.iso8601
 
-  # config ci: jenkins/ci gates on both test repos, a check pending over 60 min is stuck
-  def ci_settings = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60,
-                                                "required" => { "o/r" => ["jenkins/ci"], "o/r_local" => ["jenkins/ci"],
-                                                                "o/eng_local" => ["jenkins/ci"], })
+  # config ci: a check pending over 60 min is stuck. jenkins/ci gates on the test repos: the board of o-r names
+  # them (GreenCi::CI)
+  def ci_settings = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60)
 
   # a card's PRs are the ones assigned to it (kanban_pr_assign → metadata prs, a list), nothing else
   def assign!(role, url) = @kb.assign_pr(@id, url: url, role: role, by: "lead")
@@ -161,7 +170,7 @@ module CiChecksCase
   def local_steps
     enrol!
     v3 = GreenCi.fixture("local_v4")
-    @kb.board_save("o-r", v3, by: "operator")
+    a_second_earlier { @kb.board_save("o-r", v3, by: "operator") }
     assign!("local", "https://github.com/o/r_local/pull/112")
     steps = CK.steps(@kb.board_of("o-r"))
     assert_equal %w[local_human_review deploy_check public_human_review], steps.map { |s| s[:from] }
@@ -203,7 +212,7 @@ module CiChecksCase
   def local_gate!
     enrol!
     v3 = GreenCi.fixture("local_v4")
-    @kb.board_save("o-r", v3, by: "operator")
+    a_second_earlier { @kb.board_save("o-r", v3, by: "operator") }
     @conn[:cards].where(id: @id).update(column: "local_agent_review")
     assign!("local", "https://github.com/o/r_local/pull/112")
     @http.pulls = [PR]
@@ -226,7 +235,7 @@ module CiChecksCase
   # local PR merged + the open public PR). → {gate => card id}
   def gated_cards
     enrol!
-    @kb.board_save("o-r", GreenCi.fixture("local_v4"), by: "operator")
+    a_second_earlier { @kb.board_save("o-r", GreenCi.fixture("local_v4"), by: "operator") }
     merged = ->(n) { MERGED.merge("number" => n, "merge_commit_sha" => format("%040d", n)) }
     @http.pulls = [PR, merged[113], merged[114], merged[115], PUB, PUB.merge("number" => 6)]
     @http.statuses = [{ "state" => "success", "updated_at" => finish_at(@now) }]

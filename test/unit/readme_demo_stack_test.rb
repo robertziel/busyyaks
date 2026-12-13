@@ -20,8 +20,8 @@ class ReadmeDemoStackTest < Minitest::Test
   NOT_THE_STACKS = %w[TLS_CERT_PATH TLS_KEY_PATH PROXY_UPSTREAM FRPC_SUBDOMAIN CI_GITHUB_READ_TOKEN CI_GITHUB_CACHE_DIR].freeze
   # optional in the loader: a deployment adds engines, the daily-report runners it may execute
   OPTIONAL_CONFIG = %w[engines daily_report_runners].freeze
-  # mappings whose keys are a deployment's data, not config keys: ci.required = repo → its required checks
-  DATA_MAPPINGS = %w[ci.required].freeze
+  # mappings whose keys are a deployment's data, not config keys (none: ci.required moved into each project's workflow)
+  DATA_MAPPINGS = [].freeze
 
   def heredoc(marker, tag)
     body = STACK[/#{Regexp.escape(marker)} <<#{tag}\n(.*?)\n#{tag}\n/m, 1]

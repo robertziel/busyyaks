@@ -39,7 +39,7 @@ class GitHostsTest < Minitest::Test
   end
 
   def test_nothing_is_connected_until_a_token_is
-    assert_nil H.current(@db)
+    assert_empty H.connections(@db)
     assert_nil H.github_login(@db)
     assert_equal "GitHub not connected — Settings → Git hosts", H.not_connected
   end
@@ -60,7 +60,7 @@ class GitHostsTest < Minitest::Test
     @gh.fail_with = [401, "Bad credentials"]
     e = assert_raises(H::Refused) { connect }
     assert_match(/GitHub refused the token: GitHub rejected the token \(401\): Bad credentials/, e.message)
-    assert_nil H.current(@db)
+    assert_empty H.connections(@db)
     assert_nil @store.token("github")
     assert_raises(H::Refused) { connect("  ") }
   end
@@ -75,7 +75,7 @@ class GitHostsTest < Minitest::Test
     server = H::Server.new(db: @db, store: @store, socket: nil, http: @gh)
     answer = JSON.parse(server.handle(JSON.generate(op: "connect", provider: "github", token: "ghp_x", by: "op")))
     assert_equal 503, answer["status"]
-    assert_nil H.current(@db)
+    assert_empty H.connections(@db)
     assert_nil @store.token("github")
   end
 
@@ -86,7 +86,7 @@ class GitHostsTest < Minitest::Test
       assert_raises(RuntimeError) { connect("ghp_second_2222") }
     end
     assert_equal "ghp_first_1111", @store.token("github")
-    H.disconnect!(db: @db, store: @store, author: "op")
+    H.disconnect!(db: @db, store: @store, author: "op", provider: "github")
     H.stub(:record!, ->(*, **) { raise "db down" }) { assert_raises(RuntimeError) { connect } }
     assert_nil @store.token("github"), "nothing was there before: nothing is left"
     assert_empty Dir.children(File.join(@dir, "secrets")), "no temp file left"
@@ -94,14 +94,14 @@ class GitHostsTest < Minitest::Test
 
   # Test connection: the stored token asked again; nothing written
   def test_test_asks_the_stored_token_again
-    assert_raises(H::Refused) { H.test!(db: @db, store: @store, http: @gh) }
+    assert_raises(H::Refused) { H.test!(db: @db, store: @store, provider: "github", http: @gh) }
     connect
-    assert_equal({ ok: true, login: "octocat", same: true }, H.test!(db: @db, store: @store, http: @gh))
+    assert_equal({ ok: true, login: "octocat", same: true }, H.test!(db: @db, store: @store, provider: "github", http: @gh))
     @gh.set("/user", { "login" => "someone" })
-    assert_equal({ ok: true, login: "someone", same: false }, H.test!(db: @db, store: @store, http: @gh))
+    assert_equal({ ok: true, login: "someone", same: false }, H.test!(db: @db, store: @store, provider: "github", http: @gh))
     assert_equal 1, @db[:git_host_connections].count, "a test writes nothing"
     @store.remove!("github")
-    e = assert_raises(H::Refused) { H.test!(db: @db, store: @store, http: @gh) }
+    e = assert_raises(H::Refused) { H.test!(db: @db, store: @store, provider: "github", http: @gh) }
     assert_match(/token file is missing/, e.message)
   end
 
@@ -115,7 +115,7 @@ class GitHostsTest < Minitest::Test
     assert_equal %i[network prs], out.keys
     assert_equal 1, @db[:gh_runs].where(login: "octocat").count, "the network collector ran for the login"
     gate = Busyyaks::GithubPollers.new(db: @db)
-    ci = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] })
+    ci = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60)
     assert_equal({ polled: 0, failed: [] }, gh.poll(db: @db, token: "t", gate: gate, interval: 60, ci: ci),
                  "nothing asked: nothing polled")
     # one part failing never blanks the other, and the tick's cost is still recorded
@@ -131,18 +131,19 @@ class GitHostsTest < Minitest::Test
   end
 
   def test_gitlab_is_listed_and_coming_soon
-    assert_equal [{ key: "github", label: "GitHub", available: true, note: nil },
-                  { key: "gitlab", label: "GitLab", available: false, note: "coming soon" },], H.listing
+    assert_equal [{ key: "github", label: "GitHub", available: true, note: nil, server: false },
+                  { key: "gitea", label: "Gitea", available: true, note: nil, server: true },
+                  { key: "gitlab", label: "GitLab", available: false, note: "coming soon", server: false },], H.listing
     e = assert_raises(H::Refused) { connect(provider: "gitlab") }
     assert_equal "GitLab is coming soon: it cannot be connected yet", e.message
     assert_raises(H::Refused) { connect(provider: "bitbucket") }
-    assert_nil H.current(@db)
+    assert_empty H.connections(@db)
   end
 
   def test_disconnect_removes_the_token_and_records_none
     connect
-    H.disconnect!(db: @db, store: @store, author: "op")
-    assert_nil H.current(@db)
+    H.disconnect!(db: @db, store: @store, author: "op", provider: "github")
+    assert_empty H.connections(@db)
     assert_nil @store.token("github")
     refute File.exist?(@store.path("github"))
     assert_equal 2, @db[:git_host_connections].count, "every change stays as history"
@@ -154,11 +155,11 @@ class GitHostsTest < Minitest::Test
     H::Server.new(db: @db, store: @store, socket: server, http: @gh).start
     env = TestEnv.set("GIT_HOSTS_SOCKET" => path)
     status, body = H::Client.connect("github", "ghp_secret_abcd", by: "op")
-    assert_equal [200, "octocat"], [status, body["current"]["login"]]
-    assert_equal [200, { "ok" => true, "login" => "octocat", "same" => true }], H::Client.test(by: "op")
+    assert_equal [200, "octocat"], [status, body["connection"]["login"]]
+    assert_equal [200, { "ok" => true, "login" => "octocat", "same" => true }], H::Client.test("github", by: "op")
     status, body = H::Client.connect("gitlab", "x", by: "op")
     assert_equal [422, "GitLab is coming soon: it cannot be connected yet"], [status, body["error"]]
-    assert_equal [200, { "current" => nil }], H::Client.disconnect(by: "op")
+    assert_equal [200, { "connections" => [] }], H::Client.disconnect("github", by: "op")
     assert_equal 400, H::Client.call({ op: "connect", provider: "github", token: "t" }).first, "who acts is required"
   ensure
     server&.close
@@ -172,12 +173,12 @@ class GitHostsTest < Minitest::Test
     assert_match(/github service is not running \(.* missing\): start it/, body[:error])
     assert_equal 422, Busyyaks::GitHostsAPI.connect("nope", by: "op").first
     _, show = Busyyaks::GitHostsAPI.show(db: @db)
-    assert_nil show[:current]
-    assert_equal %w[github gitlab], show[:providers].map { _1[:key] }
+    assert_empty show[:connections]
+    assert_equal %w[github gitea gitlab], show[:providers].map { _1[:key] }
     connect
     @db[:gh_runs].insert(login: "octocat", started_at: 1, finished_at: 2, ok: false, error: "GitHub unreachable")
     _, show = Busyyaks::GitHostsAPI.show(db: @db)
-    assert_equal "octocat", show[:current][:login]
+    assert_equal ["octocat"], show[:connections].map { _1[:login] }
     assert_equal({ ok: false, error: "GitHub unreachable", at: 2 }, show[:collector])
   ensure
     TestEnv.restore(env) if env
@@ -193,7 +194,7 @@ class GitHostsTest < Minitest::Test
     answer = JSON.parse(server.handle(JSON.generate(op: "connect", provider: "github", token: "ghp_x", by: "op")))
     assert_equal 500, answer["status"]
     assert_match(/request failed/, @logged.last)
-    assert_nil H.current(@db), "nothing recorded when the token could not be stored"
+    assert_empty H.connections(@db), "nothing recorded when the token could not be stored"
   end
 
   # the request line has ONE deadline: half a line, or nothing, never holds the thread; a whole line is read in pieces
@@ -219,7 +220,7 @@ class GitHostsTest < Minitest::Test
     path = File.join(@dir, "mute.sock")
     mute = UNIXServer.new(path)
     env = TestEnv.set("GIT_HOSTS_SOCKET" => path)
-    e = assert_raises(H::Client::NoAnswer) { H::Client.call({ op: "disconnect", by: "op" }, timeout: 0.05) }
+    e = assert_raises(H::Client::NoAnswer) { H::Client.call({ op: "disconnect", provider: "github", by: "op" }, timeout: 0.05) }
     assert_match(/did not answer/, e.message)
     assert_equal 504, Busyyaks::GitHostsAPI.relay { raise H::Client::NoAnswer, "x" }.first
   ensure

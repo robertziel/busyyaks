@@ -66,6 +66,24 @@ class CiChecksPollTest < Minitest::Test
     assert_equal "failure", @port.pr_checks(@card)[:state]
   end
 
+  # a push to a PR's branch can skip the workflow's jobs: that skipped run stands alone until the PR's own run reports.
+  # Both stay in GitHub's list, whichever came last: filter=latest is per check suite (busyyaks 827c0a2: gates success beside
+  # two later skipped ones)
+  def test_a_skipped_check_run_is_not_a_green_ci
+    @http.pulls = [PR]
+    @port.pr_checks(@card)
+    skipped = { "status" => "completed", "conclusion" => "skipped", "completed_at" => finish_at(@now - 50) }
+    { [skipped] => "nochecks",
+      [skipped, { "status" => "completed", "conclusion" => "success", "completed_at" => finish_at(@now - 20) }] => "success",
+      [skipped, { "status" => "completed", "conclusion" => "failure", "completed_at" => finish_at(@now - 20) }] => "failure",
+      [{ "status" => "completed", "conclusion" => "success", "completed_at" => finish_at(@now - 80) }, skipped] => "success",
+    }.each do |runs, want|
+      @http.runs = runs
+      @poller.run
+      assert_equal want, @port.pr_checks(@card)[:state], runs.inspect
+    end
+  end
+
   # a request the github service stopped polling (older than wanted_for) is asked afresh — not
   # reported as "service stopped"; inside the window an old answer still is.
   def test_a_request_outside_the_poll_window_is_asked_again

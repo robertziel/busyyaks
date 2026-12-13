@@ -10,12 +10,19 @@ module Busyyaks
   # old answer as the current one). A tick that leaves 0 calls left pauses the same way. A RateLimited answer that names
   # no end pauses nothing: the next tick asks again (nothing is guessed).
   #
-  # One gh_pollers row (name NAME): the last tick's cost, the rate limit after it, the pause. /github shows it.
+  # One gh_pollers row per git host (name NAME for GitHub, "NAME:<host>" for another host, so GitHub's rate
+  # limit never pauses Gitea): the last tick's cost, the rate limit after it, the pause. /github shows GitHub's.
   class GithubPollers
     NAME = "pr_pollers"
 
-    def initialize(db:, clock: -> { Busyyaks::Clock.epoch })
+    def self.name_for(host) = host ? "#{NAME}:#{host}" : NAME
+
+    # host: nil = GitHub, else the connected host's "host[:port]" (RepoId)
+    def initialize(db:, host: nil, clock: -> { Busyyaks::Clock.epoch })
       @db = db
+      @host = host
+      @name = self.class.name_for(host)
+      @label = host ? "git host #{host}" : "GitHub"
       @clock = clock
     end
 
@@ -49,21 +56,21 @@ module Busyyaks
       unless row && row[:paused_until] && row[:paused_until] > now
         used_up = r[:remaining]&.zero? && r[:reset].to_i > now
         attrs[:paused_until] = used_up ? r[:reset] : nil
-        attrs[:error] = used_up ? "GitHub rate limit used up (0/#{r[:limit]} left)" : nil
+        attrs[:error] = used_up ? "#{@label} rate limit used up (0/#{r[:limit]} left)" : nil
       end
       save(attrs)
     end
 
-    def status = @db[:gh_pollers].where(name: NAME).first
+    def status = @db[:gh_pollers].where(name: @name).first
 
     def self.at(epoch) = Time.at(epoch).strftime("%Y-%m-%d %H:%M:%S %Z")
 
     private
 
     def save(attrs)
-      return if @db[:gh_pollers].where(name: NAME).update(attrs).positive?
+      return if @db[:gh_pollers].where(name: @name).update(attrs).positive?
 
-      @db[:gh_pollers].insert({ name: NAME, ran_at: @clock.call, calls: 0, not_modified: 0 }.merge(attrs))
+      @db[:gh_pollers].insert({ name: @name, ran_at: @clock.call, calls: 0, not_modified: 0 }.merge(attrs))
     end
   end
 end

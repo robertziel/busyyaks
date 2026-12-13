@@ -99,8 +99,8 @@ awk '
     v["PROJECTS_ROOT"] = ENVIRON["W"] "/projects"; v["LAUNCHER_RUN_DIR"] = ENVIRON["W"] "/state/run"
     v["GIT_EXCLUDES_FILE"] = ENVIRON["W"] "/git-ignore"
     v["LAUNCHER_STATE_DIR"] = ENVIRON["W"] "/state/launcher"; v["CLAUDE_SESSIONS_DIR"] = ENVIRON["HOME"] "/.claude/sessions"
-    # a base from before still asks .env for GitHub (the `update` stage installs it); the own .env of the change
-    # has no such line — GitHub is Settings → Git hosts, left unconnected here
+    # an older base still asks .env for GitHub (the `update` stage installs it); the own .env of the change
+    # has no such line — GitHub is Settings → Git hosts, left unconnected here (no apostrophe here: awk is quoted)
     v["GITHUB_LOGIN"] = "octocat"; v["GITHUB_TOKEN"] = "install-test-holds-no-github-token"
     opt["GITHUB_LOGIN"] = 1; opt["GITHUB_TOKEN"] = 1
     # a base from before card 777 still asks .env for the two session links (the `update` stage installs it); the own
@@ -140,11 +140,13 @@ quickstart() {
 envv() { (cd "$co" && eval "$(bin/env "$1")" && printf '%s' "${!1}"); }
 
 # one MCP tools/call (or tools/list) with the full bearer from .env as a header file (never in argv)
-# (scripts/ci's one way a bearer reaches curl, as lib/github-api.sh's gh_curl: a process substitution of a named var)
-# The bearer is exported (env: readable by this uid only, as gh_curl's token), never an argument.
+# (scripts/ci's one way a bearer reaches curl, as lib/forge-api.sh's forge_curl: a process substitution of a named var)
+# The bearer is exported (env: readable by this uid only, as forge_curl's token), never an argument.
+# $2 = which bearer: MCP_BOARD_TOKEN (default: the board's tools, as a session busyyaks launched) or MCP_TOKEN (the
+# operator's: no board tool)
 mcp() {
-  local body=$1 var=MCP_BEARER port
-  MCP_BEARER=$(envv MCP_TOKEN) port=$(envv MCP_HOST_PORT)
+  local body=$1 key=${2:-MCP_BOARD_TOKEN} var=MCP_BEARER port
+  MCP_BEARER=$(envv "$key") port=$(envv MCP_HOST_PORT)
   export MCP_BEARER
   curl -H @<(printf 'Authorization: Bearer %s' "${!var}") \
     -sfS -m 30 -X POST "http://127.0.0.1:$port/mcp" -H 'Content-Type: application/json' -d "$body"
@@ -157,8 +159,12 @@ check_stack() {
   [ "$code" = 200 ] || fail "/up answered $code, not 200"
   ok "/up 200"
   tools=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name')
-  grep -qx kanban_board <<<"$tools" || fail "MCP tools/list has no kanban_board: $tools"
-  ok "MCP tools/list: $(wc -l <<<"$tools") tools"
+  grep -qx kanban_board <<<"$tools" || fail "MCP tools/list (MCP_BOARD_TOKEN) has no kanban_board: $tools"
+  ok "MCP tools/list (board token): $(wc -l <<<"$tools") tools"
+  # the operator's token: no board tool (a session started from a terminal knows nothing of the board)
+  tools=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' MCP_TOKEN | jq -r '.result.tools[].name')
+  ! grep -q '^kanban_' <<<"$tools" || fail "MCP tools/list (MCP_TOKEN) lists board tools: $(grep '^kanban_' <<<"$tools")"
+  ok "MCP tools/list (operator token): $(wc -l <<<"$tools") tools, no kanban_*"
 }
 
 # the host side: collector, launcher, the daily report timer — each installer against the real systemctl --user

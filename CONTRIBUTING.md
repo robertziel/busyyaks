@@ -27,7 +27,7 @@ To run the app itself, follow the [Quickstart](README.md#quickstart).
 ```bash
 # what CI runs: lint · ruby · ruby-pg · frontend · flake · audit · secrets · host, at once
 CI_BASE_REF=origin/main CI_GITHUB_READ_TOKEN=$(gh auth token) CI_GITHUB_CACHE_DIR=~/.cache/busyyaks-ci scripts/ci/test.sh all
-scripts/ci/test.sh ruby      # one stage: lint | ruby | ruby-pg | frontend | flake | audit | secrets | host
+scripts/ci/test.sh ruby      # one stage: the names in scripts/ci/stages (the one list; Jenkins and the Actions workflow read it too)
 scripts/ci/test.sh lint frontend  # several: one after the other, each runs; fails naming the red ones (a typo: exit 2)
 scripts/lint/rubocop -a      # RuboCop autocorrect
 ```
@@ -41,6 +41,11 @@ What a local run needs (the same as CI; `.env.example` § CI):
 - `CI_BASE_REF` for `flake` (and so `all`): the commit your change is measured against, e.g. `origin/main`.
 - `CI_GITHUB_READ_TOKEN` (a read-only GitHub token, e.g. `$(gh auth token)`) and `CI_GITHUB_CACHE_DIR` (any dir you
   own) for `audit`.
+
+CI is one workflow, `.github/workflows/ci.yml`, run by GitHub Actions and Gitea Actions alike (a matrix over
+`scripts/ci/stages gates`; set the repository variables `CI_GATES_RUNNER`, `CI_INSTALL_RUNNER` and `CI_REGISTRY_MIRROR`, and `CI_ON_PRIVATE` on a private repository: docs/DEPLOY.md
+§ Continuous integration on GitHub and Gitea Actions). A new stage is a name in `scripts/ci/stages` plus its `<name>_suite`
+in `scripts/ci/test.sh`; nothing else names it. `CI_INSTALL_RUNNER` must be an ephemeral runner (one VM per job): the install jobs start a rootless Docker daemon and a lingering user manager.
 
 A pull request is reviewed once `scripts/ci/test.sh all` is green. Stages, parallelism and coverage floors:
 [`docs/TESTING.md`](docs/TESTING.md).

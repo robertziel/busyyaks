@@ -37,11 +37,13 @@ import {
   MarkdownEditor,
   matchesCombo,
   ProviderLogo,
+  providerName,
   SendKeyToggle,
   useKanbanHost,
   type DictateHandle,
   type PrPreview as Slot,
 } from "../vendor/agents_kanban";
+import { prProvider } from "../lib/gitHosts";
 import { useMedia } from "../lib/useMedia";
 import { Html } from "./Html";
 import { t } from "../i18n/project";
@@ -240,10 +242,10 @@ function PrPreview({ card, url, label, by, agent, typeOf, onClose }: PreviewProp
           href={url}
           target="_blank"
           rel="noopener"
-          aria-label={t("prv.github")}
-          title={t("prv.github")}
+          aria-label={t("prv.open", { host: providerName(prProvider(url)) })}
+          title={t("prv.open", { host: providerName(prProvider(url)) })}
         >
-          <ProviderLogo provider="github" />
+          <ProviderLogo provider={prProvider(url)} />
         </a>
         <button
           type="button"

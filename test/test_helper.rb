@@ -10,6 +10,7 @@ require_relative "support/hanami_app"
 require_relative "support/refusal"
 require_relative "support/env"
 require_relative "support/json_api"
+require_relative "support/ci_board"
 require_relative "support/mcp_server_case"
 
 # config/busyyaks.yml `launch` for a test Config: no trusted paths, the one plain-claude invocation
@@ -24,7 +25,7 @@ SKILLS_SETTINGS = { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project
 UPDATES_SETTINGS = { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags",
                      "check_minutes" => 60, }.freeze
 MCP_CALLS_SETTINGS = { "retention_days" => 30 }.freeze
-CI_SETTINGS = { "max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] } }.freeze
+CI_SETTINGS = { "max_pending_minutes" => 60 }.freeze
 
 # The agent settings the suite runs on (test/fixtures/agents.yml: two launchers) as the newest revision — written once
 # here and again before every DBReset test (a test may save revisions of its own).

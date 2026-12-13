@@ -153,7 +153,8 @@ module Busyyaks
       # arrive through the webhook, their tokens go into coi boxes: both must be on
       @github_bots = part(GithubBots::Invalid) { GithubBots.parse!(hash["github_bots"]) }
       bots_need!
-      # how the github service reads a PR's CI (CiSettings; card #470): {max_pending_minutes, required}
+      # how the github service reads a PR's CI (CiSettings): {max_pending_minutes}; the checks per repo are
+      # the projects' ci_required (CiRequired)
       @ci = part(CiSettings::Invalid) { CiSettings.parse!(hash["ci"]) }
       # the skills bin/launcher hands each session it starts (Skills)
       @skills = part(Skills::Invalid) { Skills.settings!(hash["skills"]) }

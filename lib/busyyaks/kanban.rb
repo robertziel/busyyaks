@@ -159,7 +159,8 @@ module Busyyaks
     # project's repos (a card may change several: busyyaks and the engine it vendors).
     def pr_roles(conn = db)
       PrStates::Roles.new(projects: ->(slug) { conn[:projects].where(slug: root_slug(slug)).first },
-                          enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all })
+                          enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all },
+                          hosts: -> { GitHosts.hosts(conn) })
     end
 
     def default = store
@@ -271,7 +272,7 @@ module Busyyaks
       interval = ci_interval(conn)
       PrStates::Flags.new(PrStates::Reader.new(db: conn, stale_after: 3 * interval, wanted_for: PrStates.wanted_for(interval)),
                           enrolled: -> { conn[:projects].exclude(local_mode: nil).order(:slug).all },
-                          sub_branch: sub_branch(conn))
+                          hosts: -> { GitHosts.hosts(conn) }, sub_branch: sub_branch(conn))
     end
 
     # CardLinks' `git:` port (one per process: its files_at answers are kept per scan). No git in this process.

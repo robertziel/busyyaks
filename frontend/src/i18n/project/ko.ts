@@ -347,7 +347,7 @@ export const ko: Translation<typeof en, "ko"> = {
   "rc.rendering": "렌더링 중…",
   "rc.previewFailed": "미리 보기 실패: {error}",
   // the card dialog's PR preview (components/PrPreview.tsx)
-  "prv.github": "GitHub에서 열기",
+  "prv.open": "{host}에서 열기",
   "prv.close": "닫기",
   "prv.reading": "GitHub에서 PR을 읽는 중…",
   "prv.retry": "다시 시도",

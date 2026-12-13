@@ -366,7 +366,8 @@ CREATE TABLE `boards`(
   `updated_at` integer NOT NULL,
   `created_at` integer NOT NULL,
   `archived_at` integer,
-  `branch` varchar(255)
+  `branch` varchar(255),
+  `ci_required` text
 );
 CREATE TABLE `board_columns`(
   `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -518,7 +519,8 @@ CREATE TABLE `git_host_connections`(
   `login` varchar(255),
   `token_hint` varchar(255),
   `author` varchar(255) NOT NULL,
-  `created_at` integer NOT NULL
+  `created_at` integer NOT NULL,
+  `base_url` varchar(255)
 );
 CREATE TABLE `dictation_settings`(
   `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -672,5 +674,7 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231777000_terminal_settings.rb'),
 ('20261231798000_github_bot_requests.rb'),
 ('20261231815000_implement_subagent.rb'),
+('20261231822000_git_host_base_url.rb'),
 ('20261231823000_mcp_calls.rb'),
-('20261231830000_sub_boards.rb');
+('20261231830000_sub_boards.rb'),
+('20261231908000_agents_kanban_ci_required.rb');

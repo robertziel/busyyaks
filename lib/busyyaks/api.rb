@@ -18,9 +18,10 @@ module Busyyaks
   module API
     module_function
 
-    def project(p, sessions = {})
+    # web: the git hosts' web port (RepoWeb): the repo link on GitHub or the connected Gitea
+    def project(p, sessions = {}, web: RepoWeb.current)
       live = sessions[p[:path]] || []
-      { slug: p[:slug], path: p[:path], remote: p[:remote], repo_url: Github.repo_url(p[:remote]), branch: p[:branch],
+      { slug: p[:slug], path: p[:path], remote: p[:remote], repo_url: web.repo_url(p[:remote]), branch: p[:branch],
         detached_sha: p[:detached_sha], head_label: head_label(p), own: p[:own], last_commit_at: p[:last_commit_at],
         commits_window: p[:commits_window], mine_window: p[:mine_window],
         dirty: p[:dirty], unpushed: p[:unpushed], scanned_at: p[:scanned_at], present: p[:present],
@@ -63,7 +64,7 @@ module Busyyaks
     end
 
     # Busyyaks::Tree nodes → nested JSON; folders carry totals, repos the project.
-    def tree(nodes, sessions = {})
+    def tree(nodes, sessions = {}, web: RepoWeb.current)
       nodes.map do |n|
         if n.folder?
           up = n.unpushed_known
@@ -71,16 +72,16 @@ module Busyyaks
             last_commit_at: n.last_commit_at.zero? ? nil : n.last_commit_at,
             commits_window: n.sum(:commits_window), mine_window: n.sum(:mine_window), dirty: n.sum(:dirty),
             unpushed: up.empty? ? nil : up.sum, live: n.repos.sum { |r| (sessions[r.path] || []).size },
-            children: tree(n.children, sessions), }
+            children: tree(n.children, sessions, web: web), }
         else
-          { type: "repo", name: n.name, project: project(n.project, sessions) }
+          { type: "repo", name: n.name, project: project(n.project, sessions, web: web) }
         end
       end
     end
 
-    def commit(c, remote)
+    def commit(c, remote, web: RepoWeb.current)
       { sha: c[:sha], subject: c[:subject], author: c[:author], email: c[:email], committed_at: c[:committed_at],
-        mine: c[:mine], project_slug: c[:project_slug], url: Github.commit_url(remote, c[:sha]), }
+        mine: c[:mine], project_slug: c[:project_slug], url: web.commit_url(remote, c[:sha]), }
     end
 
     FENCED = /^```.*?^```[ \t]*$/m

@@ -952,9 +952,9 @@ that only a verdict about the screen leaves the host: the screen and your keys n
 | proxy | mode 2 / 3 with `public_host: allow`: the nginx template's `location = /api/terminal` passes the WebSocket upgrade (`bin/render-deploy` again after an update) |
 | wire | the launcher's `attach` op on its socket: one JSON line `{ok, session, cols, rows, screen}`, then JSON lines both ways (`lib/busyyaks/terminal.rb`); the web relays it as WebSocket text messages |
 
-## Git hosts (GitHub)
+## Git hosts (GitHub and Gitea)
 
-GitHub is optional and connected in the app, not in `.env`: **Settings → Git hosts** (`/settings/git-hosts`, also a
+Git hosts are optional and connected in the app, not in `.env`: **Settings → Git hosts** (`/settings/git-hosts`, also a
 step of `/hello`). Paste a token (read-only public data is enough: `gh auth token`, or a fine-grained token with no
 repository access) → the `github` service checks it with GitHub (`GET /user`, which also gives the login) → the token
 is stored as a file in the `git-hosts` Docker volume, mounted into the `github` service and nowhere else (not `./data`,
@@ -966,7 +966,30 @@ not the projects mount); the login, the provider and the token's last four chara
 |---|---|
 | nothing connected (a fresh install) | the `github` service reads nothing; `/github`, Today's merged-PR line, the PR flags on cards and the `/hello` check say "GitHub not connected — Settings → Git hosts"; an approval or handoff into a gate with `requires_green_ci` is refused with that reason (never "not read yet": nothing would answer) |
 | connected | as before network, feed, merged PRs, PR states and CI checks, every `github_interval_seconds` / `github_ci_interval_seconds` |
-| disconnected | the token file is removed, a `{provider: null}` row recorded; the stored snapshots stay |
+| disconnected | the provider's token file is removed, a row with no login recorded for it; the stored snapshots stay |
+
+**GitHub and Gitea at once.** One connection per provider, each its own card: GitHub keeps the public
+repos, Gitea (one server) holds a private mirror. A card's PR is read from the host its URL names — a local PR from
+Gitea (`https://<gitea host>/<owner>/<name>/pulls/<n>`), its public PR from GitHub (`…/pull/<n>`). Gitea asks for the
+**server URL** (`https://host[:port]`: https only, no user, path, query or fragment) beside the token; the token needs
+the scopes `read:user` and `read:repository`, plus `read:issue` for who closed a PR. The `github` service then polls
+each connected host in its own loop with its own pause (`gh_pollers` row `pr_pollers` for GitHub,
+`pr_pollers:<host>` for Gitea), so a GitHub rate limit never holds Gitea back. Gitea has no check runs: the CI gate
+reads its commit statuses (`jenkins/ci`); a Gitea status `warning` reads as a failure and a `skipped` one says nothing (below);
+a state nobody knows is refused, never read as green. Gitea sends no rate-limit headers, so none is shown for it. The feed, stars, follows and the merged-PR
+list stay GitHub's. A repo on a connected Gitea is named `<host>/<owner>/<name>` (GitHub's stays `<owner>/<name>`);
+its host must be connected, else a card's PR on it says "Gitea (<host>) not connected — Settings → Git hosts".
+
+**Two remotes (a Gitea mirror as `origin`, GitHub as the public `upstream`).** Every link follows the host of the remote it
+is built from, at the connection's own server URL (`lib/busyyaks/repo_web.rb`): the project page's repo link, a card's repo /
+branch / file / commit / PR links (Gitea: `/src/branch/<b>`, `/pulls/<n>`; GitHub: `/tree/<b>`, `/pull/<n>`), report chips, the
+`/commit/<sha>` redirect and the PR preview's "Open on …". A remote on a host that is not connected gets no link. Stays
+GitHub-only, by design: the network feed, stars and follows, merged PRs, the bots and their webhook, the `owner_remotes`
+examples (any `host/owner/` prefix works), and `bin/rename-project --repo` (a GitHub repo rename).
+
+**Trust the server you connect.** The Gitea server URL is set by the operator, the `github` service sends the token
+to it, and Settings shows up to 120 characters of its error body when a call fails — so connect only a server you
+trust. IP literals and LAN hosts are allowed on purpose (a self-hosted Gitea is usually on one); https is required.
 
 GitLab is listed as "coming soon": connecting it is refused. A new host is a new `Busyyaks::GitHosts::Provider` class
 (`lib/busyyaks/git_hosts.rb`).
@@ -1104,8 +1127,8 @@ at boot, naming the move.
 
 **Set it up**
 
-1. `config/busyyaks.yml` `ci.required` lists the repo of every PR the gated cards are assigned (§ CI checks below) —
-   an unlisted repo refuses the gate with "no required CI contexts for <repo>".
+1. The project's workflow names, under `ci_required`, the checks of every repo whose PRs the gated cards are assigned
+   (§ CI checks below) — an unlisted repo refuses the gate with "no required CI contexts for <repo>".
 2. Tick the gate: the board's **Workflow** button → select the gate column → **Requires green CI** → Save. Or in the
    repo's `.busyyaks/workflow.yml` (the writer applies it within `writer_sync_seconds`):
 
@@ -1144,16 +1167,55 @@ a person looks first and CI is not the question.
 4. Check one: the board JSON's `rules.green_ci` lists exactly the ticked gates
    (`GET /api/projects/<slug>/workflow` → `rules.green_ci`).
 
+## Continuous integration on GitHub and Gitea Actions
+
+One workflow, `.github/workflows/ci.yml`, for both: Gitea reads `.github/workflows` when `.gitea/workflows` has no file,
+so no `.gitea/workflows` exists (a file there would shadow it). It is the maintainer's Jenkins pipeline as a matrix over
+`scripts/ci/stages` (one list for `test.sh`, the `Jenkinsfile` and the workflow); the jobs: `config` (a tiny job on
+`ubuntu-latest` — a label GitHub and every Gitea act_runner setup offers —, which reads the lists and fails saying so
+when `CI_GATES_RUNNER` or `CI_INSTALL_RUNNER` is unset), `gates` (a job per gate stage, `fail-fast` off), `install` (a job per install stage,
+after the gates, each on a rootless dockerd that `scripts/ci/rootless-docker` starts for the job), `audit` + `alert` (the daily run) and **`ci`**, the one job a gate requires: green only when every other job
+succeeded (`scripts/ci/summary` decides: a job skipped on the daily run is fine, a skipped one that had to run is not). It runs for every pull request and for a push to the repository's default branch (`github.event.repository.default_branch`; a push to another branch skips every job, and its last job is then not named `ci`: GitHub takes a skipped check for a passed one, so a skipped `ci` would meet the requirement before the pull request's run ends. GitHub lists that skipped job under the raw text of its `name:` expression), so no branch is named in the file. The commit status is `ci` on GitHub and `ci / ci (push)` /
+`ci / ci (pull_request)` on Gitea — a Gitea repo's `ci_required` is `ci / ci` (§ CI checks reads either event).
+**Upgrading:** a `ci.required` / `ci_required` entry for a Gitea repo that names `… (pull_request)` or `… (push)` must drop the suffix, or it never matches (the `github` service reads the context without it).
+
+| Setting (repository variable / secret) | |
+|---|---|
+| `CI_GATES_RUNNER` | required, no default. The `runs-on` label of the gate jobs and the daily audit: a machine with Docker and `scripts/ci/runner.env`'s CPUs. On Gitea: throwaway VMs, runners whose user has a rootless Docker daemon of its own, or one label both carry (a job goes to whichever is free); never a runner that shares the host's Docker. GitHub's public repo: `ubuntu-latest`. An empty `runs-on` would never schedule, so `config` fails instead |
+| `CI_INSTALL_RUNNER` | required, no default (`config` fails naming it). The `runs-on` label of the install jobs: one throwaway VM per job with passwordless sudo (what else it needs: `CI_REGISTRY_MIRROR` below). GitHub's public repo: `ubuntu-latest`. The same label as `CI_GATES_RUNNER` when that one names such VMs |
+| `CI_ON_PRIVATE` | `true` to run on a private repository; otherwise the whole run is skipped there (no minutes spent), and a skipped `ci` satisfies a required check of the host's branch protection — never a busyyaks gate, which reads it as not reported |
+| `CI_REGISTRY_MIRROR` | required by the install stages: the registry mirror URL the daemon pulls through, or `none` (`scripts/ci/machine-run` refuses an empty value, and a daemon whose mirrors differ). The daemon `scripts/ci/rootless-docker` starts gets this mirror in its `daemon.json` (`none` writes none), so `machine-run`'s check agrees. The install jobs' runner (`CI_INSTALL_RUNNER` above; a `rootless-docker down` step stops the daemon, disables linger and removes the `daemon.json` it wrote when unchanged, but a reused runner is not supported) needs apt, systemd, curl and gpg, and an ubuntu or debian `/etc/os-release`. The script installs `slirp4netns` (the rootless network driver, from Ubuntu's own archive) beside uidmap and dbus-user-session, and refuses to start the daemon unless slirp4netns (>= 0.4.0) or pasta works: without one dockerd runs in the host network namespace and its iptables fails with `Permission denied`. Docker itself may be Ubuntu's `docker.io`: when `docker-ce-rootless-extras` is missing and no apt source for download.docker.com exists, `rootless-docker` adds Docker's (`deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/<ID> <codename> stable`), writing the key only if its fingerprint is Docker's published `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88`; another OS or a wrong fingerprint fails the step. On Ubuntu 24.04 (`kernel.apparmor_restrict_unprivileged_userns=1`) it also makes sure an AppArmor profile lets the `rootlesskit` binary use user namespaces, as Docker documents (nothing else is needed for AppArmor on Ubuntu 24.04: its stock profiles cover rootlesskit and slirp4netns): Ubuntu 24.04's `apparmor` package already ships one for `/usr/bin/rootlesskit` (`/etc/apparmor.d/rootlesskit`), and when any top-level file in `/etc/apparmor.d` attaches the binary's path the script writes and loads nothing (a second profile for one path is ambiguous; a profile it wrote on an earlier run beside it is removed), otherwise it writes and loads (`apparmor_parser -r`) its own — without it rootlesskit fails with `permission denied` and the daemon's unit never starts; it then `sudo modprobe`s, as a precaution, the kernel modules Docker's iptables-nft rules and bridge use (`nf_tables`, `nft_compat`, `nft_chain_nat`, `nf_nat`, `nf_conntrack`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_nat`, `bridge`, `veth`: the daemon runs in a user namespace and cannot load them itself, though a runner that has them already loaded is the usual case; a module modprobe refuses fails the step by name, so the runner's kernel must have them); on every runner it writes a user-unit drop-in (`~/.config/systemd/user/docker.service.d/busyyaks.conf`, `DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false`; refused if a file with other content is there, removed by `down` when unchanged) before the daemon starts, because `dockerd-rootless.sh` 29.10 starts rootlesskit with `--detach-netns` and Ubuntu's `docker.io` 29.1.3 does not run its iptables inside that namespace (`Permission denied`); the cost is slower pulls and builds and no `docker run --net=host` in that daemon, and the step dies if the unit's environment lacks the variable; when the daemon still does not come up, the step prints the unit's journal (300 lines), its status and its definition with drop-ins (`systemctl --user cat`), the kernel's AppArmor denials (`sudo journalctl -k`, else `sudo dmesg`), the `aa-status` lines for rootlesskit / slirp4netns / pasta / unprivileged_userns, the AppArmor label of each rootlesskit / dockerd / slirp4netns / pasta process, and a probe (`iptables-nft` in a fresh rootlesskit namespace: its label, capabilities and the call that failed) before failing (`scripts/ci/rootless-docker`: uidmap, dbus-user-session, docker-ce-rootless-extras, `dockerd-rootless-setuptool.sh install`, `DOCKER_HOST` exported; `machine-run`'s rootless check is unchanged) |
+| secret `CI_GITHUB_READ_TOKEN` | any forge but GitHub: a read-only GitHub token for the `audit` stage's libgit2 release list (on GitHub the run's own token reads it). Only the `audit` stage sees a token — and it runs the change's code, so on Gitea a same-repo PR's code runs with it: the secret must be a GitHub token with no permission, and the Gitea repo private, with no fork PRs built |
+
+Jenkins picks its forge credential by the same rule (`scripts/ci/forge kind`, decided once in Checkout): an origin on
+`github.com` uses the Secret Text `github-pat` as `FORGE_TOKEN` (status, default branch, branch head, base fetch, the
+daily alert); any other host uses `gitea-token` (a Gitea token that may read the repo, post statuses and open issues).
+The GitHub token is never sent to Gitea. The audit stage always reads api.github.com and runs the change's code, so it binds a separate read-only Secret Text,
+`github-read`, as `CI_GITHUB_READ_TOKEN` on both forges — never `github-pat`. A credential the controller does not hold fails the build naming its id.
+
+The forge calls (a commit status, the default branch, the branch head, the base fetch, the daily issue alert) are
+`scripts/ci/forge`, for Jenkins and the workflow alike: the forge is the checkout's `origin` host — `github.com` is GitHub,
+any other host is Gitea (`<host>/api/v1`); an origin it cannot read fails with the reason. An `http://` origin is refused for every call that sends the token, and the daily alert follows an issue list's next page only inside the forge's own API, for at most 50 pages. Its env: `FORGE_TOKEN` (never on
+a command line), `FORGE_SHA`, `FORGE_BUILD_URL`. README badges stay a GitHub gist, published from the default branch of
+whichever forge.
+
 ## CI checks (the approval gate)
 
 Card #470: the `github` service reads a card's assigned PR checks for the approval gate (`lib/busyyaks/ci_checks.rb`,
-table `gh_pr_checks`); `config/busyyaks.yml` `ci` (required, no default) says what counts.
+table `gh_pr_checks`); what counts as a required check is each project's own (`ci_required`, stored with its board), the
+stuck limit is host-wide (`config/busyyaks.yml` `ci`).
 
 | | |
 |---|---|
-| config | `ci: { max_pending_minutes: 1..1440, required: { <owner/name>: [<context>, …] } }` — list every repo whose PRs are assigned to cards (the private local repo, the public one, the engine's): a repo not listed → its rows answer "no required CI contexts for <repo>" and the gate refuses with it. An edit needs a restart of `github` (it reads the file at start) |
-| coverage | at boot `ci` must be present and well-formed (else every service stops). A repo missing from `ci.required` stops nothing: the local or public repo of an ENROLLED project (`git mirror-init`'s guard remotes, as the scanner read them) that is not listed is shown on `/github` ("CI contexts not configured for <repo>") and in the `github` log at start; a card whose PR is on any unlisted repo has its handoff / Approve refused with "no required CI contexts for <repo>: config/busyyaks.yml ci.required does not list it". Every other project's PRs are still polled |
+| where | `ci_required: { <owner/name or host/owner/name>: [<check>, …] }`, an optional top-level key of the project's `.busyyaks/workflow.yml` (and a section of the board's **Workflow** editor): the checks that gate each repo's PR. A repo on a connected Gitea is keyed `<host>/<owner>/<name>` (`github.com/…` is refused: GitHub's is `<owner>/<name>`); repo names are case-insensitive. List every repo whose PRs are assigned to cards (the private local repo, the public one, the engine's). A check name is one line, as the forge reports it (it may hold commas and spaces: `CI / Tests (linux, arm64)`). A board whose gate column has `requires_green_ci: true` is refused on save without `ci_required` (the template and a session board never carry one; a sub-board has none of its own: its cards are judged by the repo's checks) |
+| host config | `ci: { max_pending_minutes: 1..1440 }` (required, no default). The old `ci.required` key is refused at boot, naming where it moved |
+| applies | read from the stored boards at every poll tick and every read: a save applies at the next `github_ci_interval_seconds` tick, with no restart; every read asks the current lists first: a repo no list names any more (an edit removed it, its project turned absent, a conflict) is refused at once, and a stored answer read at or before the save is served as "not read yet" until the poller re-judges it, never as the old verdict. Only present projects count (not the template, a session board or a sub-board). Two projects naming one repo must name the same checks: otherwise every row of that repo says "ci_required of <repo> differs between projects: …", and one unreadable board refuses only its own repos |
+| coverage | a repo no project lists stops nothing: the local or public repo of an ENROLLED project (`git mirror-init`'s guard remotes, as the scanner read them) that is not listed is shown on `/github` ("CI contexts not configured for <repo>") and in the `github` log at start; a card whose PR is on any unlisted repo has its handoff / Approve refused with "no required CI contexts for <repo>: no project's .busyyaks/workflow.yml ci_required lists it". Every other project's PRs are still polled |
+| CLI | `yaks ci required <owner/name>` prints the repo's checks from the current directory's project workflow file (a linked worktree reads its main checkout's, where the git-ignored file lives); a missing file or an unlisted repo is refused naming the file. It prints the FILE; the gates read the stored board, which the writer brings in line with the file: the two differ while the writer has not applied an edit yet or refuses the file (the board's workflow-file line says which) |
+| upgrading | the key `ci.required` moved into each project. In this order: (a) back up, then add `ci_required` (the same map, its repos) to each project's `.busyyaks/workflow.yml`: until the update the running version shows "unknown key ci_required" for that file and keeps the stored shape (the Workflow editor refuses to save meanwhile); (b) check that every repo of the old `ci.required` is named by a project's file with the same checks (compare repo names case-insensitively and the checks as sets, for every project that names the repo; a repo left out refuses every handoff and Approve of its PRs), then delete `ci.required` from `config/busyyaks.yml`; (c) update. The new writer applies the files on its first pass: between the start and that pass the gates answer "no required CI contexts for <repo>". A service restarted between (b) and (c) refuses to boot on the old version, so (b) comes directly before (c) |
 | required vs informational | only the listed contexts (a commit status `context`, e.g. `jenkins/ci`, or a check run `name`) gate: all finished and none failed → green. Another check is informational: its failure is named in the refusal / gate line, never a refusal. A required context that has not reported → "required … not reported", not green |
+| Gitea Actions contexts | Gitea Actions posts one status per job and event, `<workflow> / <job> (<event>)` (`ci / ci (push)` on a merge commit, `ci / ci (pull_request)` on a PR head). The `github` service reads it as `<workflow> / <job>` (a context with no ` / ` in it, `jenkins/ci`, is kept as it is), so one `ci_required` entry — `ci / ci` — holds for both. Each job is read by its last status. A `skipped` job (its event did not apply: a push to a PR's branch skips every job) ran nothing, so it counts for nothing: a required context with only skipped jobs is **not reported** and the gate waits; a real result on the sha stands, whichever was posted first. When both events posted a result the newest (`updated_at`, then `created_at`) is the one read; two at the same instant with different states, or a time that cannot be read, refuse the row rather than guess |
+| Gitea status states | `success` → success, `skipped` → not reported (a skipped check run on GitHub too), `pending` / `running` → pending, `failure` / `error` / `warning` → failure (a warning is not green); any other value is refused on the row, never read as green |
 | stuck | a required check pending longer than `max_pending_minutes` (since its pending status was posted / its run started) → state `stuck`: the gate holds it and pings the owner once per stuck build ("CI stuck — jenkins/ci pending since …") |
 | pages | every page of the commit's statuses and check runs is read (GitHub's `total_count`); a list GitHub counts but does not hand over whole is refused, never taken for green |
 | ci_url | a handoff's `ci_url` must be a build URL (`target_url` / `details_url`) of a required check on the head it hands over; checked at the handoff only (an older build is refused there); the Approve and the watch passes take any green build of the required checks on the head, so a rebuild after the handoff never parks the card |

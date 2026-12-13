@@ -1,5 +1,5 @@
-// /commit/:sha — on GitHub when the origin is there (the server already redirects direct hits; client-side
-// navigations land here and go on to GitHub), else the commit's own detail.
+// /commit/:sha — on its git host (GitHub or Gitea) when the origin is there (the server already redirects direct hits; client-side
+// navigations land here and go on to the host), else the commit's own detail.
 import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useResource } from "../api";

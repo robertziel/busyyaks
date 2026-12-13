@@ -32,13 +32,14 @@ module Busyyaks
     # (Kanban.git_port, no git in this process); a repo it cannot read gets the links that need no checkout plus a
     # row saying why (and the PR flags then look for no branch of it) — never a guessed branch or file. A repo whose
     # last scan failed keeps its last read, with the same row. → [links, the row the PR flags read]
-    def checkout_links(card, comments, project, row)
+    def checkout_links(card, comments, project, row, web)
       commits = ->(shas) { store.commits_by_sha(shas) }
-      links = AgentsKanban::CardLinks.build(card, comments, project, commits: commits, git: Kanban.git_port)
+      links = AgentsKanban::CardLinks.build(card, comments, project, commits: commits, git: Kanban.git_port, web: web)
       links += [GitPort.warning(row, "last scan: #{row[:git_error]}")] if row && row[:git_error]
       [links, row]
     rescue GitPort::Unavailable => e
-      links = AgentsKanban::CardLinks.build(card, comments, project.merge(path: nil), commits: commits, git: Kanban.git_port)
+      links = AgentsKanban::CardLinks.build(card, comments, project.merge(path: nil), commits: commits, git: Kanban.git_port,
+                                            web: web)
       [links + [GitPort.warning(row, e.message)], row.merge(path: nil)]
     end
 
@@ -48,8 +49,9 @@ module Busyyaks
       comments = body[:activity].select { |a| a[:kind] == "comment" }.map { |a| a[:body] }
       row = store.project(Kanban.root_slug(card[:project_slug]))
       project = Github.work_project(row)
-      links, row = checkout_links(card, comments, project, row)
-      refs = AgentsKanban::CardLinks::Refs.new(repo: project && Github.repo_url(project[:remote]), pr_url: card[:pr_url],
+      web = RepoWeb.current
+      links, row = checkout_links(card, comments, project, row, web)
+      refs = AgentsKanban::CardLinks::Refs.new(repo: project && web.repo_url(project[:remote]), pr_url: card[:pr_url], web: web,
                                                slug: card[:project_slug],
                                                activity_ids: body[:activity].map { |a| a[:id] }.to_set,
                                                card_slugs: ->(ids) { kanban.card_slugs(ids) },
