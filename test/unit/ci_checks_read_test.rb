@@ -80,7 +80,7 @@ class CiChecksReadTest < Minitest::Test
     assert_match(/CI stuck — jenkins\/ci pending since/, e.message)
   end
 
-  # only the contexts config ci.required lists for the repo gate; every other check is informational (named when it
+  # only the contexts the projects' ci_required lists for the repo gate; every other check is informational (named when it
   # fails); a required one that has not reported is not green; a repo the config does not list is refused, never guessed
   def test_only_required_contexts_gate
     @http.pulls = [PR]
@@ -103,7 +103,7 @@ class CiChecksReadTest < Minitest::Test
     @http.pulls << PR.merge("number" => 1)
     @conn[:gh_pr_checks].insert(repo: "o/other", ref: "pr:1", requested_at: @now)
     @poller.run
-    assert_equal "no required CI contexts for o/other: config/busyyaks.yml ci.required does not list it",
+    assert_equal "no required CI contexts for o/other: no project's .busyyaks/workflow.yml ci_required lists it",
                  @conn[:gh_pr_checks].where(repo: "o/other").get(:error)
   end
 
@@ -232,15 +232,14 @@ class CiChecksReadTest < Minitest::Test
     assert_match(/o\/r abc: finished check jenkins\/ci has no completion time/, e.message)
   end
 
-  # the enrolled projects' local / public repos config ci.required does not list (shown on /github; never a boot refusal)
+  # the enrolled projects' local / public repos no project's ci_required lists (shown on /github; never a boot refusal)
   def test_enrolled_repos_missing_from_ci_required_are_named
-    ci = ci_settings
-    assert_empty CK.unlisted(@conn, ci), "o-r is not enrolled: nothing to list"
+    assert_empty CK.unlisted(@conn), "o-r is not enrolled: nothing to list"
     enrol!
-    assert_empty CK.unlisted(@conn, ci), "o/r_local and o/r are listed"
+    assert_empty CK.unlisted(@conn), "o/r_local and o/r are listed"
     @conn[:projects].insert(slug: "x", path: "/projects/x", remote: "git@github.com:p/x_local.git", own: true,
                             commits_window: 0, mine_window: 0, dirty: 0, scanned_at: 0, local_mode: "upstream",
                             local_repo: "https://github.com/p/x_local.git", public_repo: "git@github.com:Up/X.git")
-    assert_equal %w[Up/X p/x_local], CK.unlisted(@conn, ci)
+    assert_equal %w[Up/X p/x_local], CK.unlisted(@conn)
   end
 end

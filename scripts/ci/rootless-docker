@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+# A ROOTLESS Docker daemon for the runner user, for the install stages (scripts/ci/machine-run refuses any other daemon:
+# a privileged machine on a rootful one would be host root). The workflow's install jobs call it before the stage, on a
+# disposable VM that has Docker (GitHub's ubuntu-24.04 contract: sudo, a rootful dockerd; its docker-ce apt repository is
+# added here when the image has none, e.g. one with Ubuntu's docker.io).
+#
+#   scripts/ci/rootless-docker      installs uidmap + dbus-user-session + slirp4netns + docker-ce-rootless-extras when missing, starts
+#                                   the user's systemd manager, runs dockerd-rootless-setuptool.sh install, waits for the
+#                                   daemon's socket and checks `docker info` says rootless; then appends DOCKER_HOST,
+#                                   XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS to the file $GITHUB_ENV names, so the
+#                                   job's later steps use that daemon (the rootful one keeps running, untouched)
+#
+#   scripts/ci/rootless-docker down the job's teardown (`if: always()`): stops the user's docker unit and disables linger on
+#                                   a runner that may be reused; also removes the daemon.json `up` wrote (only if unchanged); says what it did and never fails the job
+#
+# CI_REGISTRY_MIRROR (required, as for scripts/ci/machine-run): a http(s):// URL goes into the daemon's registry-mirrors
+# (~/.config/docker/daemon.json, written before it starts), `none` writes none — so the daemon agrees with what machine-run
+# checks. An existing daemon.json is never overwritten.
+#
+# Any failed step exits non-zero with the step named; nothing is retried, skipped or replaced by a rootful daemon.
+# Docker's apt source: docker-ce-rootless-extras is not in Ubuntu's or Debian's own archive. When it is missing and no apt
+# source for download.docker.com exists, the script adds one — `deb [signed-by=/etc/apt/keyrings/docker.asc]
+# https://download.docker.com/linux/<ID> <VERSION_CODENAME> stable`, with the key fetched over https and written only
+# when its fingerprint is Docker's published one (9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88). The package depends
+# only on dbus-user-session and libc6, so slirp4netns (the network driver, in Ubuntu's own archive; Docker's rootless docs list
+# it as a prerequisite) is installed beside them and checked before the setuptool, whose own check --force skips; its dockerd-rootless.sh runs the `dockerd` already on PATH (docker.io's too).
+# Unit drop-in: DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false, written before the daemon starts (see the comment above the
+# setuptool call: docker.io 29.1.3 cannot run iptables in rootlesskit's detached netns); `down` removes it when unchanged.
+# AppArmor needs nothing here on Ubuntu 24.04: its stock profiles cover /usr/bin/rootlesskit and /usr/bin/slirp4netns.
+# AppArmor: where kernel.apparmor_restrict_unprivileged_userns is 1 (Ubuntu 24.04) the rootlesskit binary needs a profile that
+# allows userns. Ubuntu 24.04's apparmor package already ships one for /usr/bin/rootlesskit (/etc/apparmor.d/rootlesskit): when
+# a top-level file in /etc/apparmor.d attaches the binary's path, nothing is written or loaded (a second profile for one path is
+# ambiguous), and a profile this script wrote earlier beside it is removed. Only when none covers the path is one written to
+# /etc/apparmor.d and loaded with apparmor_parser -r, before the daemon starts. When setuptool install, the socket
+# wait or the rootless check fails, the unit's journal and status are printed before the step dies.
+# Kernel modules: modprobe of the set Docker's iptables and bridge rules use, before it starts (a precaution: the daemon's
+# namespace cannot autoload them; on the runners measured they were already loaded). A failure dies naming the module, and the ones in /proc/modules are printed.
+# Needs: a non-root user, passwordless sudo, apt, systemd, curl and gpg (the key check), an ubuntu or debian /etc/os-release,
+# and an entry for the user in /etc/subuid and /etc/subgid.
+# Test seam: ROOTLESS_FS_ROOT (a directory, normally unset) prefixes the system paths it reads, /etc/subuid, /etc/subgid and
+# /run/user/<uid>, so test/unit/ci_pipeline_test.rb can run the script against stubs.
+set -euo pipefail
+root=${ROOTLESS_FS_ROOT:-}
+
+die() { echo "rootless-docker: $*" >&2; exit 1; }
+step() { echo "rootless-docker: $*"; }
+
+user=$(id -un)
+uid=$(id -u)
+config=$HOME/.config/docker/daemon.json
+# the user unit's drop-in `up` writes (see the comment above the setuptool call) and `down` removes when unchanged
+dropin_var=DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS
+dropin=$HOME/.config/systemd/user/docker.service.d/busyyaks.conf
+dropin_text() { printf '[Service]\nEnvironment=%s=false\n' "$dropin_var"; }
+# what `up` writes for a mirror URL (and `down` compares with before it removes the file)
+mirror_json() { printf '{"registry-mirrors": ["%s"]}\n' "$1"; }
+
+if [ "${1:-}" = down ]; then
+  [ "$#" -eq 1 ] || die "usage: $0 [down]"
+  export XDG_RUNTIME_DIR=$root/run/user/$uid
+  export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+  if systemctl --user disable --now docker.service 2>/dev/null; then step "stopped the rootless docker unit of $user"
+  else step "no rootless docker unit of $user to stop"; fi
+  if sudo -n loginctl disable-linger "$user" 2>/dev/null; then step "disabled linger for $user"
+  else step "could not disable linger for $user (nothing was enabled, or sudo is not available)"; fi
+  # the daemon.json `up` wrote, removed only when it is exactly what `up` writes for this CI_REGISTRY_MIRROR (a reused
+  # runner's next `up` refuses an existing file); any other content is someone else's and stays
+  mirror=${CI_REGISTRY_MIRROR:-}
+  if [ ! -e "$config" ]; then step "no $config to remove"
+  elif [ -z "$mirror" ] || [ "$mirror" = none ]; then step "kept $config: CI_REGISTRY_MIRROR is '${mirror:-unset}', so up wrote none"
+  elif [ "$(cat "$config")" = "$(mirror_json "$mirror")" ]; then rm -f "$config" && step "removed $config (what up wrote for $mirror)"
+  else step "kept $config: its content is not what up writes for $mirror"; fi
+  if [ ! -e "$dropin" ]; then step "no $dropin to remove"
+  elif [ "$(cat "$dropin")" = "$(dropin_text)" ]; then rm -f "$dropin" && step "removed $dropin (what up wrote)"
+  else step "kept $dropin: its content is not what up writes"; fi
+  exit 0
+fi
+[ "$#" -eq 0 ] || die "usage: $0 [down]"
+
+[ -n "${GITHUB_ENV:-}" ] || die "GITHUB_ENV is not set: this runs as a step of a GitHub / Gitea Actions job"
+[ "$(id -u)" -ne 0 ] || die "running as root: a rootless daemon is for a non-root user"
+command -v sudo >/dev/null || die "sudo is not installed"
+sudo -n true || die "passwordless sudo is needed (apt, loginctl)"
+mirror=${CI_REGISTRY_MIRROR:-}
+case "$mirror" in
+  none) ;;
+  "") die "CI_REGISTRY_MIRROR is not set: the registry mirror URL the daemon pulls through, or none (as for scripts/ci/machine-run)" ;;
+  http://?* | https://?*) [[ "$mirror" =~ ^https?://[^[:space:]\"\\]+$ ]] || die "CI_REGISTRY_MIRROR '$mirror' holds characters a URL here never has" ;;
+  *) die "CI_REGISTRY_MIRROR is '$mirror': a http(s):// URL or none" ;;
+esac
+grep -q "^$user:" "$root/etc/subuid" || die "no subordinate uid range for $user in $root/etc/subuid"
+grep -q "^$user:" "$root/etc/subgid" || die "no subordinate gid range for $user in $root/etc/subgid"
+
+# Docker's apt source, when docker-ce-rootless-extras has to come from it and the image has no such source
+docker_fingerprint=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# one KEY of /etc/os-release, quotes removed (read, never sourced)
+os_release() { sed -n "s/^$1=//p" "$root/etc/os-release" | head -n 1 | tr -d "\"'"; }
+ensure_docker_apt_source() {
+  if grep -rqs 'download\.docker\.com' "$root/etc/apt/sources.list" "$root/etc/apt/sources.list.d" 2>/dev/null; then
+    step "an apt source for download.docker.com exists"
+    return 0
+  fi
+  local os_id codename key fpr
+  [ -r "$root/etc/os-release" ] || die "$root/etc/os-release is not readable: cannot tell which Docker apt repository fits"
+  os_id=$(os_release ID)
+  codename=$(os_release VERSION_CODENAME)
+  case "$os_id" in
+    ubuntu | debian) ;;
+    *) die "os-release ID is '$os_id': Docker's apt repository is added for ubuntu and debian only" ;;
+  esac
+  [[ "$codename" =~ ^[a-z][a-z0-9]*$ ]] || die "os-release VERSION_CODENAME is '$codename': cannot name Docker's apt suite"
+  command -v curl >/dev/null || die "curl is not installed (it fetches Docker's apt key)"
+  command -v gpg >/dev/null || die "gpg is not installed (it checks Docker's apt key fingerprint)"
+  key=$(mktemp) || die "mktemp failed"
+  trap 'rm -f "$docker_key"' EXIT   # global: the trap runs at exit, after this function's locals are gone
+  docker_key=$key
+  step "fetching Docker's apt key (https://download.docker.com/linux/$os_id/gpg)"
+  curl -fsSL --proto '=https' --tlsv1.2 "https://download.docker.com/linux/$os_id/gpg" -o "$key" ||
+    die "cannot fetch https://download.docker.com/linux/$os_id/gpg"
+  fpr=$(gpg --batch --show-keys --with-colons --fingerprint "$key" | awk -F: '/^fpr:/ { print $10; exit }') ||
+    die "gpg cannot read the key fetched from download.docker.com"
+  [ "$fpr" = "$docker_fingerprint" ] ||
+    die "the key from download.docker.com has fingerprint '$fpr', not Docker's published $docker_fingerprint — refusing to trust it"
+  sudo install -m 0755 -d /etc/apt/keyrings || die "cannot create /etc/apt/keyrings"
+  sudo install -m 0644 "$key" /etc/apt/keyrings/docker.asc || die "cannot write /etc/apt/keyrings/docker.asc"
+  printf 'deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' "$os_id" "$codename" |
+    sudo tee /etc/apt/sources.list.d/docker.list >/dev/null || die "cannot write /etc/apt/sources.list.d/docker.list"
+  step "added the Docker apt source ($os_id $codename)"
+}
+
+missing=()
+for pkg in uidmap dbus-user-session slirp4netns docker-ce-rootless-extras; do
+  dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  case " ${missing[*]} " in *" docker-ce-rootless-extras "*) ensure_docker_apt_source ;; esac
+  step "apt install ${missing[*]}"
+  sudo apt-get update -qq || die "apt-get update failed"
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}" || die "apt-get install ${missing[*]} failed"
+fi
+
+# dockerd-rootless.sh takes slirp4netns (>= 0.4.0, which has --netns-type), else pasta; with neither it runs dockerd in the HOST
+# network namespace and nf_tables answers "Permission denied (you must be root)". setuptool install --force
+# below skips its own prerequisite check, so the driver is checked here.
+slirp_help=$(slirp4netns --help 2>&1) || step "slirp4netns --help exited non-zero"
+if ! grep -qw -- --netns-type <<< "$slirp_help" && ! pasta --version >/dev/null 2>&1; then
+  die "no rootless network driver: slirp4netns (>= 0.4.0) or pasta must be installed (apt package slirp4netns)"
+fi
+command -v dockerd-rootless-setuptool.sh >/dev/null || die "dockerd-rootless-setuptool.sh is not on PATH (package docker-ce-rootless-extras)"
+
+# the user's systemd manager (the daemon is a user unit); it outlives the login session
+step "starting the systemd user manager of $user"
+sudo loginctl enable-linger "$user" || die "loginctl enable-linger $user failed"
+sudo systemctl start "user@$uid.service" || die "systemctl start user@$uid.service failed"
+runtime=$root/run/user/$uid
+[ -d "$runtime" ] || die "$runtime does not exist after the user manager started"
+export XDG_RUNTIME_DIR=$runtime
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus
+[ -S "$runtime/bus" ] || die "the user manager has no bus at $runtime/bus"
+
+# the daemon's registry mirror, before it starts: what machine-run compares its `docker info` with
+if [ "$mirror" != none ]; then
+  [ ! -e "$config" ] || die "$config exists: refusing to overwrite a daemon config"
+  mkdir -p "${config%/*}" || die "cannot create ${config%/*}"
+  mirror_json "$mirror" > "$config" || die "cannot write $config"
+  step "registry mirror $mirror written to $config"
+fi
+
+# Ubuntu 24.04 restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1): rootlesskit then
+# fails with "fork/exec /proc/self/exe: permission denied" (verified with rootlesskit 29.10.2 on a 24.04 host, whose own
+# hint prints this profile). Docker's documented step: an AppArmor profile that lets that one binary use userns.
+# the top-level /etc/apparmor.d file (not $2, the one this script writes) with a profile attached to path $1, if any
+profile_covering() {
+  local re f
+  re=$(printf '%s' "$1" | sed 's/[.]/[.]/g')
+  for f in "$root"/etc/apparmor.d/*; do
+    [ -f "$f" ] || continue
+    [ "${f#"$root"}" != "$2" ] || continue
+    if grep -qE "^[[:space:]]*(profile[[:space:]]+[^[:space:]]+[[:space:]]+)?${re}[[:space:]]+(flags=\\([^)]*\\)[[:space:]]*)?[{]" "$f"; then
+      printf '%s\n' "${f#"$root"}"
+      return 0
+    fi
+  done
+  return 0
+}
+apparmor_profile() {
+  local flag="$root/proc/sys/kernel/apparmor_restrict_unprivileged_userns" rk name file want covering
+  if [ ! -r "$flag" ]; then step "no kernel.apparmor_restrict_unprivileged_userns here: no AppArmor profile needed"; return 0; fi
+  if [ "$(cat "$flag")" != 1 ]; then step "kernel.apparmor_restrict_unprivileged_userns is not 1: no AppArmor profile needed"; return 0; fi
+  rk=$(command -v rootlesskit) || die "rootlesskit is not on PATH (package docker-ce-rootless-extras)"
+  rk=$(realpath "$rk") || die "cannot resolve $rk"
+  [[ "$rk" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "rootlesskit path '$rk' holds characters an AppArmor profile name never has"
+  name=$(printf '%s' "${rk#/}" | tr / .)
+  file=/etc/apparmor.d/$name
+  covering=$(profile_covering "$rk" "$file") || die "cannot read $root/etc/apparmor.d"
+  want=$(printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\n%s flags=(unconfined) {\n  userns,\n\n  include if exists <local/%s>\n}\n' "$rk" "$name")
+  if [ -n "$covering" ]; then
+    step "AppArmor: $covering already attaches a profile to $rk: none written"
+    if [ -e "$root$file" ] && [ "$(cat "$root$file")" = "$want" ]; then
+      step "AppArmor: removing $file, written by an earlier run beside it"
+      sudo apparmor_parser -R "$file" || die "apparmor_parser -R $file failed"
+      sudo rm -f "$file" || die "cannot remove $file"
+      sudo apparmor_parser -r "$covering" || die "apparmor_parser -r $covering failed"
+    fi
+    return 0
+  fi
+  if [ -e "$root$file" ]; then
+    [ "$(cat "$root$file")" = "$want" ] || die "$file exists with other content: refusing to overwrite an AppArmor profile"
+    step "AppArmor profile $file is in place"
+  else
+    step "AppArmor: allowing userns for $rk ($file)"
+    printf '%s\n' "$want" | sudo tee "$file" > /dev/null || die "cannot write $file"
+  fi
+  sudo apparmor_parser -r "$file" || die "apparmor_parser -r $file failed"
+}
+apparmor_profile
+
+# The daemon runs in a user + network namespace, which cannot autoload kernel modules, so the ones Docker's rules use are
+# loaded first (Docker's rootless troubleshooting names this for a host that lacks them). A precaution, NOT the cause of
+# the "iptables -t nat -N DOCKER ... Could not fetch rule set generation id: Permission denied" seen on a runner:
+# its /proc/modules showed every module already loaded and in use. The set is what the rules Docker 29 adds on a fresh
+# bridge use, found by running them (`iptables -t nat -N DOCKER`, the addrtype jumps, MASQUERADE, DNAT, the conntrack ACCEPT)
+# under `unshare -Urn` and seeing which modules' use counts rose: nf_tables, nft_chain_nat, nft_compat, xt_MASQUERADE,
+# xt_addrtype, xt_conntrack, xt_nat (their dependencies nf_nat, nf_conntrack, x_tables come with modprobe, listed anyway);
+# bridge and veth are what the bridge driver creates (docker0 + the container's pair), not counted by that run.
+kernel_modules=(nf_tables nft_compat nft_chain_nat nf_nat nf_conntrack xt_MASQUERADE xt_addrtype xt_conntrack xt_nat bridge veth)
+load_kernel_modules() {
+  local m
+  for m in "${kernel_modules[@]}"; do
+    sudo modprobe "$m" || die "modprobe $m failed: the rootless daemon's iptables / bridge need it, and its namespace cannot load it"
+  done
+  step "kernel modules asked for: ${kernel_modules[*]}"
+  step "in /proc/modules now (name, size, used by):"
+  awk -v want=" ${kernel_modules[*]} " 'index(want, " " $1 " ") { print "  " $1, $2, $3 }' "$root/proc/modules" ||
+    die "cannot read $root/proc/modules"
+}
+load_kernel_modules
+
+# what the daemon's unit said, and what AppArmor and the process labels say, printed before a die that has no other reason to
+# give (diagnostics only: every command here may fail, the die follows). iptables can get EPERM inside rootlesskit's
+# namespace, so this shows which profile each process runs under, what the kernel denied, and whether a probe in a fresh
+# rootlesskit namespace reaches nf_tables.
+diagnose() {
+  step "journalctl --user -u docker.service:"
+  if ! journalctl --user -n 300 --no-pager -u docker.service; then step "journalctl printed nothing usable"; fi
+  step "systemctl --user status docker.service:"
+  if ! systemctl --user status docker.service --no-pager; then step "(the unit is not active: status exits non-zero)"; fi
+  step "systemctl --user cat docker.service (the unit and its drop-ins, with the environment dockerd-rootless.sh reads):"
+  if ! systemctl --user cat docker.service; then step "(no such unit)"; fi
+  diagnose_apparmor
+  diagnose_processes
+  diagnose_probe
+}
+diagnose_apparmor() {
+  local denials
+  step "kernel AppArmor denials / audits (sudo journalctl -k):"
+  denials=$(sudo journalctl -k --no-pager -n 200 | grep -E 'apparmor="(DENIED|AUDIT)"') || denials=
+  if [ -z "$denials" ]; then
+    step "none in journalctl -k, trying sudo dmesg"
+    denials=$(sudo dmesg | grep -E 'apparmor="(DENIED|AUDIT)"') || denials=
+  fi
+  if [ -n "$denials" ]; then printf '%s\n' "$denials"; else step "no AppArmor DENIED / AUDIT line in the kernel log"; fi
+  step "sudo aa-status (rootlesskit, slirp4netns, pasta, unprivileged_userns):"
+  if ! sudo aa-status | grep -E 'rootlesskit|slirp4netns|pasta|unprivileged_userns'; then step "no such profile line (or aa-status failed)"; fi
+}
+diagnose_processes() {
+  step "processes and their AppArmor labels (rootlesskit, dockerd, slirp4netns, pasta):"
+  if ! ps -ww -eo pid,label,args | awk '/rootlesskit|dockerd|slirp4netns|pasta/ && !/awk/ { print; n++ } END { exit !n }'; then
+    step "none running"
+  fi
+}
+# iptables-nft inside a fresh rootlesskit namespace of its own: the profile it runs under, its capabilities, and the one
+# call the daemon failed on (read-only: lists the nat table of that throwaway namespace)
+diagnose_probe() {
+  step "probe: iptables-nft in a fresh rootlesskit namespace:"
+  if ! timeout 60 rootlesskit --net=slirp4netns --copy-up=/etc --copy-up=/run sh -c \
+    'echo "label: $(cat /proc/self/attr/current)"; grep Cap /proc/self/status; iptables --wait -t nat -S; echo "iptables exit: $?"'; then
+    step "the probe's rootlesskit exited non-zero"
+  fi
+}
+die_with_unit() { diagnose; die "$@"; }
+
+# dockerd-rootless.sh 29.10 starts rootlesskit with --detach-netns, which needs a dockerd that runs its iptables inside the
+# detached network namespace. Ubuntu's docker.io 29.1.3 does not: its iptables then hits the host namespace and nf_tables answers
+# "Permission denied (you must be root)" (seen on a runner; reproduced with the .debs under a scratch HOME: docker.io 29.1.3 with
+# the default fails at "failed to create NAT chain DOCKER", with DETACH_NETNS=false it reaches "Daemon has completed
+# initialization", docker-ce 29.10.2 with the default does too). So every runner, GitHub's and Gitea's alike, gets the
+# documented switch off, as a drop-in of the user unit written before the setuptool starts it.
+if [ -e "$dropin" ]; then
+  [ "$(cat "$dropin")" = "$(dropin_text)" ] || die "$dropin exists with other content: refusing to overwrite a unit drop-in"
+else
+  mkdir -p "${dropin%/*}" || die "cannot create ${dropin%/*}"
+  dropin_text > "$dropin" || die "cannot write $dropin"
+  step "unit drop-in $dropin: $dropin_var=false"
+fi
+systemctl --user daemon-reload || die "systemctl --user daemon-reload failed"
+
+# --force: the rootful dockerd is running on this VM, which the tool refuses otherwise; it stays untouched
+step "dockerd-rootless-setuptool.sh install"
+dockerd-rootless-setuptool.sh install --force || die_with_unit "dockerd-rootless-setuptool.sh install failed"
+
+socket=$runtime/docker.sock
+step "waiting for $socket"
+timeout 60 bash -c 'until [ -S "$1" ]; do sleep 1; done' _ "$socket" || die_with_unit "the rootless daemon's socket $socket did not appear in 60 s (systemctl --user status docker)"
+
+export DOCKER_HOST=unix://$socket
+security=$(docker info --format '{{json .SecurityOptions}}') || die_with_unit "docker info on $DOCKER_HOST failed"
+case "$security" in
+  *name=rootless*) ;;
+  *) die_with_unit "the daemon at $DOCKER_HOST is not rootless (security options: $security)" ;;
+esac
+
+unit_env=$(systemctl --user show docker.service -p Environment) || die_with_unit "systemctl --user show docker.service failed"
+case "$unit_env" in
+  *"$dropin_var=false"*) ;;
+  *) die_with_unit "the docker unit's environment lacks $dropin_var=false (got: $unit_env)" ;;
+esac
+
+{
+  echo "DOCKER_HOST=$DOCKER_HOST"
+  echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
+  echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+} >> "$GITHUB_ENV"
+step "rootless dockerd up at $DOCKER_HOST"

@@ -358,7 +358,7 @@ export const de: Translation<typeof en, "de"> = {
   "rc.rendering": "wird gerendert…",
   "rc.previewFailed": "Vorschau fehlgeschlagen: {error}",
   // the card dialog's PR preview (components/PrPreview.tsx)
-  "prv.github": "Auf GitHub öffnen",
+  "prv.open": "Auf {host} öffnen",
   "prv.close": "Schließen",
   "prv.reading": "PR wird von GitHub gelesen…",
   "prv.retry": "Erneut versuchen",

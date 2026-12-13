@@ -1309,7 +1309,9 @@ export function ReadyFacts({
           <dt>{t("facts.gitHost")}</dt>
           <dd>
             {gitHost.data ? (
-              <span className={gitHost.data.current ? "" : "muted"}>{summaryLine(gitHost.data.current)}</span>
+              <span className={gitHost.data.connections.length > 0 ? "" : "muted"}>
+                {summaryLine(gitHost.data.connections)}
+              </span>
             ) : gitHost.error ? (
               <span className="hello-bad">{t("facts.unavailable", { error: gitHost.error.message })}</span>
             ) : (

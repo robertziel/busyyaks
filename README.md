@@ -109,7 +109,7 @@ from <a href="https://robertz.co/feeds/architecture/how-i-reached-100-prs-a-day/
 |---|---|
 | the dashboard, scanner, MCP, boards | Linux, Docker Engine 25+ with the compose plugin (2.20+), `git`, a POSIX shell, a directory of git repos — no host Ruby: `bin/setup` is `sh`, everything else runs in the image |
 | signing in | nothing on localhost (`auth: { provider: none, allow_unauthenticated: true }`); anything reachable from elsewhere needs an [auth provider](#sign-in) |
-| GitHub pages, merged PRs, PR + CI state on cards (optional) | a read-only GitHub token, pasted on **Settings → Git hosts** (`gh auth token` with the [`gh` CLI](https://cli.github.com), or a fine-grained token with no repository access); not connected = every page says so |
+| GitHub pages, merged PRs, PR + CI state on cards (optional) | a read-only GitHub token, pasted on **Settings → Git hosts** (`gh auth token` with the [`gh` CLI](https://cli.github.com), or a fine-grained token with no repository access); not connected = every page says so. A Gitea server (a private mirror) connects beside it with its URL and a read token: its PRs and CI statuses show on cards |
 | connecting Claude Code (`bin/env` reads `.env`), the launcher (`bin/launcher`, on the host: Launch, claim, dialog answers, new repos), [`yaks`](#the-yaks-command) | Ruby 3.2+ on the host (stdlib only, no gems); the launcher also `git`, `tmux`, the `claude` CLI and a systemd user manager (`systemctl --user`; on a server without a login session: `loginctl enable-linger`) |
 | the agents sidebar, typing comments into sessions (optional) | an **agent-session collector**: busyyaks ships one, `bin/collector` (Ruby 3.2+, `tmux`, a systemd user manager; [below](#agent-sessions)) |
 | the daily report (optional) | the runner's CLI (e.g. `hermes`), Ruby 3.2+ (`bin/env` reads `.env`), `jq`, `curl`, `flock`, `timeout` on the host, a systemd user manager, and an OpenAI-compatible LLM gateway |
@@ -988,15 +988,21 @@ scripts/hooks/run sign
 The suite runs in its own image, never touching a running deployment, on every CPU, with a coverage floor. The badges
 at the top show the last green build of the default branch. Stages, parallelism, coverage and badges:
 [`docs/TESTING.md`](docs/TESTING.md); lint rules and hooks: [`docs/LINT.md`](docs/LINT.md).
-Two runners run the same script: **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml): every
-pull request, forks included, and every push to `main`, on `ubuntu-latest`; check `gates` (workflow `ci`)) and **Jenkins**, the
-maintainer's runner (the `Jenkinsfile`, status `jenkins/ci`, which also refreshes the badges). Any other CI that can
-run Docker can run it too. The Actions job runs on public repositories only; a private copy (a private local repo, a private fork)
-skips it — no minutes spent — unless its repository variable `CI_ON_PRIVATE` is `true`. While a repository is
-private the check shows as skipped, and a skipped check satisfies a required one: there, require `gates` only with
-`CI_ON_PRIVATE` set.
+One stage list ([`scripts/ci/stages`](scripts/ci/stages)) and one script (`scripts/ci/test.sh <stage>`) feed every runner:
+**GitHub Actions and Gitea Actions** run the one workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (a
+matrix over the list: every pull request, forks included, and every push to the default branch; the one required check is the job
+`ci`) and **Jenkins**, the maintainer's runner (the `Jenkinsfile`, status `jenkins/ci`, which also refreshes the badges),
+runs the same list in parallel. Both talk to their forge through `scripts/ci/forge` (GitHub for an origin on `github.com`,
+Gitea for any other host). Any other CI that can run Docker can run it too. The workflow needs the repository variables
+`CI_GATES_RUNNER` (the `runs-on` label of a machine with Docker) and `CI_INSTALL_RUNNER` (the label of a throwaway VM, for the
+install jobs), one of them unset, its first job fails saying so, and `CI_REGISTRY_MIRROR` (a registry mirror's URL, or `none`),
+without which the install jobs fail. It runs on public
+repositories only; a private copy (a private local repo, a private fork) skips it — no minutes spent — unless its
+repository variable `CI_ON_PRIVATE` is `true`. While a repository is private the check shows as skipped, and a skipped
+check satisfies a required one: there, require `ci` only with `CI_ON_PRIVATE` set. The variables and the Gitea setup:
+[`docs/DEPLOY.md`](docs/DEPLOY.md) § Continuous integration on GitHub and Gitea Actions.
 
-**Install and update, for real** (Jenkins stage *Install* on every build after the gates; `update` · `update-pg` run by name with `scripts/ci/test.sh`, their Jenkins stage follows once this code is the base they install): what a reader runs,
+**Install and update, for real** (Jenkins stage *Install* on every build after the gates, the workflow's `install` jobs, each on a rootless dockerd that `scripts/ci/rootless-docker` starts; `update` · `update-pg` run by name with `scripts/ci/test.sh`, their Jenkins stage follows once this code is the base they install): what a reader runs,
 with no stub, on a disposable Linux machine made for each check (`scripts/ci/machine-run`: systemd, a user manager and
 a Docker daemon of its own, in a privileged container of the agent's rootless Docker) —
 

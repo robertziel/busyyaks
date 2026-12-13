@@ -12,11 +12,12 @@ module Busyyaks
             project = store.project(req.params[:slug].to_s)
             error!(res, 404, "no project #{req.params[:slug]}") unless project
 
+            web = Busyyaks::RepoWeb.current
             json(res, {
-                   project: Busyyaks::API.project(project).except(:sessions),
+                   project: Busyyaks::API.project(project, web: web).except(:sessions),
                    year: store.daily(slug: project[:slug]),
                    commits: store.commits(slug: project[:slug], limit: 200)
-                                 .map { |c| Busyyaks::API.commit(c, project[:remote]) },
+                                 .map { |c| Busyyaks::API.commit(c, project[:remote], web: web) },
                    notes: store.notes(project_slug: project[:slug]).map { |n| Busyyaks::API.note(n) },
                  })
           end

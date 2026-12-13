@@ -360,7 +360,7 @@ export const en = {
   "rc.rendering": "rendering…",
   "rc.previewFailed": "preview failed: {error}",
   // the card dialog's PR preview (components/PrPreview.tsx)
-  "prv.github": "Open on GitHub",
+  "prv.open": "Open on {host}",
   "prv.close": "Close",
   "prv.reading": "reading the PR from GitHub…",
   "prv.retry": "Retry",

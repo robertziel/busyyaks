@@ -1,21 +1,56 @@
-# Public CI: the same gates the maintainer's Jenkins runs (Jenkinsfile), for everyone's pull requests — forks
-# included — and every push to main. One job: scripts/ci/test.sh all (lint · ruby · ruby-pg · frontend · flake · audit ·
-# secrets · host, at once), on a GitHub-hosted ubuntu-latest runner, which carries Docker and the 4 CPUs the quota
-# stages need (scripts/ci/runner.env); the steps below hand it its env. A finding in any
-# stage fails the job; nothing here skips, retries or allows a failure.
+# The one CI workflow, for GitHub Actions AND Gitea Actions (Gitea reads .github/workflows when .gitea/workflows has no
+# file — so there is no .gitea/workflows here: a file there would shadow this one; test/unit/ci_pipeline_test.rb). It runs
+# the same stages as the maintainer's Jenkins (Jenkinsfile): the stage names are scripts/ci/stages' (one list, read by
+# test.sh, the Jenkinsfile and the matrices below), each stage is scripts/ci/test.sh <stage>.
 #
-# Trigger decision: the job runs on PUBLIC repositories only. A private copy — the maintainer's private local repo, where
-# Jenkins already gates every branch, or anyone's private fork — skips it, so it never spends Actions minutes there
-# (a skipped job is not billed). A private repository that wants it sets the repository variable CI_ON_PRIVATE=true.
-# A skipped job satisfies a required check: on a private repository, require `gates` only with CI_ON_PRIVATE set.
+#   config   a tiny job (ubuntu-latest: a label GitHub and every Gitea act_runner setup offers; it needs no Docker) —
+#            fails, saying why, when CI_GATES_RUNNER or CI_INSTALL_RUNNER is unset, and hands the stage lists to the matrices
+#   gates    one job per scripts/ci/stages gates (fail-fast off: every stage reports), on the runner CI_GATES_RUNNER names
+#   install  one job per scripts/ci/stages install, after the gates. A machine needs a ROOTLESS Docker daemon
+#            (scripts/ci/machine-run refuses any other), so each job first runs scripts/ci/rootless-docker (a rootless
+#            dockerd for the runner user next to the VM's rootful one); CI_REGISTRY_MIRROR is required
+#   ci       the ONE job a branch-protection / board gate requires (context `ci / ci` on Gitea, `ci` on GitHub): green
+#            only when config and every job that had to run succeeded (scripts/ci/summary decides; test/unit/ci_pipeline_test.rb lists its cases); nothing here skips or retries a failure
 #
-# Trust: the job runs the pull request's own code with the runner's Docker socket (scripts/ci/test.sh header, "Trust").
-# That is safe on GitHub's disposable VM: `pull_request` from a fork gets a read-only token and no secrets, and this
-# workflow asks for nothing more (permissions: contents read; no secrets used).
+# Repository variables (Settings → Actions → Variables; documented in docs/DEPLOY.md and CONTRIBUTING.md):
+#   CI_GATES_RUNNER  REQUIRED. The `runs-on` label of the gate jobs and the daily audit. No default: an empty `runs-on` never
+#                  schedules (the run would wait forever), so the `config` job fails instead, naming this variable.
+#                  It must give a machine with Docker and the CPUs scripts/ci/runner.env names: GitHub public repo
+#                  `ubuntu-latest`; on Gitea a label of disposable VMs, of runners whose user has a rootless Docker daemon
+#                  of its own, or one label both carry (never a runner that shares the host's Docker).
+#   CI_INSTALL_RUNNER  REQUIRED, no default (`config` fails, naming it). The `runs-on` label of the install jobs. It must be an
+#                  EPHEMERAL runner, one throwaway VM per job, with passwordless sudo: they start a rootless daemon and a
+#                  lingering user manager (a teardown step stops them, but a reused runner is not what this is built for).
+#                  GitHub public repo `ubuntu-latest`. The same label as CI_GATES_RUNNER when that one is such a VM.
+#   CI_ON_PRIVATE  `true` to run on a PRIVATE repository (otherwise the run is skipped there, never billed: a private
+#                  copy that already has Jenkins, or a private fork). A skipped `ci` satisfies a required check, so
+#                  require `ci` on a private repository only with CI_ON_PRIVATE set.
+#   CI_REGISTRY_MIRROR  REQUIRED by the install stages: the registry mirror URL the daemon pulls through, or `none`
+#                  (scripts/ci/machine-run refuses an empty value).
+# Secret (Gitea only): CI_GITHUB_READ_TOKEN — the `audit` stage reads GitHub's libgit2 release list; on GitHub the run's
+# own token does, on any other forge the secret must hold a read-only GitHub token (unset → the audit stage fails saying so).
+#
+# Which runs: every pull request, a push to the repository's DEFAULT branch (`github.event.repository.default_branch`:
+# no branch is named here, so `main` or any other default branch works), the daily run and a manual
+# dispatch. A push to any other branch triggers the workflow and skips every job: that branch's CI is its pull request's.
+# GitHub counts a skipped job as a passed required check, so on such a push the last job is not named `ci`: its skipped
+# check would let the pull request merge before the pull request's own run has finished. GitHub does not evaluate the
+# name of a skipped job, so the pull request lists that check under the raw text of the `name:` expression.
+#
+# Trust: a job runs the pull request's own code with the runner's Docker socket (scripts/ci/test.sh header, "Trust").
+# That is safe on a disposable VM per job: `pull_request` from a fork gets a read-only token and no secrets, and this
+# workflow asks for nothing more (permissions: contents read; no secret reaches a job but the audit stage's).
+#
+# The audit leg and its token: the `audit` stage reads GitHub's libgit2 release list and so gets CI_GITHUB_READ_TOKEN — on
+# GitHub the run's own read-only token, on Gitea the repository secret of that name, which must be a GitHub token with NO
+# permission (public data only). That stage runs the change's code, so on Gitea a same-repository pull request's code runs
+# with that token in its environment: this workflow is safe there only because the Gitea repository is PRIVATE and its
+# pull requests come from branches of its own repository — forks are not built there. Never put a token with any
+# permission in that secret.
 #
 # Daily: the `audit` job runs scripts/ci/test.sh audit on main every day, so an advisory published since the
 # last push turns this workflow red there before any pull request runs into it. A red daily audit opens (or comments on)
-# the issue "Daily CI red on main" (scripts/ci/github alert in the `alert` job, the only one with `issues: write`) — the
+# the issue "Daily CI red on main" (scripts/ci/forge alert in the `alert` job, the only one with `issues: write`) — the
 # same alert the maintainer's Jenkins raises for its daily build. GitHub DISABLES a scheduled workflow after 60 days
 # with no activity in the repository, silently: the maintainer's Jenkins daily build runs the same audit
 # every day regardless, so an advisory still raises an alert there while this one is off.
@@ -26,7 +61,6 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "17 5 * * *"
@@ -42,10 +76,43 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gates:
-    if: ${{ github.event_name != 'schedule' && (!github.event.repository.private || vars.CI_ON_PRIVATE == 'true') }}
+  config:
+    if: ${{ (!github.event.repository.private || vars.CI_ON_PRIVATE == 'true') && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gates: ${{ steps.lists.outputs.gates }}
+      install: ${{ steps.lists.outputs.install }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the runner and the stage lists
+        id: lists
+        env:
+          CI_GATES_RUNNER: ${{ vars.CI_GATES_RUNNER }}
+          CI_INSTALL_RUNNER: ${{ vars.CI_INSTALL_RUNNER }}
+        run: |
+          if [ -z "$CI_GATES_RUNNER" ]; then
+            echo "the repository variable CI_GATES_RUNNER is not set: the runs-on label of the gate jobs (docs/DEPLOY.md, .github/workflows/ci.yml header)" >&2
+            exit 1
+          fi
+          if [ -z "$CI_INSTALL_RUNNER" ]; then
+            echo "the repository variable CI_INSTALL_RUNNER is not set: the runs-on label of the install jobs, a throwaway VM per job (docs/DEPLOY.md, .github/workflows/ci.yml header)" >&2
+            exit 1
+          fi
+          echo "gates=$(scripts/ci/stages gates)" >> "$GITHUB_OUTPUT"
+          echo "install=$(scripts/ci/stages install)" >> "$GITHUB_OUTPUT"
+
+  gates:
+    needs: config
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ${{ vars.CI_GATES_RUNNER }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: ${{ fromJSON(needs.config.outputs.gates) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,15 +132,55 @@ jobs:
             *) echo "no base for event $EVENT" >&2; exit 1 ;;
           esac
           echo "CI_BASE_REF=$base" >> "$GITHUB_ENV"
-      - name: scripts/ci/test.sh all
+      - name: scripts/ci/test.sh ${{ matrix.stage }}
         env:
-          CI_GITHUB_CACHE_DIR: ${{ runner.temp }}/github-etags
-          CI_GITHUB_READ_TOKEN: ${{ github.token }} # the run's own read-only token (permissions: contents read)
-        run: scripts/ci/test.sh all
+          STAGE: ${{ matrix.stage }}
+          # in the checkout (git-ignored), not runner.temp: the stage hands it to the Docker daemon, and where the job itself
+          # runs in a container only the workspace is on the daemon's host. A fresh checkout each run: on Actions every
+          # run reads the release list in full (authenticated, one page)
+          CI_GITHUB_CACHE_DIR: ${{ github.workspace }}/tmp/github-etags
+          # only the audit stage reads GitHub's libgit2 release list: GitHub's own run token there, any other forge's
+          # secret (a read-only GitHub token). No other stage sees a token.
+          CI_GITHUB_READ_TOKEN: ${{ matrix.stage == 'audit' && (github.server_url == 'https://github.com' && github.token || secrets.CI_GITHUB_READ_TOKEN) || '' }}
+        run: scripts/ci/test.sh "$STAGE"
+
+  install:
+    needs: [config, gates]
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ${{ vars.CI_INSTALL_RUNNER }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: ${{ fromJSON(needs.config.outputs.install) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # the machines need a rootless daemon: one for this job, exported as DOCKER_HOST to the steps after it
+      - name: scripts/ci/rootless-docker
+        env:
+          CI_REGISTRY_MIRROR: ${{ vars.CI_REGISTRY_MIRROR }}
+        run: scripts/ci/rootless-docker
+      # each job is its own machine, so each builds the machines' image (Jenkins builds it once per agent)
+      - name: scripts/ci/test.sh machine-image ${{ matrix.stage }}
+        env:
+          STAGE: ${{ matrix.stage }}
+          CI_ARTIFACTS: ${{ runner.temp }}/ci-artifacts
+          CI_REGISTRY_MIRROR: ${{ vars.CI_REGISTRY_MIRROR }}
+        run: scripts/ci/test.sh "$(scripts/ci/stages prepare)" "$STAGE"
+      # a runner that is reused must not keep the daemon or the lingering user manager (CI_INSTALL_RUNNER should be ephemeral anyway)
+      - name: scripts/ci/rootless-docker down
+        if: ${{ always() }}
+        env:
+          CI_REGISTRY_MIRROR: ${{ vars.CI_REGISTRY_MIRROR }}
+        run: scripts/ci/rootless-docker down
 
   audit:
-    if: ${{ github.event_name == 'schedule' && (!github.event.repository.private || vars.CI_ON_PRIVATE == 'true') }}
-    runs-on: ubuntu-latest
+    needs: config
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ${{ vars.CI_GATES_RUNNER }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,9 +188,8 @@ jobs:
           persist-credentials: false
       - name: scripts/ci/test.sh audit
         env:
-          # runner.temp is the job's own: on Actions every run reads the release list in full (authenticated, one page)
-          CI_GITHUB_CACHE_DIR: ${{ runner.temp }}/github-etags
-          CI_GITHUB_READ_TOKEN: ${{ github.token }} # the run's own read-only token (permissions: contents read)
+          CI_GITHUB_CACHE_DIR: ${{ github.workspace }}/tmp/github-etags # as in the gates job
+          CI_GITHUB_READ_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || secrets.CI_GITHUB_READ_TOKEN }}
         run: scripts/ci/test.sh audit
 
   # its own job, so the token that may write issues never reaches the audit's containers
@@ -101,7 +207,29 @@ jobs:
           persist-credentials: false
       - name: alert on a red daily audit
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: scripts/ci/github alert "Daily CI red on main" "The daily audit of main (bundle-audit, the libgit2 audit, npm audit) failed; the run's log says which check and why."
+          FORGE_TOKEN: ${{ github.token }}
+          FORGE_BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: scripts/ci/forge alert "Daily CI red on $DEFAULT_BRANCH" "The daily audit of $DEFAULT_BRANCH (bundle-audit, the libgit2 audit, npm audit) failed; the run's log says which check and why."
+
+  # The one required check. A job that was skipped on purpose (the gates and install stages on the daily run, the audit
+  # job on a push) is fine; a failed or cancelled one, or a config job that did not succeed, is not.
+  ci:
+    # `ci` only where the job runs: the skipped check of a branch push must not carry the required name (header, "Which runs")
+    name: ${{ github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && 'ci-not-run-on-branch-push' || 'ci' }}
+    needs: [config, gates, install, audit]
+    if: ${{ always() && (!github.event.repository.private || vars.CI_ON_PRIVATE == 'true') && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: every job succeeded (scripts/ci/summary)
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_RESULT_CONFIG: ${{ needs.config.result }}
+          CI_RESULT_GATES: ${{ needs.gates.result }}
+          CI_RESULT_INSTALL: ${{ needs.install.result }}
+          CI_RESULT_AUDIT: ${{ needs.audit.result }}
+        run: scripts/ci/summary

@@ -252,7 +252,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "github.following": "obserwowani: {n}",
   "github.window": "Okno",
   "github.ciUnconfigured": "Konteksty CI nieskonfigurowane dla {repos}",
-  "github.ciConfig": "konfiguracja ci.required",
+  "github.ciConfig": "ci_required w .busyyaks/workflow.yml projektu",
   "github.card": "karta {n}",
   "github.pollFailed": "odpytanie nie powiodło się: {error}",
   "github.neverAsked": "nigdy nie odpytano",

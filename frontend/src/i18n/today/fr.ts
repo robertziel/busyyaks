@@ -218,7 +218,7 @@ export const fr: Translation<typeof en, "fr"> = {
   "github.following": "{n} abonnements",
   "github.window": "Période",
   "github.ciUnconfigured": "Contextes CI non configurés pour {repos}",
-  "github.ciConfig": "config ci.required",
+  "github.ciConfig": "ci_required dans le .busyyaks/workflow.yml du projet",
   "github.card": "carte {n}",
   "github.pollFailed": "échec de l’interrogation : {error}",
   "github.neverAsked": "jamais interrogé",

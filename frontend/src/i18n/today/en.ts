@@ -213,7 +213,7 @@ export const en = {
   "github.following": "{n} following",
   "github.window": "Window",
   "github.ciUnconfigured": "CI contexts not configured for {repos}",
-  "github.ciConfig": "config ci.required",
+  "github.ciConfig": "the project's .busyyaks/workflow.yml ci_required",
   "github.card": "card {n}",
   "github.pollFailed": "poll failed: {error}",
   "github.neverAsked": "never asked",

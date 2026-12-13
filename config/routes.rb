@@ -142,10 +142,10 @@ module Busyyaks
     post "/api/settings/dictation", to: "api.dictation_settings.save"
     post "/api/settings/dictation/test", to: "api.dictation_settings.test"
     post "/api/settings/dictation/models", to: "api.dictation_settings.models"
-    get "/api/settings/git-hosts", to: "api.git_hosts.show"         # Settings → Git hosts: GitHub / GitLab
+    get "/api/settings/git-hosts", to: "api.git_hosts.show"         # Settings → Git hosts
     post "/api/settings/git-hosts", to: "api.git_hosts.connect"
-    delete "/api/settings/git-hosts", to: "api.git_hosts.disconnect"
-    post "/api/settings/git-hosts/test", to: "api.git_hosts.test"   # Test connection: the stored token, asked again
+    delete "/api/settings/git-hosts/:provider", to: "api.git_hosts.disconnect"
+    post "/api/settings/git-hosts/:provider/test", to: "api.git_hosts.test"   # Test connection: the stored token, asked again
     get "/api/settings/update", to: "api.update_settings.show"     # Settings → Updates: this checkout's updates (card 536)
     post "/api/settings/update", to: "api.update_settings.save"
     get "/api/setup", to: "api.setup.show"                      # the first-run hello screen (/hello)

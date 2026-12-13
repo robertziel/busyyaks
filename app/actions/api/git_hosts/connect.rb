@@ -7,7 +7,8 @@ module Busyyaks
   module Actions
     module API
       module GitHosts
-        # POST /api/settings/git-hosts {provider, token} → connected (200), 422 refused, 503 github service down, 504
+        # POST /api/settings/git-hosts {provider, token, base_url? (Gitea)} → connected (200 {connection, connections}),
+        # 422 refused, 503 github service down, 504
         class Connect < Busyyaks::APIAction
           include KanbanAPI # body(req): the JSON body (a malformed one → 400)
 

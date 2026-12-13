@@ -205,7 +205,7 @@ export const de: Translation<typeof en, "de"> = {
   "github.following": "folgt {n}",
   "github.window": "Zeitraum",
   "github.ciUnconfigured": "CI-Kontexte nicht konfiguriert für {repos}",
-  "github.ciConfig": "Konfiguration ci.required",
+  "github.ciConfig": "ci_required in der .busyyaks/workflow.yml des Projekts",
   "github.card": "Karte {n}",
   "github.pollFailed": "Abfrage fehlgeschlagen: {error}",
   "github.neverAsked": "nie abgefragt",

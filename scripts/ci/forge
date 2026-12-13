@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# The CI's forge calls — GitHub or Gitea, whichever hosts the checkout's origin — with the token (FORGE_TOKEN) never on a
+# command line. Used by the Jenkinsfile and by .github/workflows/ci.yml (GitHub Actions and Gitea Actions run that one
+# file), so Jenkins and both Actions run the same calls.
+#
+# The forge is read from the checkout's origin remote (git config remote.origin.url; https://, git@host:, ssh://):
+# host github.com → GitHub (https://api.github.com), any other host → Gitea (<scheme>://<host>/api/v1; an ssh:// or
+# git@ origin means https). An origin that is not owner/repo on a host, or an ssh origin with a port (its API port
+# is not knowable), fails with the reason.
+#
+#   scripts/ci/forge kind                      prints github | gitea
+#   scripts/ci/forge repo                      prints owner/repo, from origin
+#   scripts/ci/forge default-branch            FORGE_TOKEN → prints the repo's default branch (GET /repos/:repo)
+#   scripts/ci/forge branch-head <branch>      FORGE_TOKEN → prints the sha <branch> points at now (GET /repos/:repo/branches/:b;
+#                                              builds of the default branch overlap — only the head's build
+#                                              publishes the README badges)
+#   scripts/ci/forge status <state> <text>     FORGE_TOKEN FORGE_SHA FORGE_BUILD_URL → commit status, context jenkins/ci
+#                                              (POST /repos/:repo/statuses/:sha; state pending|success|failure|error)
+#   scripts/ci/forge fetch-base <branch>       a pull request's base branch → refs/remotes/origin/<branch>, the flake
+#                                              gate's CI_BASE_REF (a PR build checks out the PR head only);
+#                                              the token reaches git through GIT_ASKPASS, a script reading FORGE_TOKEN
+#   scripts/ci/forge alert <title> <text>      FORGE_TOKEN FORGE_BUILD_URL → the open issue titled <title> gets <text> +
+#                                              the build as a comment, or a new issue is opened (the daily
+#                                              build's red reaches the repo's watchers — the operator — as a notification)
+#
+# Every failure exits non-zero with the reason and what to check; the forge's JSON is read with a JSON parser (perl
+# JSON::PP, core perl), never with sed. Nothing it prints holds the token.
+set -euo pipefail
+
+# shellcheck source=lib/forge-api.sh
+. "${BASH_SOURCE[0]%/*}/lib/forge-api.sh"
+
+die() { echo "forge: $*" >&2; exit 1; }
+need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || die "$v is not set"; done; }
+# the forge's JSON is read and written by perl JSON::PP: without it, say so (not a misleading "no default_branch")
+need_json() { perl -MJSON::PP -e1 2>/dev/null || die "perl with JSON::PP is needed to read and write the forge's JSON — install perl on the agent"; }
+
+# the forge's "message" from an error body (empty when there is none), so a refusal says why
+forge_message() {
+  perl -MJSON::PP -e 'local $/; my $j = eval { decode_json(<STDIN>) };
+    print substr($j->{message}, 0, 200) if ref $j eq "HASH" && defined $j->{message} && !ref $j->{message}' < "$1"
+}
+
+# a branch name as it may reach a URL path or a refspec: git's own refname rules that matter there — no `..`, no empty
+# component (`//`, a leading or trailing `/`), no component starting with `.`
+valid_branch() {
+  [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ ]] || return 1
+  [[ "$1" != *..* && "$1" != *//* && "$1" != */ && "$1" != */.* ]]
+}
+
+# origin → KIND (github | gitea), REPO (owner/repo), API (the REST base URL), NAME (for messages). Read once.
+KIND='' REPO='' API='' NAME='' SCHEME=https
+MAX_PAGES=50   # the issue list a daily alert reads: more pages than this is a server answering in circles, not a repo
+resolve() {
+  [ -z "$KIND" ] || return 0
+  local url scheme=https host path
+  url=$(git config --get remote.origin.url) || die "this checkout has no origin remote — nowhere to find the forge"
+  if [[ "$url" =~ ^(https?)://([^/@]+@)?([^/]+)/(.+)$ ]]; then
+    scheme=${BASH_REMATCH[1]} host=${BASH_REMATCH[3]} path=${BASH_REMATCH[4]}
+  elif [[ "$url" =~ ^ssh://[^/@]+@([^/:]+)(:[0-9]+)?/(.+)$ ]]; then
+    [ -z "${BASH_REMATCH[2]}" ] || die "origin $url has an ssh port: the forge's API port is not knowable from it — use an https origin"
+    host=${BASH_REMATCH[1]} path=${BASH_REMATCH[3]}
+  elif [[ "$url" =~ ^[^/@]+@([^/:]+):(.+)$ ]]; then
+    host=${BASH_REMATCH[1]} path=${BASH_REMATCH[2]}
+  else
+    die "origin $url is not an https://, ssh:// or git@host: remote — nowhere to find the forge"
+  fi
+  path=${path%/}; path=${path%.git}
+  [[ "$path" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "origin $url does not name owner/repo"
+  REPO=$path SCHEME=$scheme
+  if [ "$host" = github.com ]; then KIND=github API=https://api.github.com NAME=GitHub
+  else KIND=gitea API="$scheme://$host/api/v1" NAME="Gitea ($host)"; fi
+}
+
+# a token call needs a usable token and an origin that is not plain http: the bearer would cross the network in clear
+token() {
+  forge_token_ok FORGE_TOKEN "check the forge credential" || exit 1
+  [ "$SCHEME" != http ] || die "origin is plain http: refusing to send the forge token in clear — use an https origin"
+}
+
+default_branch() {
+  resolve; need_json; token
+  local code branch
+  resp=$(mktemp); trap 'rm -f "$resp"' EXIT   # global: the EXIT trap reads it
+  code=$(forge_curl FORGE_TOKEN -sSL -o "$resp" -w '%{http_code}' "$API/repos/$REPO") ||
+    die "cannot reach $NAME to read $REPO — check the network"
+  [ "$code" = 200 ] ||
+    die "$NAME answered HTTP $code reading $REPO ($(forge_message "$resp")) — check the forge credential"
+  branch=$(perl -MJSON::PP -e 'local $/; my $j = eval { decode_json(<STDIN>) } or exit 3;
+    exit 4 unless ref $j eq "HASH" && defined $j->{default_branch} && !ref $j->{default_branch};
+    print $j->{default_branch}' < "$resp") || die "$NAME's answer for $REPO holds no default_branch"
+  [ -n "$branch" ] || die "$NAME's answer for $REPO holds an empty default_branch"
+  printf '%s\n' "$branch"
+}
+
+branch_head() {
+  local branch=$1 code sha key
+  valid_branch "$branch" || die "branch-head: '$branch' is not a branch name"
+  resolve; need_json; token
+  # GitHub names the commit's hash `sha`, Gitea `id`
+  if [ "$KIND" = github ]; then key=sha; else key=id; fi
+  resp=$(mktemp); trap 'rm -f "$resp"' EXIT   # global: the EXIT trap reads it
+  code=$(forge_curl FORGE_TOKEN -sSL -o "$resp" -w '%{http_code}' "$API/repos/$REPO/branches/$branch") ||
+    die "cannot reach $NAME to read $REPO's branch $branch — check the network"
+  [ "$code" = 200 ] ||
+    die "$NAME answered HTTP $code reading $REPO's branch $branch ($(forge_message "$resp")) — check the forge credential"
+  sha=$(KEY=$key perl -MJSON::PP -e 'local $/; my $j = eval { decode_json(<STDIN>) } or exit 3; my $k = $ENV{KEY};
+    exit 4 unless ref $j eq "HASH" && ref $j->{commit} eq "HASH" && defined $j->{commit}{$k} && !ref $j->{commit}{$k};
+    print $j->{commit}{$k}' < "$resp") || die "$NAME's answer for $REPO's branch $branch holds no commit sha"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "$NAME's answer for $REPO's branch $branch holds no commit sha"
+  printf '%s\n' "$sha"
+}
+
+status() {
+  local state=$1 text=$2 code payload
+  case "$state" in pending | success | failure | error) ;; *) die "status: '$state' is not a commit status state" ;; esac
+  need FORGE_SHA FORGE_BUILD_URL
+  resolve; need_json; token
+  # the description is capped at 140 characters (GitHub's limit, kept for both): decoded first, so the cut never splits a UTF-8 character
+  payload=$(STATE=$state TEXT=$text perl -MJSON::PP -MEncode=decode -e 'my %e = map { $_ => decode("UTF-8", $ENV{$_}) }
+    qw(STATE TEXT FORGE_BUILD_URL); print JSON::PP->new->utf8->canonical->encode({state => $e{STATE},
+    target_url => $e{FORGE_BUILD_URL}, description => substr($e{TEXT}, 0, 140), context => "jenkins/ci"})')
+  resp=$(mktemp); trap 'rm -f "$resp"' EXIT   # global: the EXIT trap reads it
+  code=$(printf '%s' "$payload" | forge_curl FORGE_TOKEN -sS -o "$resp" -w '%{http_code}' -X POST --data-binary @- \
+    -H 'Content-Type: application/json' "$API/repos/$REPO/statuses/$FORGE_SHA") ||
+    die "cannot reach $NAME to post status $state for $REPO@$FORGE_SHA — check the network"
+  [ "$code" = 201 ] ||
+    die "$NAME refused status $state for $REPO@$FORGE_SHA (HTTP $code: $(forge_message "$resp")) — check the forge credential"
+  echo "forge: status $state posted for ${FORGE_SHA:0:8}"
+}
+
+fetch_base() {
+  local branch=$1
+  valid_branch "$branch" || die "fetch-base: '$branch' is not a branch name"
+  case "$(git config --get remote.origin.url || true)" in
+    http://*) die "origin is plain http: refusing to send the forge token in clear — use an https origin" ;;
+  esac
+  token
+  # git asks GIT_ASKPASS for the credential: a throwaway script that prints FORGE_TOKEN from its env — argv never holds it
+  askpass=$(mktemp); trap 'rm -f "$askpass"' EXIT   # global: the EXIT trap reads it
+  cat > "$askpass" <<'SH'
+#!/bin/sh
+case "$1" in Username*) echo x-access-token ;; *) printf '%s\n' "$FORGE_TOKEN" ;; esac
+SH
+  chmod 700 "$askpass"
+  GIT_ASKPASS=$askpass GIT_TERMINAL_PROMPT=0 git -c credential.helper= \
+    fetch --no-tags --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
+    die "cannot fetch $branch from origin — check the network and the forge credential"
+  echo "forge: base $branch at $(git rev-parse --short "refs/remotes/origin/$branch")"
+}
+
+alert() {
+  local title=$1 text=$2 code number payload
+  [ -n "$title" ] || die "alert: the title is empty"
+  need FORGE_BUILD_URL
+  resolve; need_json; token
+  resp=$(mktemp); hdrs=$(mktemp); trap 'rm -f "$resp" "$hdrs"' EXIT   # global: the EXIT trap reads them
+  # every page of the open issues (the Link header names the next one) until one holds the title; Gitea's type=issues
+  # leaves its pull requests out, GitHub's list is filtered below
+  local page="$API/repos/$REPO/issues?state=open&per_page=100"
+  [ "$KIND" = github ] || page="$page&type=issues"
+  number=
+  local pages=0
+  while [ -n "$page" ] && [ -z "$number" ]; do
+    pages=$((pages + 1))
+    [ "$pages" -le "$MAX_PAGES" ] || die "$NAME's issue list for $REPO has more than $MAX_PAGES pages — refusing to read on"
+    code=$(forge_curl FORGE_TOKEN -sSL -D "$hdrs" -o "$resp" -w '%{http_code}' "$page") ||
+      die "cannot reach $NAME to read $REPO's issues — check the network"
+    [ "$code" = 200 ] || die "$NAME answered HTTP $code reading $REPO's issues ($(forge_message "$resp"))"
+    # the open issue (never a pull request) with exactly this title
+    number=$(TITLE=$title perl -MJSON::PP -MEncode=decode -e 'local $/; my $j = eval { decode_json(<STDIN>) } or exit 3;
+      exit 4 unless ref $j eq "ARRAY"; my $t = decode("UTF-8", $ENV{TITLE});
+      for (@$j) { if (ref $_ eq "HASH" && !$_->{pull_request} && ($_->{title} // "") eq $t) { print $_->{number}; last } }' \
+      < "$resp") || die "$NAME's issue list for $REPO is not a JSON array"
+    page=$(perl -ne 'print $1 if /^link:.*<([^>]+)>;\s*rel="next"/i' "$hdrs")
+    # the bearer goes only to the forge's own API: a next URL anywhere else is refused, never followed
+    case "$page" in
+      "" | "$API"/*) ;;
+      *) die "$NAME's issue list names a next page outside its API ($API): refusing to send the token there" ;;
+    esac
+  done
+  payload=$(TITLE=$title TEXT="$text"$'\n\n'"Build: $FORGE_BUILD_URL" perl -MJSON::PP -MEncode=decode -e '
+    my %e = map { $_ => decode("UTF-8", $ENV{$_}) } qw(TITLE TEXT);
+    print JSON::PP->new->utf8->canonical->encode($ARGV[0] ? {body => $e{TEXT}} : {title => $e{TITLE}, body => $e{TEXT}})' \
+    "${number:-}")
+  local url="$API/repos/$REPO/issues"
+  [ -z "$number" ] || url="$url/$number/comments"
+  code=$(printf '%s' "$payload" | forge_curl FORGE_TOKEN -sS -o "$resp" -w '%{http_code}' -X POST --data-binary @- \
+    -H 'Content-Type: application/json' "$url") ||
+    die "cannot reach $NAME to post the alert on $REPO — check the network"
+  [ "$code" = 201 ] || die "$NAME refused the alert on $REPO (HTTP $code: $(forge_message "$resp"))"
+  if [ -n "$number" ]; then echo "forge: alert added to issue $number"; else echo "forge: alert opened as a new issue"; fi
+}
+
+case "${1:-}" in
+  kind) [ "$#" -eq 1 ] || die "usage: $0 kind"; resolve; echo "$KIND" ;;
+  repo) [ "$#" -eq 1 ] || die "usage: $0 repo"; resolve; echo "$REPO" ;;
+  default-branch) [ "$#" -eq 1 ] || die "usage: $0 default-branch"; default_branch ;;
+  branch-head) [ "$#" -eq 2 ] || die "usage: $0 branch-head <branch>"; branch_head "$2" ;;
+  status) [ "$#" -eq 3 ] || die "usage: $0 status <state> <description>"; status "$2" "$3" ;;
+  fetch-base) [ "$#" -eq 2 ] || die "usage: $0 fetch-base <branch>"; fetch_base "$2" ;;
+  alert) [ "$#" -eq 3 ] || die "usage: $0 alert <title> <text>"; alert "$2" "$3" ;;
+  *) echo "usage: $0 kind | repo | default-branch | branch-head <branch> | status <state> <description> | fetch-base <branch> | alert <title> <text>" >&2; exit 2 ;;
+esac

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# The verdict of a CI run: the one job `ci` of .github/workflows/ci.yml runs this with the results of the jobs it needs.
+#
+#   CI_EVENT       the run's event (push, pull_request, workflow_dispatch, schedule)
+#   CI_RESULT_CONFIG · CI_RESULT_GATES · CI_RESULT_INSTALL · CI_RESULT_AUDIT
+#                  each job's result: success | failure | cancelled | skipped
+#
+# Green (exit 0) only when `config` succeeded and every job that had to run did: on the daily run (schedule) the audit job;
+# on every other event the gates and the install stages. A job that did not have to run (the audit on a push, the gates and
+# installs on the daily run) may be skipped; a failed or cancelled one never passes, and a skipped one that had to run does
+# not either. An unset variable, or a result of any other kind, fails — nothing is assumed. Prints one line per job.
+set -euo pipefail
+
+die() { echo "summary: $*" >&2; exit 2; }
+fail=0
+
+# check <job> <result> <must run: true|false>
+check() {
+  local job=$1 result=$2 required=$3
+  case "$result" in
+    success) echo "$job: success" ;;
+    skipped)
+      if [ "$required" = true ]; then echo "$job: skipped, but it had to run" >&2; fail=1; else echo "$job: skipped (not needed)"; fi ;;
+    failure | cancelled) echo "$job: $result" >&2; fail=1 ;;
+    *) echo "$job: unknown result '$result'" >&2; fail=1 ;;
+  esac
+}
+
+for v in CI_EVENT CI_RESULT_CONFIG CI_RESULT_GATES CI_RESULT_INSTALL CI_RESULT_AUDIT; do
+  [ -n "${!v:-}" ] || die "$v is not set"
+done
+
+if [ "$CI_EVENT" = schedule ]; then daily=true; pushed=false; else daily=false; pushed=true; fi
+check config "$CI_RESULT_CONFIG" true
+check gates "$CI_RESULT_GATES" "$pushed"
+check install "$CI_RESULT_INSTALL" "$pushed"
+check audit "$CI_RESULT_AUDIT" "$daily"
+exit "$fail"

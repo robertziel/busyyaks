@@ -36,7 +36,8 @@ class CiChecksMergeGateTest < Minitest::Test
   # open = its head's CI, as before (a review gate before the merge is unchanged); merged = its MERGE commit's CI, green
   # passes, red and pending refuse; the board's first step still leaves out a PR merged ahead of it
   def test_a_plain_projects_post_merge_gate_reads_the_merge_commits_ci
-    @kb.board_save("o-r", GreenCi.fixture("local_v4"), by: "operator") # its gates ask CI; o-r has no enrolment
+    # its gates ask CI; o-r has no enrolment
+    a_second_earlier { @kb.board_save("o-r", GreenCi.fixture("local_v4"), by: "operator") }
     first, deploy = CK.steps(@kb.board_of("o-r"))
     card = @kb.card(@id)
     @http.pulls = [PR]

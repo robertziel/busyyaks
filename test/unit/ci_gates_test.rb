@@ -17,6 +17,7 @@ class CiGatesTest < Minitest::Test
   TEST_SH = File.join(ROOT, "scripts/ci/test.sh")
   RUNNER_ENV = File.join(ROOT, "scripts/ci/runner.env")
   HOST_TESTS = File.join(ROOT, "scripts/ci/host-tests")
+  STAGE_LIST = File.join(ROOT, "scripts/ci/stages")
   HOST_DISTROS = File.join(ROOT, "scripts/ci/host-distros")
   MACHINE_RUN = File.join(ROOT, "scripts/ci/machine-run")
   HOOKS_RUN = File.join(ROOT, "scripts/hooks/run")
@@ -47,8 +48,8 @@ class CiGatesTest < Minitest::Test
   STUB_IMAGE = "#!/usr/bin/env bash\necho busyyaks:hooks-stub\n"
   # the lint wrappers and the lint image script, for `audit` / `all` (their own runs are the lint stage's business)
   STUB_OK = "#!/bin/sh\necho stub\n"
-  # the stages `all` runs, as the script lists them
-  STAGES = File.read(TEST_SH)[/^STAGES=\((.+)\)$/, 1].split
+  # the stages `all` runs, as scripts/ci/stages lists them (the one list test.sh reads)
+  STAGES = IO.popen([STAGE_LIST, "words", "gates"], &:read).split
 
   def setup
     @dir = File.realpath(Dir.mktmpdir("ci-gates"))
@@ -127,6 +128,7 @@ class CiGatesTest < Minitest::Test
 
   def ci_scripts = { "scripts/ci/test.sh" => TEST_SH, "scripts/ci/runner.env" => RUNNER_ENV,
                      "scripts/ci/host-tests" => HOST_TESTS, "scripts/ci/host-distros" => HOST_DISTROS,
+                     "scripts/ci/stages" => STAGE_LIST,
                      "scripts/ci/machine-run" => MACHINE_RUN, }
 
   def ci_repo(extra = {}) = repo("ci", ci_scripts, extra)
@@ -282,11 +284,12 @@ class CiGatesTest < Minitest::Test
     refute_includes at, nil, "stages: #{order.zip(at).to_h}"
     assert_equal at.sort, at, "Gates → Machine image → Install → Badges"
     machines = jf[at[1]...at[3]]
-    { "machine-image" => 1, "install" => 2, "install-pg" => 2 }.each do |suite, wave|
-      i = jf.index("gate('#{suite}')", at[1])
-      assert i, "#{suite} is a gate of the machine stages"
-      assert_operator at[wave], :<, i, "#{suite} runs in its wave (#{order[wave]})"
-      assert_operator i, :<, at[wave + 1], "#{suite} runs in its wave (#{order[wave]}), not the next"
+    # the names are scripts/ci/stages' (prepare = the image, once; install = the machines, in parallel)
+    { "gate(stageWords('prepare')[0])" => 1, "parallel(stageBranches('install'))" => 2 }.each do |call, wave|
+      i = jf.index(call, at[1])
+      assert i, "#{call} is in the machine stages"
+      assert_operator at[wave], :<, i, "#{call} runs in its wave (#{order[wave]})"
+      assert_operator i, :<, at[wave + 1], "#{call} runs in its wave (#{order[wave]}), not the next"
     end
     refute_match(/withCredentials|credentialsId/, machines, "no credential reaches a machine")
   end
@@ -442,7 +445,7 @@ class CiGatesTest < Minitest::Test
   # ── the runner's shape ──
 
   def test_the_runners_shape_is_read_from_its_file_and_checked_before_any_container
-    dir = repo("noshape", { "scripts/ci/test.sh" => TEST_SH })
+    dir = repo("noshape", { "scripts/ci/test.sh" => TEST_SH, "scripts/ci/stages" => STAGE_LIST })
     _out, err, status = run_in(dir, "scripts/ci/test.sh", "frontend")
     assert_equal 1, status.exitstatus
     assert_match "ci: scripts/ci/runner.env is missing", err

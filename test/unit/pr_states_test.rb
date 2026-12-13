@@ -224,10 +224,13 @@ class PrStatesTest < Minitest::Test
     @http = FakeHttp.new
     @client = client = Busyyaks::GithubNetwork::Client.new(token: "t", http: @http)
     @gate = Busyyaks::GithubPollers.new(db: @db, clock: -> { @now })
+    # the repos these tests read CI of are listed by a project's board (ci_required)
+    CiBoard.list!(@db, { "o/widgets_local" => ["jenkins/ci"], "o/widgets" => ["gates"], "o/engine_local" => ["jenkins/ci"],
+                                  "o/r" => ["jenkins/ci"], "o/eng_local" => ["jenkins/ci"], })
     @poller = PS::Poller.new(db: @db, client: client, gate: @gate, wanted_for: 600, clock: -> { @now })
     @reader = PS::Reader.new(db: @db, stale_after: 180, wanted_for: 600, clock: -> { @now })
     @flags = PS::Flags.new(@reader, enrolled: -> { @db[:projects].exclude(local_mode: nil).all },
-                           sub_branch: ->(_) {}, clock: -> { @now })
+                           hosts: -> { [] }, sub_branch: ->(_) {}, clock: -> { @now })
   end
 
   def test_states_open_draft_merged_closed_and_a_merged_pr_is_polled_once
@@ -721,7 +724,7 @@ class PrStatesTest < Minitest::Test
   def test_a_sub_board_cards_pr_is_flagged_against_the_epic_branch
     meta = prs_meta("local", "https://github.com/o/widgets_local/pull/5")
     flags = PS::Flags.new(@reader, enrolled: -> { @db[:projects].exclude(local_mode: nil).all },
-                          sub_branch: ->(slug) { slug == "o/widgets~9" ? "epic/w" : nil }, clock: -> { @now })
+                          hosts: -> { [] }, sub_branch: ->(slug) { slug == "o/widgets~9" ? "epic/w" : nil }, clock: -> { @now })
     links_for(ENROLLED, [], metadata: meta)
     @http.pulls = [pr(5, "o/widgets_local")] # on `local`, the enrolment's branch
     @poller.run
@@ -806,6 +809,19 @@ class PrStatesTest < Minitest::Test
                               state: state, detail: detail, head: head, error: error)
   end
 
+  # a page of PR links reads the projects' lists once; the next page (a new Reader) reads them anew
+  def test_the_projects_lists_are_read_once_per_reader
+    [1, 2, 3].each { |n| ci_row(n, "success") }
+    loads = 0
+    real = Busyyaks::CiRequired.method(:load)
+    Busyyaks::CiRequired.stub(:load, ->(db) { (loads += 1) && real.call(db) }) do
+      assert_equal(%w[success] * 3, [1, 2, 3].map { |n| @reader.checks("o/widgets_local", n)[:state] })
+      assert_equal 1, loads
+      PS::Reader.new(db: @db, stale_after: 180, wanted_for: 600, clock: -> { @now }).checks("o/widgets_local", 1)
+      assert_equal 2, loads
+    end
+  end
+
   def tags_of(link) = link[:tags].map { |t| [t[:text], t[:tone]] }
 
   # a PR showed "checks failing" while its only required check (jenkins/ci) was PENDING —
@@ -830,7 +846,7 @@ class PrStatesTest < Minitest::Test
       assert_equal [%w[local info], %w[open ok], want], tags, "PR #{n}"
       refute tags.any? { |t, _| t.include?("failing") }, "PR #{n}: never 'failing' from GitHub's unstable"
       assert_equal "#{det} · head abc1234", detail(out[n - 1])["Checks"], "PR #{n}"
-      assert_match(/\(GitHub, ci.required checks\)\z/, detail(out[n - 1])["Checks read"], "PR #{n}")
+      assert_match(/\(GitHub, ci_required checks\)\z/, detail(out[n - 1])["Checks read"], "PR #{n}")
       assert_equal "unstable: a commit status is not success (pending counts) — see Checks",
                    detail(out[n - 1])["Mergeable"], "PR #{n}"
     end
@@ -847,13 +863,13 @@ class PrStatesTest < Minitest::Test
     assert_equal 1, @db[:gh_pr_checks].where(repo: "o/widgets_local", ref: "pr:1").count, "the view asks the CI poller"
     ci_row(2, "success", checked: @now - 400, requested: @now - 10) # wanted, but the service stopped answering
     ci_row(3, nil, checked: nil,
-           error: "no required CI contexts for o/widgets_local: config/busyyaks.yml ci.required does not list it")
+           error: "no required CI contexts for o/widgets_local: no project's .busyyaks/workflow.yml ci_required lists it")
     ci_row(4, "success", checked: @now - 5000, requested: @now - 5000) # nobody looked for a while: asked again
     out = (2..4).map { |n| links_for(ENROLLED, [], metadata: meta.call(n)).first }
     assert_equal ["checks: unknown", "warn"], tags_of(out[0]).last
     assert_match(/is 400s old \(github service stopped\?\)/, detail(out[0])["Checks"])
     assert_equal ["checks: unknown", "warn"], tags_of(out[1]).last
-    assert_match(/ci.required does not list it/, detail(out[1])["Checks"])
+    assert_match(/ci_required lists it/, detail(out[1])["Checks"])
     assert_equal ["checks: not read yet", "muted"], tags_of(out[2]).last, "an old answer nobody wanted is not shown"
   end
 
@@ -872,7 +888,8 @@ class PrStatesTest < Minitest::Test
     end
     row = @db[:gh_pr_checks].where(repo: "o/widgets_local", ref: "pr:1").first
     assert_equal [nil, nil, @now], row.values_at(:checked_at, :error, :requested_at), "cleared for the poller"
-    assert_equal [:unread], PS.ci_read(@db, "o/widgets_local", "pr:1", now: @now, wanted_for: 600, stale_after: 180),
+    assert_equal [:unread], PS.ci_read(@db, "o/widgets_local", "pr:1", now: @now, wanted_for: 600, stale_after: 180,
+                                                                     required: Busyyaks::CiRequired.load(@db)),
                  "the gate's read (CiChecks::Port#answer → unpolled)"
   end
 
@@ -951,9 +968,9 @@ class PrStatesTest < Minitest::Test
     @poller.run
     @db[:gh_pr_checks].where(ref: "pr:3").update(checked_at: @now)
     green = links_for(ENROLLED, [], metadata: meta.call(3)).first
-    assert_equal "ci.required checks green — GitHub's block is another rule: a review, a ruleset, or a required " \
-                 "check outside ci.required", detail(green)["Blocked by"],
-                 "REST has no review decision, and GitHub's required list may differ from ci.required"
+    assert_equal "ci_required checks green — GitHub's block is another rule: a review, a ruleset, or a required " \
+                 "check outside ci_required", detail(green)["Blocked by"],
+                 "REST has no review decision, and GitHub's required list may differ from ci_required"
   end
 
   # every GitHub mergeable_state maps to itself or to what it means; nothing unknown is coerced

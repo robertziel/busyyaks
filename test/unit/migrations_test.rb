@@ -40,6 +40,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_GATEWAY_CONTEXT = 20_261_231_752_100 # the last migration before the daily report's context from the gateway
   BEFORE_AGENT_MODELS = 20_261_229_675_000 # the last migration before the models per harness
   BEFORE_IMPLEMENT = 20_261_231_798_000 # the last migration before the implement subagent role
+  BEFORE_BASE_URL = 20_261_231_815_000 # the last migration before git_host_connections.base_url
 
   IMPLEMENT = 20_261_231_815_000 # the implement subagent role (card 815): the step before the MCP call log
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
@@ -428,6 +429,19 @@ class MigrationsTest < Minitest::Test
     refute_includes @db.schema(:boards).map(&:first), :branch
   end
 
+  # engine v23 — boards.ci_required (the checks that gate each repo's PR, stored with the board); no data step;
+  # the rollback drops the column
+  def test_v23_adds_boards_ci_required_and_the_rollback_drops_it
+    migrate(20_261_231_830_000)
+    refute_includes @db.schema(:boards).map(&:first), :ci_required
+    migrate
+    assert_includes @db.schema(:boards).map(&:first), :ci_required
+    @db[:boards].insert(project_slug: "p", updated_by: "x", updated_at: 1, created_at: 1)
+    assert_nil @db[:boards].where(project_slug: "p").get(:ci_required), "no data step: every board starts with none"
+    migrate(20_261_231_830_000)
+    refute_includes @db.schema(:boards).map(&:first), :ci_required
+  end
+
   # an existing install's newest revision gets each launcher's `models` and the subagents as a NEW revision —
   # the lists empty and every subagent's model null (a deployment's ids are not knowable here: its launches are refused
   # per pair until the operator sets them); the overrides table is made; the rollback brings the old revision back
@@ -489,6 +503,37 @@ class MigrationsTest < Minitest::Test
     n = @db[:agent_settings].count
     migrate
     assert_equal n, @db[:agent_settings].count, "a revision with the role is left alone: no new row"
+  end
+
+  # Gitea beside GitHub — the base_url column; an old GitHub row stays connected and an old no-provider row
+  # still disconnects everything before it; the rollback refuses while a Gitea row exists, and gives per-provider
+  # disconnect rows their old shape (provider null)
+  def test_git_host_base_url_keeps_old_rows_as_they_read_and_rolls_back_only_without_gitea
+    require "busyyaks/git_hosts"
+    migrate(BEFORE_BASE_URL)
+    refute_includes @db.schema(:git_host_connections).map(&:first), :base_url
+    row = ->(provider, login, at, **more) {
+      @db[:git_host_connections].insert(provider: provider, login: login, token_hint: "…t", author: "op", created_at: at,
+                                        **more) }
+    row.call("github", "octocat", 1)
+    migrate
+    assert_includes @db.schema(:git_host_connections).map(&:first), :base_url
+    assert_equal [["github", "octocat", nil]], Busyyaks::GitHosts.connections(@db).map {
+      _1.values_at(:provider, :login, :base_url) },
+                 "an old GitHub row stays connected"
+    row.call(nil, nil, 2)
+    assert_empty Busyyaks::GitHosts.connections(@db), "an old no-provider row still disconnects"
+    row.call("github", "octocat", 3)
+    gitea = row.call("gitea", "bot", 4, base_url: "https://gitea.example.test")
+    row.call("github", nil, 5) # the per-provider disconnect
+    assert_equal ["gitea"], Busyyaks::GitHosts.connections(@db).map { _1[:provider] }
+    e = assert_raises(StandardError) { migrate(BEFORE_BASE_URL) }
+    assert_match(/rollback refused: git_host_connections holds Gitea rows/, e.message)
+    @db[:git_host_connections].where(id: gitea).delete
+    migrate(BEFORE_BASE_URL)
+    refute_includes @db.schema(:git_host_connections).map(&:first), :base_url
+    assert_equal [nil], @db[:git_host_connections].order(:id).select_map(:provider).last(1), "the old shape of a disconnect"
+    assert_equal ["octocat"], @db[:git_host_connections].where(id: 3).select_map(:login), "history stays"
   end
 
   def test_a_revision_without_subagents_gets_no_implement_role

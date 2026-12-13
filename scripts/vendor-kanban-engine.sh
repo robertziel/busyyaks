@@ -109,13 +109,44 @@ for note in "$RB_NOTE" "$WEB_NOTE"; do
     grep -q "^License: Apache-2.0" "$note" || { echo "${note#"$REPO"/} has no 'License: Apache-2.0' line" >&2; exit 1; }
 done
 
-# The source repo's own suites gate the sync (ruby on SQLite — the Postgres run is the source repo's own gate — and react),
-# both on every CPU: the engine's `rake test:parallel` (a worker process per CPU, each on its own SQLite file) and its
-# vitest config's maxWorkers = availableParallelism().
+# The source repo's own suites gate the sync (ruby on SQLite — the Postgres run is the source repo's own gate — and react).
+#
+# react runs in the shape of that repo's own CI stage (its scripts/ci/test.sh react): its scripts/ci/runner.env names the
+# CPUs, the container gets that much CPU time (--cpus, a quota) and vitest that many workers. With no quota vitest took
+# maxWorkers = availableParallelism(), every CPU of a busy host, and tests hit their 5 s timeout. Read from the checkout
+# being vendored, checked before any container: a missing file, key or value stops the sync, never a default.
+RUNNER_ENV="$SRC/scripts/ci/runner.env"
+[[ -f "$RUNNER_ENV" ]] || { echo "$RUNNER_ENV is missing — the react suite's shape (CI_RUNNER_CPUS)" >&2; exit 1; }
+CI_RUNNER_CPUS=''
+while IFS= read -r line; do
+    case "$line" in
+        '' | '#'*) ;;
+        CI_RUNNER_CPUS=*) CI_RUNNER_CPUS=${line#*=} ;;
+        *) echo "$RUNNER_ENV: unknown line: $line" >&2; exit 1 ;;
+    esac
+done <"$RUNNER_ENV"
+[[ "$CI_RUNNER_CPUS" =~ ^[1-9][0-9]*$ ]] || {
+    echo "$RUNNER_ENV: CI_RUNNER_CPUS must be a positive integer (is '$CI_RUNNER_CPUS')" >&2; exit 1; }
+# a host with fewer CPUs than the shape names cannot give the container its quota: refused by name, before any container
+# (the engine's own CI stage does the same, require_pin)
+NCPU=$(docker info --format '{{.NCPU}}')
+[[ "$NCPU" =~ ^[0-9]+$ ]] || { echo "docker info did not say how many CPUs the host has (got '$NCPU')" >&2; exit 1; }
+(( NCPU >= CI_RUNNER_CPUS )) || {
+    echo "the Docker host has $NCPU CPUs, the react suite's shape needs $CI_RUNNER_CPUS ($RUNNER_ENV)" >&2; exit 1; }
+
+# ruby: the engine's `rake test:parallel`, a worker process per CPU, each on its own SQLite file.
 docker build -q -t agents-kanban-ruby:dev "$SRC/ruby" >/dev/null
 docker run --rm -v "$SRC":/app -w /app/ruby agents-kanban-ruby:dev bundle exec rake test:parallel
 docker build -q -t agents-kanban-react:dev "$SRC/react" >/dev/null
-docker run --rm -v "$SRC":/repo -w /repo/react agents-kanban-react:dev sh -c 'npx tsc --noEmit && npx vitest run'
+# the quota is read back in the container first: a daemon without the cpu controller drops --cpus with only a warning
+docker run --rm --cpus "$CI_RUNNER_CPUS" -e "CI_RUNNER_CPUS=$CI_RUNNER_CPUS" -v "$SRC":/repo -w /repo/react \
+    agents-kanban-react:dev sh -euc '
+    got=$(cat /sys/fs/cgroup/cpu.max) || {
+        echo "cannot read /sys/fs/cgroup/cpu.max: the CPU quota of this container is unknown" >&2; exit 1; }
+    [ "$got" = "$((CI_RUNNER_CPUS * 100000)) 100000" ] || {
+        echo "the Docker daemon did not limit this container to $CI_RUNNER_CPUS CPUs (cpu.max: $got)" >&2; exit 1; }
+    npx tsc --noEmit
+    CI=true npx vitest run --maxWorkers="$CI_RUNNER_CPUS"'
 
 COMMIT=$(git -C "$SRC" rev-parse HEAD)
 rm -rf "$RB_DEST" "$FIX_DEST" "$WEB_DEST"

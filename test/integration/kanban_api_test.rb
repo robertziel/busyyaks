@@ -707,6 +707,7 @@ ans.values_at("body", "author")
   def green_pr!(id)
     db = Hanami.app["db.gateway"].connection
     now = Busyyaks::Clock.epoch
+    GreenCi.saved_before!("g/r", now)
     db[:gh_pr_checks].insert(repo: "o/r", ref: "pr:9", requested_at: now, checked_at: now, number: 9, state: "success",
                              finished_at: now, base: "main", draft: false, merge_state: "clean")
     kb.assign_pr(id, url: "https://github.com/o/r/pull/9", role: "pr", by: "agent")

@@ -229,4 +229,52 @@ class GithubNetworkTest < Minitest::Test
     assert_equal 1, d["repos"].size
     assert_equal({ "repos" => 2 }, d["more"])
   end
+
+  # a network failure is said in plain words (Settings and the API show it): no Ruby class, no TLS library
+  # string, no address — the full error goes to the service's log line
+  def test_an_unreachable_host_is_said_in_plain_words_and_the_details_go_to_the_log
+    tls = "SSL_connect returned=1 errno=0 peeraddr=172.17.0.23:8080 state=SSLv3/TLS write client hello: wrong version number"
+    cases = { Errno::ECONNREFUSED.new("Connection refused - connect(2)") => "connection refused",
+              OpenSSL::SSL::SSLError.new(tls) => "TLS handshake failed — does the server speak https on that port?",
+              OpenSSL::SSL::SSLError.new("certificate verify failed") => "TLS handshake failed",
+              SocketError.new("getaddrinfo: Name or service not known") => "name not resolved",
+              Net::OpenTimeout.new("execution expired") => "timed out", Errno::EHOSTUNREACH.new => "host unreachable",
+              Errno::ECONNRESET.new => "connection reset", Errno::EIO.new => "network error", }
+    cases.each do |error, words|
+      log = []
+      Net::HTTP.stub(:start, ->(*, **) { raise error }) do
+        e = assert_raises(GN::Error) do
+          GN::Http.new(label: "Gitea", log: ->(line) { log << line }).get("https://gitea.example.test:8080/api/v1/user", {})
+        end
+        assert_equal "Gitea unreachable: #{words}", e.message, error.class.name
+        %w[Errno:: OpenSSL:: SSL_connect peeraddr 172.17].each { refute_includes e.message, _1, error.class.name }
+        assert_equal ["Gitea unreachable: gitea.example.test:8080: #{error.class}: #{error.message}"], log,
+"the log keeps it all"
+      end
+    end
+  end
+
+  # a host the operator chose may send any amount — the body is read in chunks and refused past a cap
+  def test_an_answer_over_the_body_cap_is_refused
+    chunks = ["a" * 6, "b" * 6]
+    response = Struct.new(:code) do
+      def each_header = {}.each
+      def read_body(&) = %w[aaaaaa bbbbbb].each(&)
+    end.new("200")
+    http = Object.new
+    http.define_singleton_method(:request_get) { |_uri, _headers, &blk| blk.call(response) }
+    Net::HTTP.stub(:start, ->(*, **, &blk) { blk.call(http) }) do
+      assert_equal [200, {}, chunks.join], GN::Http.new(max_body: 12).get("https://x.example.test/a", {})
+      e = assert_raises(GN::Error) { GN::Http.new(label: "Gitea", max_body: 11).get("https://x.example.test/a", {}) }
+      assert_equal "Gitea answered more than 11 bytes", e.message
+    end
+  end
+
+  # a host's error text: its JSON message or its body, 200 chars at most, and a JSON that is no object is plain text
+  def test_an_error_text_is_cut_and_survives_a_body_that_is_no_object
+    assert_equal "m" * 200, GN.error_text(JSON.generate(message: "m" * 900))
+    assert_equal "b" * 200, GN.error_text("b" * 900)
+    assert_equal %w[[] null 7], %w[[] null 7].map { GN.error_text(_1) }
+    assert_equal "", GN.error_text(nil)
+  end
 end

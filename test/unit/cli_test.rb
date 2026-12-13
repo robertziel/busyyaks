@@ -104,11 +104,11 @@ class CliTest < Minitest::Test
 
   def write_env(**over) = File.write(File.join(@home, ".env"), env_text(**over))
 
-  def yaks(*argv, os: "Linux", ruby: "3.4.1", env: { "PATH" => "/usr/bin", "DISPLAY" => ":0" })
+  def yaks(*argv, os: "Linux", ruby: "3.4.1", env: { "PATH" => "/usr/bin", "DISPLAY" => ":0" }, cwd: @home)
     out = StringIO.new
     err = StringIO.new
     code = CLI.run(argv, home: @home, env: env, out: out, err: err, os: os, ruby: ruby,
-                         runner: @runner, http: @http)
+                         runner: @runner, http: @http, cwd: cwd)
     [code, out.string, err.string]
   end
 
@@ -172,43 +172,106 @@ class CliTest < Minitest::Test
     assert_includes err, "missing or empty PUBLIC_HOST"
   end
 
-  CI_YML = <<~YML
-    roots: []
-    ci:
-      max_pending_minutes: 60
-      required:
-        Owner/Repo: [gates, "ci / build (ubuntu)"]
+  WORKFLOW = <<~YML
+    columns: []
+    transitions: []
+    ci_required:
+      Owner/Repo: [gates, "ci / build (ubuntu)", "CI / Tests (linux, arm64)"]
+      gitea.example.test/acme/widget_mirror: ["ci / ci"]
   YML
 
-  # `yaks ci required`: the repo's required checks = ci.required (the approval gate's list), one per line
-  def test_ci_required_prints_the_repo_list_and_refuses_an_unlisted_repo
-    File.write(File.join(@home, "config/busyyaks.yml"), CI_YML)
-    code, out, = yaks("ci", "required", "owner/repo")
-    assert_equal [0, "gates\nci / build (ubuntu)\n"], [code, out]
-    code, out, err = yaks("ci", "required", "owner/other")
-    assert_equal [1, ""], [code, out]
-    assert_includes err, "ci.required does not list owner/other"
+  # a project's main checkout (a `.git` directory) holding its git-ignored workflow file
+  def project(name = "proj", workflow: WORKFLOW)
+    dir = File.join(@home, name)
+    FileUtils.mkdir_p([File.join(dir, ".git"), File.join(dir, ".busyyaks"), File.join(dir, "src/deep")])
+    File.write(File.join(dir, ".busyyaks/workflow.yml"), workflow) if workflow
+    dir
+  end
+
+  # a LINKED worktree of it, as `git worktree add` leaves it: `.git` is a file naming <main>/.git/worktrees/<name>, whose
+  # `commondir` names the main .git
+  def linked_worktree(main, name = "wt")
+    admin = File.join(main, ".git/worktrees", name)
+    FileUtils.mkdir_p(admin)
+    File.write(File.join(admin, "commondir"), "../..\n")
+    dir = File.join(@home, "worktrees", name)
+    FileUtils.mkdir_p(File.join(dir, "sub"))
+    File.write(File.join(dir, ".git"), "gitdir: #{admin}\n")
+    dir
+  end
+
+  def yaks_in(dir, *args) = yaks("ci", "required", *args, cwd: dir)
+
+  # a merge tool's required checks = the `ci_required` of the project's workflow file (the approval
+  # gate's list), one per line — a name may hold commas; repo names are case-insensitive
+  def test_ci_required_prints_the_repo_list_from_the_projects_workflow_file
+    dir = project
+    code, out, = yaks_in(File.join(dir, "src/deep"), "owner/repo")
+    assert_equal [0, "gates\nci / build (ubuntu)\nCI / Tests (linux, arm64)\n"], [code, out]
+    assert_equal [0, "ci / ci\n"], yaks_in(dir, "Gitea.Example.test/Acme/Widget_Mirror").values_at(0, 1)
     assert_empty @runner.calls
   end
 
-  def test_ci_required_refuses_a_missing_or_invalid_config_and_bad_usage
-    code, _, err = yaks("ci", "required", "owner/repo")
-    assert_equal 1, code
-    assert_includes err, "ci must be a mapping"
-    File.delete(File.join(@home, "config/busyyaks.yml"))
-    FileUtils.mkdir_p(File.join(@home, "config/busyyaks.yml"))
-    code, out, err = yaks("ci", "required", "owner/repo")
+  def test_ci_required_refuses_a_repo_the_file_does_not_list_naming_the_file_and_the_key
+    dir = project
+    code, out, err = yaks_in(dir, "owner/other")
     assert_equal [1, ""], [code, out]
-    assert_includes err, "config/busyyaks.yml: Is a directory"
-    FileUtils.rm_rf(File.join(@home, "config/busyyaks.yml"))
-    File.write(File.join(@home, "config/busyyaks.yml"), "ci: [\n")
-    code, _, err = yaks("ci", "required", "owner/repo")
+    assert_includes err, "#{dir}/.busyyaks/workflow.yml: ci_required does not list owner/other: " \
+                         "add its required CI check(s) there"
+  end
+
+  # the file is git-ignored: it exists only in the main checkout, which a linked worktree leads to
+  def test_ci_required_from_a_linked_worktree_reads_the_main_checkouts_file
+    main = project
+    wt = linked_worktree(main)
+    refute_path_exists File.join(wt, ".busyyaks")
+    code, out, = yaks_in(File.join(wt, "sub"), "owner/repo")
+    assert_equal [0, "gates\nci / build (ubuntu)\nCI / Tests (linux, arm64)\n"], [code, out]
+    code, _, err = yaks_in(wt, "owner/other")
     assert_equal 1, code
-    assert_includes err, "config/busyyaks.yml: "
-    File.delete(File.join(@home, "config/busyyaks.yml"))
-    code, _, err = yaks("ci", "required", "owner/repo")
-    assert_equal 1, code
-    assert_includes err, "no config/busyyaks.yml at #{@home}/config/busyyaks.yml"
+    assert_includes err, "#{main}/.busyyaks/workflow.yml: ci_required does not list owner/other"
+  end
+
+  def test_ci_required_refuses_what_it_cannot_read
+    code, out, err = yaks_in(@home, "owner/repo")
+    assert_equal [1, ""], [code, out]
+    assert_includes err, "not inside a git checkout"
+    none = project("nofile", workflow: nil)
+    _, _, err = yaks_in(none, "owner/repo")
+    assert_includes err, "no .busyyaks/workflow.yml at #{none}/.busyyaks/workflow.yml"
+    assert_includes err, "ci_required key"
+    {
+      "no ci_required key" => ["columns: []\ntransitions: []\n", "ci_required does not list owner/repo"],
+      "not YAML" => ["ci_required: [\n", "is not valid YAML"],
+      "not a mapping" => ["- a\n", "is not a mapping"],
+      "a github.com host" => ["ci_required: { github.com/o/r: [ci] }\n", "a github.com repo is owner/name, with no host"],
+      "an empty list" => ["ci_required: { owner/repo: [] }\n", "must be a non-empty list"],
+      "a duplicate repo" => ["ci_required: { owner/repo: [a], Owner/Repo: [a] }\n", "lists Owner/Repo twice"],
+    }.each do |what, (text, want)|
+      _, _, err = yaks_in(project("bad", workflow: text), "owner/repo")
+      assert_includes err, want, what
+      FileUtils.rm_rf(File.join(@home, "bad"))
+    end
+  end
+
+  def test_ci_required_refuses_a_symlinked_file_or_directory_and_an_oversized_one
+    dir = project("linky")
+    real = File.join(@home, "real.yml")
+    FileUtils.mv(File.join(dir, ".busyyaks/workflow.yml"), real)
+    File.symlink(real, File.join(dir, ".busyyaks/workflow.yml"))
+    _, _, err = yaks_in(dir, "owner/repo")
+    assert_includes err, "workflow.yml is a symlink: not read"
+    other = project("linky2")
+    FileUtils.rm_rf(File.join(other, ".busyyaks"))
+    File.symlink(@home, File.join(other, ".busyyaks"))
+    _, _, err = yaks_in(other, "owner/repo")
+    assert_includes err, ".busyyaks is a symlink: not read"
+    big = project("big", workflow: "#" * (257 * 1024))
+    _, _, err = yaks_in(big, "owner/repo")
+    assert_includes err, "is over 262144 bytes"
+  end
+
+  def test_ci_required_usage_errors
     assert_equal 2, yaks("ci", "status").first
     assert_equal 2, yaks("ci", "required").first
     assert_equal 2, yaks("ci", "required", "a/b", "extra").first

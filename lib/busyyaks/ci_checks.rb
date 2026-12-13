@@ -7,9 +7,11 @@ require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/errors"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/card_links"
 require_relative "github_network"
 require_relative "github"
+require_relative "repo_id"
 require_relative "pr_states"
 require_relative "clock"
 require_relative "git_hosts"
+require_relative "ci_required"
 
 module Busyyaks
   # PR check status for the kanban idle watch (config/kanban.yml idle_watch; the engine's CiChecks port).
@@ -27,7 +29,8 @@ module Busyyaks
     BAD_RUN = %w[failure timed_out cancelled action_required startup_failure stale].freeze
 
     Unavailable = AgentsKanban::Delivery::Unavailable
-    # a row whose repo config/busyyaks.yml ci.required does not list (stored on the row as is, said by the Port)
+    # a row whose repo no project's workflow lists (ci_required), or whose list is in conflict or unreadable (stored on the
+    # row as is, said by the Port)
     class Unconfigured < StandardError; end
 
     # How long the github service keeps polling a request after it was last made (Poller wanted_for); a request older
@@ -38,12 +41,16 @@ module Busyyaks
     # gate it leaves (`from_label`) — the label the engine writes into the handoff and approve entries of that gate.
     def self.steps(board) = board.approvals.map { |s| s.to_h.merge(from_label: board.label(s.from)) }
 
-    # → the repos (owner/name, sorted) an enrolled project's roles name — its local repo and its public repo — that
-    # config ci.required does not list: a card's PR there is never judged (its gate is refused with "no required CI
-    # contexts for <repo>"). Shown on /github ("CI contexts not configured for …"), never a reason to stop the poller.
-    def self.unlisted(db, ci)
+    # → the repos (owner/name, sorted) an enrolled project's roles name — its local repo and its public repo — that no
+    # project's workflow `ci_required` lists, or whose list is in conflict or unreadable (CiRequired): a card's PR there
+    # is never judged (its gate is refused with the reason). Shown on /github ("CI checks not configured for …"), never a
+    # reason to stop the poller.
+    def self.unlisted(db)
       repos = db[:projects].exclude(local_mode: nil).select_map(%i[local_repo public_repo]).flatten
-      repos.filter_map { |url| PrStates.slug(url) }.uniq { |r| r.downcase }.reject { |r| ci.required_for(r) }.sort
+      hosts = GitHosts.hosts(db)
+      required = CiRequired.load(db)
+      repos.filter_map { |url| PrStates.slug(url, hosts) }.uniq { |r| r.downcase }
+           .reject { |r| required.checks(r) && !required.refusal(r) }.sort
     end
 
     # Card #511's live guard: every card the operator can Approve now (the engine's Store#approval_pending_cards — the
@@ -167,9 +174,25 @@ module Busyyaks
       def approval_checks(card, step)
         # no git host connected (Settings → Git hosts): nothing can be read, so nothing is green — refused
         # naming why, never "not read yet" (that would wait forever)
-        return blocked(nil, GitHosts.not_connected) unless GitHosts.github_login(@db)
+        why = unconnected(card)
+        return blocked(nil, why) if why
 
         built!(card, step_checks(card, step))
+      end
+
+      # why a PR of the card cannot be read at all — the host of its repo is not connected (each PR is read
+      # through ITS host) — or nil; a card with no PR (or an unreadable list: said later) needs some git host, any one
+      def unconnected(card)
+        repos = begin
+          PrStates.assigned(card).map { _1[:repo] }
+        rescue PrStates::Invalid
+          []
+        end
+        have = GitHosts.connections(@db)
+        return GitHosts.not_connected("Git host") if repos.empty? && have.empty?
+
+        bad = repos.find { |r| have.none? { |c| RepoId.host_of(r) ? c[:host] == RepoId.host_of(r) : c[:provider] == "github" } }
+        bad && GitHosts.not_connected_for(bad)
       end
 
       # The engine's progress watch (Store#progress_watch_pass, config/kanban.yml progress_watch): what moved on the card's
@@ -301,7 +324,7 @@ module Busyyaks
       # A project that is not enrolled (its `pr` PRs): its first and final step = every `pr` PR open and green
       # (a merged one left out, as gate_checks says). A step between them is read per PR as it stands — the workflow
       # does not say which steps follow its merge: one still OPEN answers with its head, as every step did before (a
-      # review gate before the merge is unchanged); one MERGED with its merge commit's CI (`merge:<N>`, ci.required —
+      # review gate before the merge is unchanged); one MERGED with its merge commit's CI (`merge:<N>`, ci_required —
       # never the PR head: a Deploy check after the board's merge, e.g. Staging: Merged → Staging: Deploy check); closed
       # unmerged or not found blocks, named repo#N.
       def plain_step(card, step)
@@ -409,7 +432,7 @@ module Busyyaks
         return epic_branch if epic_branch # a sub-board's PRs target the epic's branch, on whatever side
 
         rows = [project] + @db[:projects].exclude(local_mode: nil).order(:slug).all
-        base, why = PrStates.side_base(rows, repo, side)
+        base, why = PrStates.side_base(rows, repo, side, GitHosts.hosts(@db))
         base || raise(Unavailable, "card ##{card[:id]}: the #{side} PR #{repo}'s base branch is not known: #{why}")
       end
 
@@ -619,11 +642,11 @@ module Busyyaks
       # Inside the window, an unanswered or old answer still means the service is not answering → Unavailable.
       def answer(repo, ref)
         now = @clock.call
-        if @peek
-          return peek_answer(repo, ref, @db[:gh_pr_checks].where(repo: repo, ref: ref).first, now)
-        end
+        required = CiRequired.load(@db) # one snapshot per answer
+        return peek_answer(repo, ref, @db[:gh_pr_checks].where(repo: repo, ref: ref).first, now, required) if @peek
 
-        kind, got = PrStates.ci_read(@db, repo, ref, now: now, wanted_for: @wanted_for, stale_after: @stale_after)
+        kind, got = PrStates.ci_read(@db, repo, ref, now: now, wanted_for: @wanted_for, stale_after: @stale_after,
+                                                     required: required)
         return { number: nil, state: "unpolled", finished_at: nil } if kind == :unread
         raise Unavailable, got if kind == :error
 
@@ -631,7 +654,16 @@ module Busyyaks
       end
 
       # stale_reads' answer: the row as stored, nothing written; a request the poller dropped (or never got) is noted
-      def peek_answer(repo, ref, row, now)
+      def peek_answer(repo, ref, row, now, required)
+        why = required.why_not(repo) # Approve is refused with it, whatever the row holds
+        if why
+          @peek << { repo: repo, ref: ref, age: row && (now - row[:requested_at]), error: why }
+          return { number: nil, state: "unpolled", finished_at: nil }
+        end
+        if row && PrStates.judged_before?(row, required.changed_at(repo)) # judged by the old list: asked afresh
+          @peek << { repo: repo, ref: ref, age: now - row[:requested_at], why: "the repo's required checks changed" }
+          return { number: nil, state: "unpolled", finished_at: nil }
+        end
         if row&.dig(:error)
           # Approve raises Unavailable on it ("GitHub check poll … failed"): listed with the poll's error
           @peek << { repo: repo, ref: ref, age: now - row[:requested_at], error: row[:error] }
@@ -694,10 +726,15 @@ module Busyyaks
       PAGE = "ci:"
       PER_PAGE = 100 # GitHub's maximum for both commit status and check-run lists
 
-      def self.cache_key(url) = GithubNetwork.cache_key(PAGE, KEEP, url)
+      # host: the git host this poller's client speaks to — nil = GitHub, else a Gitea server's "host[:port]":
+      # it reads only the rows of its host's repo ids, and its cached URLs carry the host (the same /repos/o/r path on
+      # two hosts is two repos)
+      def self.cache_key(url, host: nil) = GithubNetwork.cache_key(PAGE, KEEP, host ? "#{host}#{url}" : url)
 
-      # ci: CiSettings::Settings (config/busyyaks.yml ci) — the contexts that gate per repo + the stuck limit
-      def initialize(db:, client:, gate:, wanted_for:, ci:, clock: -> { Busyyaks::Clock.epoch })
+      # ci: CiSettings::Settings (config/busyyaks.yml ci) — the stuck limit. The contexts that gate per repo are read from the
+      # projects' boards at every run (CiRequired.load): an edit applies on the next tick, without a restart.
+      def initialize(db:, client:, gate:, wanted_for:, ci:, host: nil, clock: -> { Busyyaks::Clock.epoch })
+        @host = host
         @db = db
         @client = client
         @gate = gate
@@ -714,9 +751,10 @@ module Busyyaks
       # unless a hook marked it again since.
       def run(dirty: false)
         now = @clock.call
+        @required = CiRequired.load(@db)
         # in id order: one batch, the same order on every database (PostgreSQL returns an updated row last)
         scope = @db[:gh_pr_checks].where(Sequel.lit("requested_at >= ?", now - @wanted_for))
-        rows = (dirty ? scope.exclude(dirty: nil) : scope).order(:id).all
+        rows = (dirty ? scope.exclude(dirty: nil) : scope).order(:id).all.select { RepoId.host_of(_1[:repo]) == @host }
         paused = @gate.paused
         if paused
           rows.each { |row| fail_row(row, paused) }
@@ -750,7 +788,7 @@ module Busyyaks
       # One conditional GET → the body's KEEP fields (a 304 = the stored ones, its row marked read now); a 404 with
       # missing_ok → nil.
       def get(url, missing_ok: false)
-        key = self.class.cache_key(url)
+        key = self.class.cache_key(url, host: @host)
         cached = @pages.page(key)
         cached = nil unless cached&.dig(:items)
         page = @client.get(url, etag: cached&.dig(:etag), missing_ok: missing_ok)
@@ -779,7 +817,7 @@ module Busyyaks
         # pr:<n> = a PR assigned to a card, merge:<n> = its merge commit's CI
         raise GithubNetwork::Error, "#{repo} #{row[:ref]}: not a pr:<n> / merge:<n> ref" unless %w[pr merge].include?(kind)
 
-        pr = get("/repos/#{repo}/pulls/#{Integer(name)}", missing_ok: true)
+        pr = get("/repos/#{RepoId.path_of(repo)}/pulls/#{Integer(name)}", missing_ok: true)
         return { number: nil, state: "none", finished_at: nil } unless pr
         return merge_checks(repo, pr) if kind == "merge"
         # merged (the public step needs the local PR merged) vs closed unmerged
@@ -812,12 +850,12 @@ module Busyyaks
         return base.merge(own).merge(detail: "merge commit #{sha[0, 7]}: #{own[:detail]}") unless own[:state] == "nochecks"
 
         branch = pr.dig("base", "ref")
-        head = get("/repos/#{repo}/branches/#{URI.encode_www_form_component(branch)}").dig("commit", "sha")
+        head = get("/repos/#{RepoId.path_of(repo)}/branches/#{URI.encode_www_form_component(branch)}").dig("commit", "sha")
         if head == sha
           return base.merge(state: "nochecks", detail: "merge commit #{sha[0, 7]} (the head of #{branch}) has no checks")
         end
 
-        status = get("/repos/#{repo}/compare/#{sha}...#{head}")["status"]
+        status = get("/repos/#{RepoId.path_of(repo)}/compare/#{sha}...#{head}")["status"]
         unless %w[ahead identical].include?(status)
           return base.merge(state: "nochecks", detail: "merge commit #{sha[0, 7]} has no checks and #{branch} head " \
                                                        "#{head[0, 7]} does not contain it (compare: #{status})")
@@ -831,16 +869,13 @@ module Busyyaks
       # One check on the commit, whatever posted it: a commit status (Jenkins) or a check run (Actions).
       Check = Struct.new(:context, :state, :started, :at, :url)
 
-      # The commit's CI, judged on the repo's REQUIRED contexts only (config ci.required; every other check is
+      # The commit's CI, judged on the repo's REQUIRED contexts only (the projects' ci_required; every other check is
       # informational, named in `detail` when it fails): a required one pending → pending, or `stuck` once it has been
       # pending longer than ci.max_pending_minutes (finished_at = the moment it became stuck: one gate ping per stuck
       # build); one not reported → nochecks; all finished → failure when any failed, else success. `builds` = the
       # required checks' build URLs (a handoff's ci_url must be one of them). A repo with no required contexts → refused.
       def checks(repo, sha)
-        required = @ci.required_for(repo)
-        unless required
-          raise Unconfigured, "no required CI contexts for #{repo}: config/busyyaks.yml ci.required does not list it"
-        end
+        required = required_for(repo)
 
         all = statuses(repo, sha) + runs(repo, sha)
         req = all.select { |c| required.include?(c.context) }
@@ -866,6 +901,14 @@ module Busyyaks
                   detail: "#{bad.any? ? "failed: #{bad.uniq.join(', ')}" : "passed: #{required.join(', ')}"}#{note}")
       end
 
+      # the checks that gate repo (this run's snapshot of the stored boards), or Unconfigured naming why not
+      def required_for(repo)
+        why = @required.why_not(repo)
+        raise Unconfigured, why if why
+
+        @required.checks(repo)
+      end
+
       def pending(checks, note)
         max = @ci.max_pending_seconds
         stuck = checks.select { |c| c.started && @clock.call - c.started > max }
@@ -881,7 +924,7 @@ module Busyyaks
 
       # The combined status (Jenkins posts these: the latest status per context; created_at = when that state was posted).
       def statuses(repo, sha)
-        paged("/repos/#{repo}/commits/#{sha}/status", "statuses").map do |s|
+        paged("/repos/#{RepoId.path_of(repo)}/commits/#{sha}/status", "statuses").map do |s|
           state = case s["state"]
                   when "success", "pending" then s["state"]
                   when "failure", "error" then "failure"
@@ -891,13 +934,17 @@ module Busyyaks
         end
       end
 
-      # Check runs (Actions; GitHub's default filter=latest: a re-run replaces the run it re-ran). A check run has no
-      # created_at; a queued one may have no started_at yet — then its pending time counts from the LATER of its check
-      # suite's created_at (one conditional read of that suite) and the first poll that saw THIS run (by its id)
-      # pending: a run queued forever still becomes stuck, and a re-run (which reuses the old suite) queued hours after
-      # the push starts its clock when it appeared, not at the suite's old created_at.
+      # Check runs (Actions; GitHub's default filter=latest: a re-run replaces the run it re-ran, PER CHECK SUITE — every
+      # workflow run is a suite, so a skipped run never hides another run's result). A check run has no created_at; a
+      # queued one may have no started_at yet — then its pending time counts from the LATER of its check suite's
+      # created_at (one conditional read of that suite) and the first poll that saw THIS run (by its id) pending: a run
+      # queued forever still becomes stuck, and a re-run (which reuses the old suite) queued hours after the push starts
+      # its clock when it appeared, not at the suite's old created_at.
       def runs(repo, sha)
-        paged("/repos/#{repo}/commits/#{sha}/check-runs", "check_runs").map do |r|
+        all = paged("/repos/#{RepoId.path_of(repo)}/commits/#{sha}/check-runs", "check_runs")
+        # a skipped run ran nothing (its event did not apply, e.g. the push run of a PR's branch): it says nothing, so alone
+        # its context is not reported, never green — the run that decides may not have posted yet
+        all.reject { |r| r["status"] == "completed" && r["conclusion"] == "skipped" }.map do |r|
           state = if r["status"] != "completed" then "pending"
                   elsif BAD_RUN.include?(r["conclusion"]) then "failure"
                   else "success"
@@ -926,7 +973,7 @@ module Busyyaks
         suite = run.dig("check_suite", "id")
         raise GithubNetwork::Error, "#{repo}: check run #{run['name']} has no started_at and no check suite" unless suite
 
-        at = time(get("/repos/#{repo}/check-suites/#{Integer(suite)}")["created_at"])
+        at = time(get("/repos/#{RepoId.path_of(repo)}/check-suites/#{Integer(suite)}")["created_at"])
         at || raise(GithubNetwork::Error, "#{repo}: check suite #{suite} of #{run['name']} has no created_at")
       end
 

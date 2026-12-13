@@ -40,7 +40,7 @@ class GithubApiTest < Minitest::Test
     assert_equal ["alice"], out["followees"].map { |f| f["login"] }
   end
 
-  # card #470: an enrolled project's repo config ci.required does not list is said on /github (its cards' CI gate is
+  # an enrolled project's repo no workflow's ci_required lists is said on /github (its cards' CI gate is
   # refused) — the github service keeps polling every other project's PRs
   def test_repos_missing_from_ci_required_are_listed
     sign_in
@@ -48,7 +48,9 @@ class GithubApiTest < Minitest::Test
     db[:projects].insert(slug: "x", path: "/projects/x", remote: "git@github.com:p/x.git", own: true, commits_window: 0,
                          mine_window: 0, dirty: 0, scanned_at: 0, local_mode: "own",
                          local_repo: "git@github.com:o/r.git", public_repo: "https://github.com/p/x.git")
-    assert_equal ["p/x"], get_json("/api/github?hours=24")["ci_unconfigured"], "o/r is in the fixture's ci.required"
+    kb = Busyyaks::Kanban.default
+    kb.board_save("x", kb.board_of("x").to_h.merge("ci_required" => { "o/r" => ["jenkins/ci"] }), by: "operator")
+    assert_equal ["p/x"], get_json("/api/github?hours=24")["ci_unconfigured"], "o/r is in x's own ci_required"
   end
 
   # card #511: a card the operator can Approve whose CI reads the github service no longer polls is said on /github

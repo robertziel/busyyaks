@@ -8,12 +8,20 @@ import { ago } from "./format";
 export const GIT_HOSTS_KEY = "/api/settings/git-hosts";
 export const GIT_HOSTS_PATH = "/settings/git-hosts";
 
-export type GitHostProvider = { key: string; label: string; available: boolean; note: string | null };
+export type GitHostProvider = {
+  key: string;
+  label: string;
+  available: boolean;
+  note: string | null;
+  server: boolean; // a self-hosted server: Connect asks for its URL (Gitea)
+};
 export type GitHostConnection = {
   id: number;
   provider: string;
   label: string;
   login: string;
+  base_url: string | null; // https://host[:port] of a server provider; null for GitHub
+  host: string | null; // the same as the "host[:port]" a repo id carries; null for GitHub
   token_hint: string; // "…abcd": the token itself never leaves the github service
   author: string;
   at: number; // unix s
@@ -21,22 +29,35 @@ export type GitHostConnection = {
 export type GitHostCollector = { ok: boolean; error: string | null; at: number | null };
 export type GitHostsData = {
   providers: GitHostProvider[];
-  current: GitHostConnection | null;
-  collector: GitHostCollector | null; // the connected login's last GitHub run; null = none yet
+  connections: GitHostConnection[]; // one per connected provider (GitHub and Gitea may both be)
+  collector: GitHostCollector | null; // the GitHub login's last run; null = none yet
 };
 
-// one provider's card: connected (this provider is the current one), open (can be connected), soon (not available)
-// POST /api/settings/git-hosts/test: the stored token asked again; same = its login is still the connected one
+// POST /api/settings/git-hosts/<provider>/test: the stored token asked again; same = its login is still the connected one
 export type GitHostTest = { ok: boolean; login: string; same: boolean };
 
-export const testedLine = (r: GitHostTest): string =>
-  r.same ? t("gitHosts.testedSame", { login: r.login }) : t("gitHosts.testedOther", { login: r.login });
+export const testedLine = (r: GitHostTest, host: string): string =>
+  r.same ? t("gitHosts.testedSame", { login: r.login, host }) : t("gitHosts.testedOther", { login: r.login, host });
+
+// one provider's card: connected, open (can be connected), soon (not available)
 
 export type CardState = "connected" | "open" | "soon";
-export function cardState(p: GitHostProvider, current: GitHostConnection | null): CardState {
-  if (current && current.provider === p.key) return "connected";
+export const connectionOf = (connections: GitHostConnection[], key: string): GitHostConnection | null =>
+  connections.find((c) => c.provider === key) ?? null;
+
+export function cardState(p: GitHostProvider, connections: GitHostConnection[]): CardState {
+  if (connectionOf(connections, p.key)) return "connected";
   return p.available ? "open" : "soon";
 }
+
+// the PR URL's host decides the logo and the label: github.com is GitHub, any other host a Gitea
+export const prProvider = (url: string): "github" | "gitea" => {
+  try {
+    return new URL(url).hostname.toLowerCase() === "github.com" ? "github" : "gitea";
+  } catch {
+    return "github";
+  }
+};
 
 // the collector's last run as one line + its tone; null run = none yet (a fresh connection)
 export function collectorLine(c: GitHostCollector | null, at?: number): { tone: "ok" | "bad" | "muted"; text: string } {
@@ -49,14 +70,10 @@ export function collectorLine(c: GitHostCollector | null, at?: number): { tone: 
 }
 
 // why Connect is off, or null
-export function connectRefusal(
-  token: string,
-  busy: boolean,
-  other: GitHostConnection | null,
-  key: string,
-): string | null {
+// a server provider (Gitea) also needs its URL; the server checks its form and says so verbatim
+export function connectRefusal(token: string, busy: boolean, serverUrl: string | null = null): string | null {
   if (busy) return t("gitHosts.connectingLine");
-  if (other && other.provider !== key) return t("gitHosts.otherConnected", { host: other.label });
+  if (serverUrl !== null && serverUrl.trim() === "") return t("gitHosts.enterServerUrl");
   if (token.trim() === "") return t("gitHosts.pasteToken");
   return null;
 }
@@ -66,9 +83,11 @@ export function failure(status: number, message: string): { text: string; mayApp
   return { text: status ? `${status} · ${message}` : message, mayApply: status === 504 };
 }
 
-// Summary's line for the wizard
-export const summaryLine = (current: GitHostConnection | null): string =>
-  current ? `${current.label} · ${current.login}` : t("gitHosts.summaryNone");
+// Summary's line for the wizard: every connection, "GitHub · octocat, Gitea gitea.example.test · bot"
+export const summaryLine = (connections: GitHostConnection[]): string =>
+  connections.length === 0
+    ? t("gitHosts.summaryNone")
+    : connections.map((c) => `${c.label}${c.host ? ` ${c.host}` : ""} · ${c.login}`).join(", ");
 
 // "GitHub not connected — Settings → Git hosts" → the lead and the part that links to the page
 export function offParts(text: string): { lead: string; link: string } {

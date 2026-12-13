@@ -31,17 +31,26 @@ FileUtils.mkdir_p(File.dirname(sock_path), mode: 0o700)
 File.unlink(sock_path) if File.socket?(sock_path)
 Busyyaks::GitHosts::Server.new(db: data.db, store: store, socket: Busyyaks::PrivateSocket.bind(sock_path),
                                log: ->(line) { puts line }).start
-said = nil
-# → [provider, login, token] of the connected host, or nil (said once per change: not connected / no token file)
-connection = lambda do
-  cur = Busyyaks::GitHosts.current(data.db)
-  token = cur && store.token(cur[:provider])
-  why = if cur.nil? then Busyyaks::GitHosts.not_connected
-        elsif token.nil? then "#{cur[:label]} connected as #{cur[:login]} but its token file is missing: connect it again"
-        end
-  puts "github: #{why}" if why && why != said
-  said = why
-  why ? nil : [Busyyaks::GitHosts.provider!(cur[:provider]), cur[:login], token]
+said = {}
+# → [[connection, token], …] of the connected hosts that have a token file (GitHub, Gitea: every one, each turn). What
+# is wrong with one — not connected, no token file — is said once per change, per host (never a run recorded as if it
+# had happened); one host's trouble never stops the other.
+connections = lambda do
+  cur = Busyyaks::GitHosts.connections(data.db)
+  if cur.empty?
+    why = Busyyaks::GitHosts.not_connected
+    puts "github: #{why}" if said[:none] != why
+    said[:none] = why
+  else
+    said.delete(:none)
+  end
+  cur.filter_map do |c|
+    token = store.token(c[:provider])
+    why = token ? nil : "#{c[:label]} connected as #{c[:login]} but its token file is missing: connect it again"
+    puts "#{c[:provider]}: #{why}" if why && said[c[:provider]] != why
+    said[c[:provider]] = why
+    token && [c, token]
+  end
 end
 config = Busyyaks::Config.load
 window_days = config.window_days # the home page's range (/api/today reads the same key)
@@ -50,63 +59,63 @@ $stdout.sync = true
 # (gh_pr_checks), on its own faster cadence. A failed poll is stored on the row; the notifier says it, never guesses.
 # Same cadence: the PR state behind the card links' flags (gh_pr_states), asked for by the web.
 # Both share one token: a rate-limited answer pauses both until GitHub's reset (Busyyaks::GithubPollers, gh_pollers —
-# each tick's cost and the limit left, shown on /github). An enrolled project's repo missing from ci.required is said on /github and refused on that card's gate — never a
+# each tick's cost and the limit left, shown on /github). An enrolled project's repo no workflow ci_required lists is said on /github and refused on that card's gate — never a
 # reason to stop polling every other project's PRs
-missing = Busyyaks::CiChecks.unlisted(data.db, config.ci)
-puts "ci.required does not list #{missing.join(', ')}: their cards' CI is refused until it does" if missing.any?
+missing = Busyyaks::CiChecks.unlisted(data.db)
+puts "no project's .busyyaks/workflow.yml ci_required lists #{missing.join(', ')} (or its lists conflict): their cards' CI is refused until it does" if missing.any?
 Thread.new do
-  gate = Busyyaks::GithubPollers.new(db: data.db)
+  gates = Hash.new { |h, host| h[host] = Busyyaks::GithubPollers.new(db: data.db, host: host) }
   loop do
     ci_interval = Busyyaks::RuntimeSettings.get(data.db)[:github_ci_interval_seconds]
-    provider, _, token = connection.call
-    unless token
+    conns = connections.call
+    github = conns.find { |c, _| c[:provider] == "github" }
+    # config ci: the contexts that gate per repo + the stuck limit. One poll per connected host, each its own gate (a
+    # GitHub rate limit never pauses Gitea) and its own failure: the others still run.
+    poll = lambda do |conn, token, dirty|
+      provider = Busyyaks::GitHosts.provider!(conn[:provider])
+      out = provider.poll(db: data.db, token: token, gate: gates[conn[:host]], interval: ci_interval, ci: config.ci,
+                          dirty: dirty, base_url: conn[:base_url])
+      puts "#{conn[:provider]} pr + ci polled=#{out[:polled]}" if out[:polled].positive?
+      out[:failed].each { puts "#{conn[:provider]} pr + ci FAILED #{_1}" }
+      why = gates[conn[:host]].paused
+      puts "#{conn[:provider]} pr pollers #{why}" if why
+    rescue StandardError => e
+      puts "#{conn[:provider]} pr + ci poll FAILED #{e.class}: #{e.message}"
+    end
+    conns.each { |conn, token| poll.call(conn, token, false) }
+    if github
+      # GitHub webhooks (config github_hook) mark rows dirty: between two full polls, every wake_seconds the
+      # dirty ones are polled at once. Off → a plain sleep.
+      waker = Busyyaks::GithubHook::Waker.new(db: data.db, settings: config.github_hook,
+                                               wanted_for: Busyyaks::CiChecks.wanted_for(ci_interval))
+      # the wakes until the next full poll: each its own client, so its cost is recorded as a tick of its own
+      waker.wait(ci_interval) do
+        poll.call(*github, true)
+      rescue StandardError => e
+        puts "hook wake FAILED #{e.class}: #{e.message}"
+      end
+    else
       Busyyaks::Clock.pause(ci_interval)
-      next
-    end
-    # GitHub webhooks (config github_hook; card #472) mark rows dirty: between two full polls, every wake_seconds the
-    # dirty ones are polled at once. Off → a plain sleep.
-    waker = Busyyaks::GithubHook::Waker.new(db: data.db, settings: config.github_hook,
-                                             wanted_for: Busyyaks::CiChecks.wanted_for(ci_interval))
-    # config ci: the contexts that gate per repo + the stuck limit
-    poll = ->(dirty) { provider.poll(db: data.db, token: token, gate: gate, interval: ci_interval, ci: config.ci, dirty: dirty) }
-    say = lambda do |label, out|
-      puts "#{label} polled=#{out[:polled]}" if out[:polled].positive?
-      out[:failed].each { puts "#{label} FAILED #{_1}" }
-    end
-    begin
-      say.call("pr + ci", poll.call(false))
-      why = gate.paused
-      puts "pr pollers #{why}" if why
-    rescue StandardError => e
-      puts "pr + ci poll FAILED #{e.class}: #{e.message}"
-    end
-    # the wakes until the next full poll: each its own client, so its cost is recorded as a tick of its own
-    waker.wait(ci_interval) do
-      say.call("hook woke the pollers", poll.call(true))
-    rescue StandardError => e
-      puts "hook wake FAILED #{e.class}: #{e.message}"
     end
   end
 end
 loop do
-  provider, login, token = connection.call
-  unless token
+  conns = connections.call
+  if conns.empty?
     break if ENV["GITHUB_ONCE"] == "1"
 
     Busyyaks::Clock.pause(Busyyaks::RuntimeSettings.get(data.db)[:github_interval_seconds])
     next
   end
-  t = Busyyaks::Clock.monotonic
-  since = Busyyaks::Clock.today - window_days
-  out = provider.collect(db: data.db, login: login, token: token, since: since)
-  r = out[:network]
-  pr = out[:prs]
-  secs = (Busyyaks::Clock.monotonic - t).round(1)
-  stats = "followees=#{r[:followees]} stars_added=#{r[:stars_added]} follows_added=#{r[:follows_added]} calls=#{r[:calls]} " \
-          "304=#{r[:not_modified]} rate=#{r[:rate_remaining]}/#{r[:rate_limit]} baseline=#{r[:baseline]} seconds=#{secs} " \
-          "feed=#{r[:feed_ok] ? 'ok' : "FAILED(#{r[:feed_error]})"} feed_added=#{r[:feed_added]} feed_calls=#{r[:feed_calls]} feed_304=#{r[:feed_not_modified]} feed_gap=#{r[:feed_gap]}"
-  puts r[:ok] ? "github ok #{stats}" : "github FAILED #{r[:error]} #{stats}"
-  puts pr[:ok] ? "merged prs ok since=#{since} found=#{pr[:found]} added=#{pr[:added]} calls=#{pr[:calls]}" : "merged prs FAILED #{pr[:error]}"
+  conns.each do |conn, token|
+    t = Busyyaks::Clock.monotonic
+    since = Busyyaks::Clock.today - window_days
+    provider = Busyyaks::GitHosts.provider!(conn[:provider])
+    out = provider.collect(db: data.db, login: conn[:login], token: token, since: since)
+    provider.report(out, since: since, seconds: (Busyyaks::Clock.monotonic - t).round(1)).each { puts _1 }
+  rescue StandardError => e # one host's collection failing never stops the other's
+    puts "#{conn[:provider]} collect FAILED #{e.class}: #{e.message}"
+  end
   break if ENV["GITHUB_ONCE"] == "1"
 
   Busyyaks::Clock.pause(Busyyaks::RuntimeSettings.get(data.db)[:github_interval_seconds])

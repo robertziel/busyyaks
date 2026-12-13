@@ -179,8 +179,6 @@ updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minute
 mcp_calls: { retention_days: 30 }
 ci:
   max_pending_minutes: 60
-  required:
-    acme/storefront: [ci]
 launch:
   trusted_paths: []
   start_seconds: 30

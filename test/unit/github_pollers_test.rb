@@ -32,8 +32,8 @@ class GithubPollersTest < Minitest::Test
     end
   end
 
-  # config ci: jenkins/ci gates on the test repo
-  CI = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60, "required" => { "o/r" => ["jenkins/ci"] })
+  # config ci: the stuck limit; jenkins/ci gates on the test repo — a project's board names it
+  CI = Busyyaks::CiSettings.parse!("max_pending_minutes" => 60)
 
   def setup
     super
@@ -41,6 +41,7 @@ class GithubPollersTest < Minitest::Test
     @now = 1_000_000
     @http = FakeHttp.new
     @gate = Busyyaks::GithubPollers.new(db: @db, clock: -> { @now })
+    CiBoard.list!(@db, { "o/r" => ["jenkins/ci"] })
     @db[:gh_pr_checks].insert(repo: "o/r", ref: "pr:5", requested_at: @now)
     @db[:gh_pr_states].insert(repo: "o/r", ref: "pr:1", requested_at: @now)
     @db[:gh_pr_states].insert(repo: "o/r", ref: "pr:2", requested_at: @now)

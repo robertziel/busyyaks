@@ -15,8 +15,8 @@
 # calls this after the gates pass, on the default branch only), so a badge always shows the last green default build.
 set -euo pipefail
 
-# shellcheck source=lib/github-api.sh
-. "${BASH_SOURCE[0]%/*}/lib/github-api.sh"
+# shellcheck source=lib/forge-api.sh
+. "${BASH_SOURCE[0]%/*}/lib/forge-api.sh"
 
 die() { echo "badges: $*" >&2; exit 1; }
 
@@ -74,7 +74,7 @@ json_string() { printf '"%s"' "$(tr -d '\n' < "$1" | sed 's/\\/\\\\/g; s/"/\\"/g
 publish() {
   local gist=$1 dir=$2 f body code
   [[ "$gist" =~ ^[0-9a-f]{20,40}$ ]] || die "publish: '$gist' is not a gist id"
-  gh_token_ok GIST_TOKEN "a token that may write gists is needed (credential badge-gist-token)" || exit 1
+  forge_token_ok GIST_TOKEN "a token that may write gists is needed (credential badge-gist-token)" || exit 1
   body='{"files":{'
   for f in coverage branches tests; do
     [ -r "$dir/$f.json" ] || die "publish: $dir/$f.json missing — run render first"
@@ -83,8 +83,8 @@ publish() {
   body="${body%,}}}"
   resp=$(mktemp)   # global: the EXIT trap reads it
   trap 'rm -f "$resp"' EXIT
-  # gh_curl: the token reaches curl through a pipe, never its command line (lib/github-api.sh)
-  code=$(printf '%s' "$body" | gh_curl GIST_TOKEN -sS -o "$resp" -w '%{http_code}' -X PATCH --data-binary @- \
+  # forge_curl: the token reaches curl through a pipe, never its command line (lib/forge-api.sh)
+  code=$(printf '%s' "$body" | forge_curl GIST_TOKEN -sS -o "$resp" -w '%{http_code}' -X PATCH --data-binary @- \
     "https://api.github.com/gists/$gist") || code=000
   [ "$code" = 200 ] || die "publish: GitHub answered HTTP $code for gist $gist: $(head -c 300 "$resp")"
   for f in coverage branches tests; do

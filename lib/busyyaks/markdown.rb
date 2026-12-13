@@ -24,12 +24,13 @@ module Busyyaks
     def report_ctx(store)
       projects = store.projects.to_h { |p| [p[:slug], p] }
       branches = {}
+      web = RepoWeb.current
       commit_url = lambda do |c|
         p = projects[c[:project_slug]]
-        Github.commit_url(p && p[:remote], c[:sha]) || "/commit/#{c[:sha]}"
+        web.commit_url(p && p[:remote], c[:sha]) || "/commit/#{c[:sha]}"
       end
-      { slugs: projects.keys.to_set, md: method(:render),
-        repo_url: ->(slug) { (p = projects[slug]) && Github.repo_url(p[:remote]) },
+      { slugs: projects.keys.to_set, md: method(:render), web: web,
+        repo_url: ->(slug) { (p = projects[slug]) && web.repo_url(p[:remote]) },
         sha_chip: lambda do |sha, compact = false|
           c = store.commits_by_sha([sha.to_s])[sha.to_s]
           next %(<code>#{ERB::Util.h(sha)}</code>) unless c
@@ -41,21 +42,21 @@ module Busyyaks
           return html unless p && html.include?("<code>") || p && html.match?(/#\d|\.\w{1,8}\b|[0-9a-f]{7}/)
 
           text = CGI.unescapeHTML(html.gsub(/<[^>]+>/, " "))
-          links = report_links(text, p, store, branches)
+          links = report_links(text, p, store, branches, web)
           # outside a card "PR #N" and "card #N" resolve (no activity, no board): a bare #N stays text
-          refs = card_refs(repo: Github.repo_url(p[:remote]))
+          refs = card_refs(repo: web.repo_url(p[:remote]), web: web)
           CardLinks.linkify(html, links.reject { |l| l[:kind] == "repo" }, refs: refs)
         end, }
     end
 
     # A report line's links inside its repo. A checkout the port cannot read (never scanned, a failed read) links what
     # needs no checkout (PRs, commits, sites); the scan's error on the dashboard says why the repo was not read.
-    def report_links(text, project, store, branches)
+    def report_links(text, project, store, branches, web)
       card = { title: text, notes: "" }
       commits = ->(shas) { store.commits_by_sha(shas) }
-      CardLinks.build(card, [], project, commits: commits, git: Kanban.git_port, branch_cache: branches)
+      CardLinks.build(card, [], project, commits: commits, git: Kanban.git_port, branch_cache: branches, web: web)
     rescue GitPort::Unavailable
-      CardLinks.build(card, [], project.merge(path: nil), commits: commits, git: Kanban.git_port)
+      CardLinks.build(card, [], project.merge(path: nil), commits: commits, git: Kanban.git_port, web: web)
     end
 
     # Report HTML: tl:* component blocks and inline tokens (ReportBlocks), then every `sha` that is a known commit
@@ -69,12 +70,13 @@ module Busyyaks
       html = html.gsub(SECTION_STATUS) { %(<div class="tl-sechead">#{Regexp.last_match(1)}#{Regexp.last_match(2)}</div>) }
       known = store.commits_by_sha(html.scan(SHA_CODE).flatten.uniq)
       remotes = store.projects.to_h { |p| [p[:slug], p[:remote]] }
+      web = ctx[:web] || RepoWeb.current
       html.gsub(SHA_CODE) do
         sha = Regexp.last_match(1)
         c = known[sha]
         next Regexp.last_match(0) unless c
 
-        CardLinks.commit_chip(sha, Github.commit_url(remotes[c[:project_slug]], c[:sha]) || "/commit/#{c[:sha]}", c[:subject])
+        CardLinks.commit_chip(sha, web.commit_url(remotes[c[:project_slug]], c[:sha]) || "/commit/#{c[:sha]}", c[:subject])
       end
     end
 
@@ -91,8 +93,9 @@ module Busyyaks
 
     # #N references outside a card (a report, a note): no activity, no board — "card #N" names a card of any board (a
     # chip with data-card-id: the hover preview), "PR #N" a PR of `repo` (nil = none), a bare #N stays text.
-    def card_refs(repo: nil)
-      CardLinks::Refs.new(repo: repo, activity_ids: Set.new, slug: nil, card_slugs: ->(ids) { Kanban.default.card_slugs(ids) },
+    def card_refs(repo: nil, web: nil)
+      CardLinks::Refs.new(repo: repo, web: web, activity_ids: Set.new, slug: nil, card_slugs: ->(ids) {
+        Kanban.default.card_slugs(ids) },
                           card_path: ->(slug, id) { API.card_path(slug, id) })
     end
 

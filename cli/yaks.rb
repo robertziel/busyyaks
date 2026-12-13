@@ -5,7 +5,7 @@ require "json"
 require "optparse"
 require "rbconfig"
 require "yaml"
-require_relative "../lib/busyyaks/ci_settings"
+require_relative "../vendor/agents_kanban/ruby/lib/agents_kanban/ci_required"
 require_relative "../lib/busyyaks/clock"
 require_relative "../lib/busyyaks/env_file"
 require_relative "../lib/busyyaks/deploy_template"
@@ -36,8 +36,8 @@ module Busyyaks
     class Usage < StandardError; end
 
     # home: the checkout · env: the process env (PATH, HOME) · runner: what spawns (Runner; a recording fake in tests)
-    # os: `uname -s` · ruby: the running Ruby's version · http: Http (a fake in tests)
-    Context = Data.define(:home, :env, :runner, :out, :err, :os, :ruby, :http, :stdin) do
+    # os: `uname -s` · ruby: the running Ruby's version · http: Http (a fake in tests) · cwd: the current directory
+    Context = Data.define(:home, :env, :runner, :out, :err, :os, :ruby, :http, :stdin, :cwd) do
       # .env of this checkout (the one reader); a missing or malformed file → Refused naming it
       def dotenv
         EnvFile.read(File.join(home, ".env"))
@@ -69,7 +69,7 @@ module Busyyaks
       ["desktop uninstall", "remove that entry"],
       ["env KEY...", "`export KEY='value'` lines from .env, for eval (bin/env)"],
       ["env --ports", "this server's host name and ports as JSON (what `yaks remote connect` asks over ssh)"],
-      ["ci required OWNER/NAME", "the repo's required CI checks (config/busyyaks.yml ci.required), one per line"],
+      ["ci required OWNER/NAME", "the repo's required CI checks (ci_required of the current project's workflow), one per line"],
       ["remote add|remove TARGET", "save / forget a busyyaks server reached over ssh (a Host alias or user@host)"],
       ["remote list", "the saved servers (connects to nothing)"],
       ["remote connect TARGET [--mcp]", "forward its dashboard (and MCP) to this machine over ssh, until ssh ends"],
@@ -86,9 +86,9 @@ module Busyyaks
     module_function
 
     def run(argv, home:, env:, out: $stdout, err: $stderr, os: Host.os, ruby: RUBY_VERSION, runner: nil, http: Http,
-            stdin: $stdin)
+            stdin: $stdin, cwd: Dir.pwd)
       ctx = Context.new(home: home, env: env, runner: runner || Runner.new(env), out: out, err: err, os: os, ruby: ruby,
-                        http: http, stdin: stdin)
+                        http: http, stdin: stdin, cwd: cwd)
       Host.check!(ctx)
       dispatch(ctx, argv.dup)
     rescue Usage => e
@@ -129,29 +129,19 @@ module Busyyaks
       raise Refused, e.message
     end
 
-    # `ci required OWNER/NAME`: the status contexts / check-run names that gate the repo's PRs, from
-    # config/busyyaks.yml ci.required — the list the board's approval gate reads (Busyyaks::CiSettings, the one parser),
-    # so a merge tool gates on the same checks. A repo not listed is refused, never guessed.
+    # `ci required OWNER/NAME`: the status contexts / check-run names that gate the repo's PRs, from the
+    # `ci_required` key of the workflow file of the project of the CURRENT directory (.busyyaks/workflow.yml — the list
+    # the board's approval gate reads; AgentsKanban::CiRequired, the one parser), so a merge tool gates on the same
+    # checks. The file is git-ignored and lives only in the project's main checkout: a linked worktree is followed to it
+    # (ProjectWorkflow). A repo not listed is refused, never guessed.
     def ci(ctx, args)
       raise Usage, "ci needs: required OWNER/NAME" unless args.shift == "required"
 
       repo = args.shift or raise Usage, "ci required needs OWNER/NAME"
       no_more!(args)
-      file = File.join(ctx.home, "config", "busyyaks.yml")
-      doc = YAML.safe_load_file(file)
-      settings = CiSettings.parse!(doc.is_a?(Hash) ? doc["ci"] : nil)
-      contexts = settings.required_for(repo) or
-        raise Refused, "config/busyyaks.yml ci.required does not list #{repo}: add its required CI check(s) there"
-      ctx.out.puts contexts
+      checks = ProjectWorkflow.ci_required(ctx.cwd, repo)
+      ctx.out.puts checks
       0
-    rescue Errno::ENOENT
-      raise Refused, "no config/busyyaks.yml at #{file}"
-    rescue SystemCallError => e
-      raise Refused, "config/busyyaks.yml: #{e.message}"
-    rescue Psych::Exception => e
-      raise Refused, "config/busyyaks.yml: #{e.message}"
-    rescue CiSettings::Invalid => e
-      raise Refused, "config/busyyaks.yml: #{e.message}"
     end
 
     # `env --ports`: what a remote `yaks remote connect` forwards — this machine's name and the loopback ports
@@ -196,6 +186,7 @@ module Busyyaks
 end
 
 # the commands (after CLI's constants, which they read)
+require_relative "yaks/project_workflow"
 require_relative "yaks/runner"
 require_relative "yaks/host"
 require_relative "yaks/http"

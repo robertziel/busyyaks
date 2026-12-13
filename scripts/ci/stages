@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The CI's stage list — the one place the names are written. scripts/ci/test.sh (its `all` and its argument check), the
+# Jenkinsfile (its parallel stages) and .github/workflows/ci.yml (its matrix; GitHub Actions and Gitea Actions) all read it.
+#
+#   scripts/ci/stages gates       the gate stages, a JSON array, in `test.sh all`'s order
+#   scripts/ci/stages prepare     the stage that builds the machines' image, run once before the install stages (a name)
+#   scripts/ci/stages install     the install stages (each a disposable machine, after the gates), a JSON array
+#   scripts/ci/stages manual      stages run by name only, never in a CI run: `update` needs the change's base
+#   scripts/ci/stages words <list>   gates | install | manual, space-separated (what test.sh reads)
+#
+# A new stage = a name here + its `<name>_suite` in test.sh; test/unit/ci_stages_test.rb checks they agree.
+set -euo pipefail
+
+GATES=(lint ruby ruby-pg frontend flake audit secrets host distros binary)
+PREPARE=machine-image
+INSTALL=(install install-pg)
+MANUAL=(update update-pg)
+
+json() { printf '['; local sep='' s; for s in "$@"; do printf '%s"%s"' "$sep" "$s"; sep=,; done; printf ']\n'; }
+
+case "${1:-}" in
+  gates) [ "$#" -eq 1 ] || exit 2; json "${GATES[@]}" ;;
+  prepare) [ "$#" -eq 1 ] || exit 2; echo "$PREPARE" ;;
+  install) [ "$#" -eq 1 ] || exit 2; json "${INSTALL[@]}" ;;
+  manual) [ "$#" -eq 1 ] || exit 2; json "${MANUAL[@]}" ;;
+  words)
+    [ "$#" -eq 2 ] || exit 2
+    case "$2" in
+      gates) echo "${GATES[*]}" ;;
+      install) echo "${INSTALL[*]}" ;;
+      manual) echo "${MANUAL[*]}" ;;
+      *) echo "stages: words gates | install | manual" >&2; exit 2 ;;
+    esac ;;
+  *) echo "usage: $0 gates | prepare | install | manual | words gates|install|manual" >&2; exit 2 ;;
+esac

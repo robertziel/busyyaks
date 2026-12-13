@@ -63,31 +63,45 @@ describe("Hello", () => {
 // the git host is optional — Summary names it, or says not connected (optional), never as an issue
 describe("Ready: the git host", () => {
   const summary = { launchers: [{ key: "claude", label: "claude", problem: null }], def: "claude" };
-  const providers = [{ key: "github", label: "GitHub", available: true, note: null }];
-  const render = (current: unknown) => {
+  const providers = [{ key: "github", label: "GitHub", available: true, note: null, server: false }];
+  const render = (connections: unknown) => {
     stub("dark");
     return renderToStaticMarkup(
       createElement(ReadyFacts, {
         data,
         summary,
-        gitHost: { data: { providers, current, collector: null } as unknown as GitHostsData },
+        gitHost: { data: { providers, connections, collector: null } as unknown as GitHostsData },
       }),
     );
   };
   it("not connected (optional), muted", () => {
-    expect(render(null)).toContain('<dt>git host</dt><dd><span class="muted">not connected (optional)</span></dd>');
+    expect(render([])).toContain('<dt>git host</dt><dd><span class="muted">not connected (optional)</span></dd>');
   });
   it("the connected host and its login", () => {
     const cur = {
       id: 1,
       provider: "github",
       label: "GitHub",
+      base_url: null,
+      host: null,
       login: "octocat",
       token_hint: "…abcd",
       author: "op",
       at: 1,
     };
-    expect(render(cur)).toContain('<dt>git host</dt><dd><span class="">GitHub · octocat</span></dd>');
+    expect(render([cur])).toContain('<dt>git host</dt><dd><span class="">GitHub · octocat</span></dd>');
+  });
+  it("every connected host: GitHub and Gitea together", () => {
+    const gh = { id: 1, provider: "github", label: "GitHub", base_url: null, host: null, login: "octocat" };
+    const gt = {
+      id: 2,
+      provider: "gitea",
+      label: "Gitea",
+      base_url: "https://gitea.example.test",
+      host: "gitea.example.test",
+      login: "bot",
+    };
+    expect(render([gh, gt])).toContain('<span class="">GitHub · octocat, Gitea gitea.example.test · bot</span>');
   });
   it("left out when the wizard did not read it", () => {
     stub("dark");

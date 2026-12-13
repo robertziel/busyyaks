@@ -231,7 +231,8 @@ out.dig("config", "runner"))
   # two cards in Human Check → [approvable, held by a running CI]
   def seed_human_check(t)
     k = Busyyaks::Kanban.default
-    GreenCi.on!(k, "a") # its gates ask CI
+    GreenCi.on!(k, "a", ci: { "o/a" => ["jenkins/ci"] }) # its gates ask CI; the board names the PRs' repo
+    GreenCi.saved_before!("a", t)
     id = k.create(slug: "a", title: "check me", by: "agent", column: "qa")
     k.move(id, column: "human_check", by: "op")
     held = k.create(slug: "a", title: "ci first", by: "agent", column: "qa")

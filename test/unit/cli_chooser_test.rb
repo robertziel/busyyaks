@@ -110,7 +110,7 @@ class CliChooserTest < Minitest::Test
 
   def ctx(out = StringIO.new)
     CLI::Context.new(home: @home, env: env, runner: @runner, out: out, err: StringIO.new, os: "Linux", ruby: "3.4.1",
-                     http: nil, stdin: StringIO.new)
+                     http: nil, stdin: StringIO.new, cwd: @home)
   end
 
   def free_port

@@ -14,7 +14,8 @@ ROM::SQL.migration do
   up do
     db = self
     roles = Busyyaks::PrStates::Roles.new(projects: ->(slug) { db[:projects].where(slug: slug.to_s).first },
-                                          enrolled: -> { db[:projects].exclude(local_mode: nil).order(:slug).all })
+                                          enrolled: -> { db[:projects].exclude(local_mode: nil).order(:slug).all },
+                                          hosts: -> { [] }) # no Gitea server existed at this step
     AgentsKanban::Schema.migrate!(self, prefix: "", to: 14, prs: roles)
   end
 

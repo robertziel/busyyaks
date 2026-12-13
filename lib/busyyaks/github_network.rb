@@ -60,16 +60,65 @@ module Busyyaks
       end
     end
 
+    MAX_BODY = 64 * 1024 * 1024 # bytes of one answer (a 300-file diff is far below)
+    ERROR_TEXT = 200 # chars of a host's own error message shown in an answer (Settings, the API)
+
+    # a host's error message for ours: its JSON `message` (an object), else its body — cut to ERROR_TEXT chars either way;
+    # a body that is JSON but no object (`[]`, `null`) is read as plain text, never a TypeError
+    def self.error_text(body)
+      parsed = JSON.parse(body.to_s)
+      (parsed.is_a?(Hash) ? parsed["message"].to_s : body.to_s)[0, ERROR_TEXT]
+    rescue JSON::ParserError
+      body.to_s[0, ERROR_TEXT]
+    end
+
     # get(url, headers) → [status, {lowercased header => value}, body]; network failures raise Error.
     class Http
+      # label: what the unreachable message names (the host's own: GitHub, or Gitea for the Gitea client). log: where
+      # the full underlying error goes (the service's log line) — the answer itself, which reaches Settings and the API,
+      # carries plain words only: no Ruby class, no TLS library string, no address.
+      # max_body: the most bytes of one answer read (a server the operator chose can send any amount): more raises.
+      def initialize(label: "GitHub", log: ->(line) { $stdout.puts(line) }, max_body: MAX_BODY)
+        @label = label
+        @log = log
+        @max_body = max_body
+      end
+
       def get(url, headers)
         uri = URI(url)
         Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 10, read_timeout: 30) do |h|
-          r = h.get(uri.request_uri, headers)
-          [r.code.to_i, r.each_header.to_h, r.body.to_s]
+          answer = nil
+          h.request_get(uri.request_uri, headers) { |r| answer = [r.code.to_i, r.each_header.to_h, read_body(r)] }
+          answer
         end
       rescue SocketError, SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError => e
-        raise Error, "GitHub unreachable: #{e.class}: #{e.message}"
+        @log.call("#{@label} unreachable: #{uri.host}:#{uri.port}: #{e.class}: #{e.message}")
+        raise Error, "#{@label} unreachable: #{self.class.cause_in_words(e)}"
+      end
+
+      # the body, read in chunks and refused past max_body (a diff or a JSON of any size is not buffered whole)
+      def read_body(response)
+        body = +""
+        response.read_body do |chunk|
+          body << chunk
+          raise Error, "#{@label} answered more than #{@max_body} bytes" if body.bytesize > @max_body
+        end
+        body
+      end
+
+      # the failure said in words, for the Settings page: what an operator can act on (a wrong host, a closed port, a
+      # certificate)
+      CAUSES = [[Errno::ECONNREFUSED, "connection refused"], [Errno::ECONNRESET, "connection reset"],
+                [Errno::EHOSTUNREACH, "host unreachable"], [Errno::ENETUNREACH, "network unreachable"],
+                [OpenSSL::SSL::SSLError, "TLS handshake failed"], [SocketError, "name not resolved"],
+                [Timeout::Error, "timed out"], [Errno::ETIMEDOUT, "timed out"], [IOError, "connection closed"],].freeze
+
+      WRONG_VERSION = "TLS handshake failed — does the server speak https on that port?"
+
+      def self.cause_in_words(error)
+        return WRONG_VERSION if error.is_a?(OpenSSL::SSL::SSLError) && error.message.include?("wrong version number")
+
+        CAUSES.find { |klass, _| error.is_a?(klass) }&.last || "network error"
       end
     end
 
@@ -142,11 +191,7 @@ module Busyyaks
       end
 
       def fail!(status, h, body, url)
-        msg = begin
-          JSON.parse(body)["message"].to_s
-        rescue JSON::ParserError
-          body.to_s[0, 120]
-        end
+        msg = GithubNetwork.error_text(body)
         path = url.delete_prefix(API)
         if status == 429 || (status == 403 && (h["x-ratelimit-remaining"] == "0" || msg.match?(/rate limit/i)))
           reset = h["x-ratelimit-reset"] ? Time.at(h["x-ratelimit-reset"].to_i).strftime("%H:%M") : "unknown"

@@ -201,7 +201,7 @@ export const ja: Translation<typeof en, "ja"> = {
   "github.following": "{n} フォロー中",
   "github.window": "期間",
   "github.ciUnconfigured": "{repos} の CI コンテキストが設定されていません",
-  "github.ciConfig": "設定 ci.required",
+  "github.ciConfig": "プロジェクトの .busyyaks/workflow.yml の ci_required",
   "github.card": "カード {n}",
   "github.pollFailed": "ポーリングに失敗しました: {error}",
   "github.neverAsked": "未要求",

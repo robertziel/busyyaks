@@ -17,6 +17,21 @@ class CiChecksApprovalTest < Minitest::Test
     assert_empty @conn[:gh_pr_checks].all
   end
 
+  # a card with no PR assigned asks for "a git host", not GitHub — a Gitea-only setup is not blocked on it
+  def test_a_card_with_no_pr_needs_some_git_host_not_github
+    step = { from: "human_check", to: "local_merged_pr", then: "deploy_check", name: "Approve", final: false }
+    enrol!
+    card = @kb.card(@kb.create(slug: "o-r", title: "no PR", by: "lead", column: "doing"))
+    GitHostFixture.none!(@conn)
+    answer = @port.approval_checks(card, step)
+    assert_equal ["blocked", "Git host not connected — Settings → Git hosts"], answer.values_at(:state, :reason)
+    @conn[:git_host_connections].insert(provider: "gitea", login: "bot", base_url: "https://gitea.example.test",
+                                        token_hint: "…t", author: "t", created_at: 0)
+    e = assert_raises(CK::Unavailable) { @port.approval_checks(card, step) }
+    assert_equal "card ##{card[:id]} has no local PR assigned (kanban_pr_assign role local)", e.message,
+                 "Gitea alone is a git host: the gate reaches the PR check instead of demanding GitHub"
+  end
+
   # the approval gate's port. Not enrolled: every step reads the card's `pr` PR. Enrolled: a non-final step reads
   # the `local` PR; the final step the `public` one; none assigned, one on another repo, or an enrolment without a
   # public repo is said.
