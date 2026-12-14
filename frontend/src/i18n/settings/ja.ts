@@ -77,6 +77,13 @@ export const ja: Translation<typeof en, "ja"> = {
   "agents.noCap": "0 = 上限なし",
   "agents.max": "最大",
   "agents.maxPerProject": "プロジェクトごとの最大",
+  "agents.maxCards": "セッションあたりの未完了カード数",
+  "agents.maxCardsNone": "上限なし",
+  "agents.maxCardsLeadNone": "リード: 上限なし",
+  "agents.maxCardsHint":
+    "空 = 上限なし。1 = 一度に1枚(上限に達したセッションは次のカードをリードが割り当てるように作成します)",
+  "agents.maxCardsLead":
+    "リードは設計上多くのカードを持ちます(割り当てる役です)。代わりにその配下のタイプに上限を設定してください",
   "agents.legendPrompt": "プロンプト",
   "agents.prompt": "起動プロンプト · {vars}",
   "agents.removeType": "{name} を削除",

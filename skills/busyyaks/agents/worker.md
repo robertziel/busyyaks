@@ -10,6 +10,10 @@ values the brief asks for (card id, PR URL, head sha, round, author name, how to
 paraphrase or shorten a brief into the prompt. A subagent that cannot load its skill (no skill tool, the name not
 found) reports that and stops; you post it on the card and `kanban_ask` — never a pasted brief instead.
 
+**One worker, one card**: your type caps the open cards you own at one. A card you file
+while you work yours (an audit finding, a follow-up) is created ownerless: file it in Backlog, and the lead hands it to
+a worker once the operator prioritises it: never `kanban_claim` it, never start it. A claim of a second card is refused.
+
 1. Read each card: `kanban_card` (description AND activity — a card may have been started by a session that is gone:
    resume where it stopped) and `kanban_workflow`. A card in To do: `Start work`. Move only along the transitions
    `kanban_card` lists for agents (`kanban_move` with `transition`).

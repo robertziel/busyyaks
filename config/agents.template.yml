@@ -38,6 +38,9 @@ launchers:
 #   launchable      (optional) false = the Launch bar never offers it and the operator's launch is refused: only its
 #                   lead's kanban_spawn starts one (the worker, for a card). Needs `under`
 #   launch_label    (optional) the Launch bar button's text ("Launch team lead"); absent = the label
+#   max_cards       (optional) the most OPEN cards one session of the type owns; absent = no cap, else an integer >= 1,
+#                   never on a lead type (it owns many by design). 1 on the worker = one worker per card: a worker at
+#                   its cap files its next card ownerless (the lead hands it to a worker) and is refused a claim
 #   description     (optional, busyyaks's) one line, ≤ 200 characters: what Settings → Agents shows on the type's tile; no session reads it
 #   model           the model it runs on each launcher (harness): one id for every launcher, a map launcher key →
 #                   id — each one its launcher's `models` lists — or null: on a launcher of kind claude_code /
@@ -90,6 +93,7 @@ agent_types:
     takes: []
     max: 0
     max_per_project: 0
+    max_cards: 1   # one worker per card
   - key: team
     label: Sub team
     description: Reviews the repo read-only alongside the lead and files what it finds as cards.

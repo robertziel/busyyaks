@@ -21,6 +21,9 @@ module Busyyaks
     # page's one-line description
     KEYS = %w[key label description model prompt agent_name session_name takes max max_per_project under launchable
               opt_in].freeze
+    # `max_cards` (the engine's key): the open cards one session of the type owns — a preset's session is
+    # started for one card, so the shipped presets say 1; absent = no cap
+    OPTIONAL_KEYS = %w[max_cards].freeze
 
     module_function
 
@@ -48,7 +51,7 @@ module Busyyaks
     def preset!(p, where)
       raise Invalid, "#{where} must be a mapping" unless p.is_a?(Hash)
 
-      unknown = p.keys - KEYS
+      unknown = p.keys - KEYS - OPTIONAL_KEYS
       missing = KEYS - p.keys
       raise Invalid, "#{where}: unknown keys #{unknown.join(', ')}" if unknown.any?
       raise Invalid, "#{where}: missing keys #{missing.join(', ')}" if missing.any?

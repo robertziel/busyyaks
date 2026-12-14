@@ -80,6 +80,13 @@ export const de: Translation<typeof en, "de"> = {
   "agents.noCap": "0 = kein Limit",
   "agents.max": "max.",
   "agents.maxPerProject": "max. pro Projekt",
+  "agents.maxCards": "offene Karten pro Sitzung",
+  "agents.maxCardsNone": "kein Limit",
+  "agents.maxCardsLeadNone": "Lead: kein Limit",
+  "agents.maxCardsHint":
+    "leer = kein Limit; 1 = eine Karte zur Zeit (eine Sitzung am Limit legt die nächste Karte für den Lead an, der sie verteilt)",
+  "agents.maxCardsLead":
+    "ein Lead besitzt von Natur aus viele Karten (er verteilt sie): begrenze stattdessen die Typen unter ihm",
   "agents.legendPrompt": "Prompt",
   "agents.prompt": "der Start-Prompt · {vars}",
   "agents.removeType": "{name} entfernen",

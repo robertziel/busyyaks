@@ -10,6 +10,7 @@ import {
   COLUMN_TYPES,
   createRefusal,
   faceColor,
+  isLeadType,
   leadChoices,
   toggleLauncher,
   typeTags,
@@ -143,6 +144,7 @@ function TypeEditor({
   clash: string[] | undefined;
   onChange: (t: TypeDraft) => void;
 }) {
+  const isLead = isLeadType(types, t.key);
   return (
     <div className="as-groups">
       <fieldset className="as-item">
@@ -287,6 +289,17 @@ function TypeEditor({
             min={0}
             value={t.max_per_project ?? ""}
             onChange={(e) => onChange({ ...t, max_per_project: capOf(e.target.value) })}
+          />
+        </label>
+        <label title={isLead ? tr("agents.maxCardsLead") : tr("agents.maxCardsHint")}>
+          {tr("agents.maxCards")}{" "}
+          <input
+            type="number"
+            min={1}
+            disabled={isLead}
+            placeholder={isLead ? tr("agents.maxCardsLeadNone") : tr("agents.maxCardsNone")}
+            value={isLead ? "" : (t.maxCards ?? "")}
+            onChange={(e) => onChange({ ...t, maxCards: capOf(e.target.value) })}
           />
         </label>
       </fieldset>
