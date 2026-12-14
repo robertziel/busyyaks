@@ -3,7 +3,7 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-14
 
 ### Added
 
@@ -327,6 +327,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - Launcher socket private (umask); git `safe.directory` scoped to the mounted repos.
 - Credentials stripped from stored remote URLs; Markdown rendered with raw HTML dropped.
 
+[0.5.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.5.0
 [0.4.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.4.0
 [0.3.1]: https://github.com/robertziel/busyyaks/releases/tag/v0.3.1
 [0.3.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.3.0
