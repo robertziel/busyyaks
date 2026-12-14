@@ -983,6 +983,34 @@ bin/setup check
 `bin/git-hosts show` prints the connection (and whether the token file is there); `bin/git-hosts disconnect` removes it.
 `GITHUB_WEBHOOK_SECRET` stays in `.env` (the web's, [GitHub webhook](#github-webhook-wakes-the-pr--ci-polls)).
 
+### The agents' login on the host
+
+Settings → Git hosts is only what busyyaks **reads** with (its token never leaves the `github` service). What a session
+on the host **pushes and opens PRs with** is the host user's own login, one per git host, set up once and used from any
+directory; the board skill (`skills/busyyaks/core`, § Git hosts) tells every session to use it and never to ask for a token.
+
+- **GitHub:** `gh auth login`, then `gh auth setup-git` (git's credential helper).
+- **Gitea:** install [`tea`](https://gitea.com/gitea/tea) (releases with sha256 at `dl.gitea.com/tea`) on the launcher
+  user's `PATH`. In Gitea create a token under Settings → Applications with the scopes `write:repository`, `write:issue`
+  and `read:user`, and no admin scope. Then add the login so that the token never appears on a command line or in the
+  shell history:
+
+  ```sh
+  read -rs GITEA_SERVER_TOKEN && export GITEA_SERVER_TOKEN
+  tea login add --name <name> --url https://gitea.example.test --git-credentials
+  unset GITEA_SERVER_TOKEN
+  ```
+
+  `--git-credentials` makes `tea` git's credential helper for that host. Check from outside any repo: `tea login status`
+  and `git ls-remote https://gitea.example.test/<owner>/<name>.git`.
+- A per-repo `credential.<url>.helper` in a repo's own git config overrides the host login; remove it with
+  `git config --local --unset-all credential.https://gitea.example.test.helper`.
+
+**What it means:** every session on the host can do what that account's token can do, in every repo the account
+reaches. The board's rules about merging are instructions, not enforced by Gitea; for enforcement use branch protection,
+or a separate account with access to selected repos. Sessions in a coi box do not get this login
+([Sandbox](#sandbox-launchsandbox-each-session-in-its-own-coi-container)).
+
 ## GitHub webhook (wakes the PR / CI polls)
 
 Card #472: the card links' PR flags (`gh_pr_states`) and the approval gates' CI (`gh_pr_checks`) are polled by the

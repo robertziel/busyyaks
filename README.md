@@ -197,7 +197,7 @@ this host instead.
 | | `launch.sandbox: null` (on this host) | `launch.sandbox: {kind: coi, …}` |
 |---|---|---|
 | runs as | you, in your tmux | the `code` user (uid 1000) in its own [coi](https://github.com/coipond/coi) system container (Incus), one per session; root, systemd and Docker stay inside the box |
-| your SSH keys, `gh` / cloud tokens, every `.env` | readable | not in the box |
+| your SSH keys, `gh` / `tea` / cloud tokens, every `.env` | readable (the agents' git login: [docs/DEPLOY.md](docs/DEPLOY.md#the-agents-login-on-the-host)) | not in the box |
 | Docker | the host's socket = **root on this host** | its own Docker inside the box |
 | network | everything you can reach | the coi profile's allowlist (`deploy/coi/profile.example.toml`), watched by coi's monitor |
 | the repo | read-write, as you | the repo mounted at its host path; git hooks and git config read-only |
