@@ -41,6 +41,22 @@ class CiChecksProgressTest < Minitest::Test
     assert_progress_unavailable("GitHub check status for o/r pr:112 is 200s old (github service stopped?)")
   end
 
+  # a queued CI reaches the engine as pending; the progress watch still says (and keys) it queued, so the move to
+  # running is a change
+  def test_progress_says_a_queued_ci_queued_and_its_start_is_a_new_key
+    @conn[:projects].where(slug: "o-r").update(branch_tips: "{}", remote_heads: "[]")
+    @http.pulls = [PR]
+    @http.runs = [{ "id" => 1, "status" => "queued", "started_at" => finish_at(@now - 50), "completed_at" => nil }]
+    @port.progress(@kb.card(@id))
+    @poller.run
+    queued = @port.progress(@kb.card(@id)).find { |e| e[:kind] == "ci" }
+    assert_equal ["abc queued #{CI_URL}", "CI queued on abc"], queued.values_at(:key, :text)
+    @http.runs = [{ "id" => 1, "status" => "in_progress", "started_at" => finish_at(@now - 50), "completed_at" => nil }]
+    @poller.run
+    running = @port.progress(@kb.card(@id)).find { |e| e[:kind] == "ci" }
+    assert_equal ["abc pending #{CI_URL}", "CI pending on abc"], running.values_at(:key, :text)
+  end
+
   def assert_a_base_branch_is_never_progress
     # a base branch (the checkout's, a remote's default branch) moves with every other card's merge: never
     # this card's progress

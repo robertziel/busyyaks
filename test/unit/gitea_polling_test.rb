@@ -150,16 +150,179 @@ card[:project_slug]
       @port.approval_checks(@gcard, LOCAL_STEP).values_at(:state, :detail)
     }
 
-    assert_equal ["nochecks", "required ci / ci not reported on #{SHA[0, 7]}"], read.()
+    # the gates are unfinished (no description says they wait: running), so `ci` is not "not reported" but not
+    # finished yet — never nochecks while the commit has a run in flight
+    # (changed on purpose: this was `nochecks`) and the skipped push run is never success, whatever else is read
+    assert_equal ["pending", "running: #{GATES.join(', ')}"], read.()
     assert_equal ["pending", "running: ci / ci"], read.("pending")
     assert_equal ["success", "passed: ci / ci"], read.("pending", "success")
     assert_equal ["failure", "failed: ci / ci"], read.("pending", "failure")
+    refute_equal "success", read.("pending").first, "the push run's skipped ci is no green"
   end
 
-  def actions_status(context, state, run, job)
-    at = finish_at(@now - 50)
-    { "context" => context, "status" => state, "created_at" => at, "updated_at" => at,
+  # the same commit with Gitea saying the gates WAIT for a runner: queued (never nochecks, never success), the
+  # Approve refused as for any non-green answer; the skipped push run alone, nothing unfinished, is still not reported
+  def test_a_skipped_push_run_beside_gates_waiting_for_a_runner_is_queued_and_alone_it_is_not_reported
+    GreenCi.on!(@kb, "acme-w", ci: { REPO => ["ci / ci"] })
+    @port.approval_checks(@gcard, LOCAL_STEP)
+    waiting = PUSHED.map do |context, state, run, job|
+      actions_status(context, state, run, job, description: state == "pending" ? QUEUED : nil)
+    end
+    serve_gitea(statuses: waiting, pr: gitea_pr("title" => "waiting"))
+    @gci.run
+    answer = @port.approval_checks(@gcard, LOCAL_STEP)
+    assert_equal ["pending", true], answer.values_at(:state, :queued), "the engine refuses an Approve on it, takes a handoff"
+    assert_match(/\ACI queued since .* UTC · PR #7\z/, answer[:reason])
+    assert_equal "queued", @conn[:gh_pr_checks].where(repo: REPO).get(:state)
+
+    alone = PUSHED.reject { |_, state, *| state == "pending" }.map { |c, st, run, job| actions_status(c, st, run, job) }
+    serve_gitea(statuses: alone, pr: gitea_pr("title" => "alone"))
+    @gci.run
+    assert_equal ["nochecks", "required ci / ci not reported on #{SHA[0, 7]}"],
+                 @port.approval_checks(@gcard, LOCAL_STEP).values_at(:state, :detail)
+  end
+
+  GATES = %w[audit binary distros flake frontend host lint ruby ruby-pg secrets].map { "ci / gates (#{_1})" }.freeze
+
+  def actions_status(context, state, run, job, description: nil, ago: 50)
+    description ||= RUNNING if state == "pending" # Gitea's text for a started job; a test that means another says so
+    at = finish_at(@now - ago)
+    { "context" => context, "status" => state, "created_at" => at, "updated_at" => at, "description" => description,
       "target_url" => "/acme/w/actions/runs/#{run}/jobs/#{job}", }
+  end
+
+  # Gitea Actions' own texts (services/actions/commit_status.go) for a job that waits / runs
+  QUEUED = "Waiting to run"
+  NEEDS = "Waiting for needed jobs"
+  RUNNING = "In progress"
+
+  # `ci / ci` is the only required check; `jobs` = [[job, status, description, seconds ago]] of the PR run's other jobs
+  # (`ci / ci` itself among them when it was posted). → [state, detail] as the gate reads the row.
+  def read_ci(*jobs, required: ["ci / ci"])
+    a_second_earlier { GreenCi.on!(@kb, "acme-w", ci: { REPO => required }) }
+    @port.approval_checks(@gcard, LOCAL_STEP)
+    list = jobs.each_with_index.map do |(name, state, description, ago), i|
+      context = name.include?(" / ") ? "#{name} (pull_request)" : name
+      actions_status(context, state, 787, 4100 + i, description: description, ago: ago || 50)
+    end
+    serve_gitea(statuses: list, pr: gitea_pr("title" => jobs.inspect))
+    @gci.run
+    [@conn[:gh_pr_checks].where(repo: REPO).get(:state), @conn[:gh_pr_checks].where(repo: REPO).get(:detail)]
+  end
+
+  def test_a_required_job_waiting_for_a_runner_is_queued_since_it_was_posted_never_running_or_stuck
+    state, detail = read_ci(["ci / ci", "pending", NEEDS, 3 * 3600], ["ci / gates (ruby)", "pending", QUEUED, 3 * 3600 + 5])
+    assert_equal "queued", state, "3 h queued: not stuck, queue time never counts"
+    since = Time.at(@now - (3 * 3600) - 5).utc.iso8601
+    assert_equal "queued since #{since}: ci / ci, ci / gates (ruby)", detail
+    answer = @port.approval_checks(@gcard, LOCAL_STEP)
+    words = "CI queued since #{Time.at(@now - (3 * 3600) - 5).utc.strftime('%H:%M')} UTC · PR #7"
+    assert_equal ["pending", true, words],
+                 answer.values_at(:state, :queued, :reason), "the engine sees a pending CI with the host's reason"
+    assert_equal SHA, answer[:head]
+    read_ci(["ci / ci", "pending", NEEDS, 30 * 3600])
+    assert_match(/\ACI queued since 01-1\d \d\d:\d\d UTC · PR #7\z/,
+                 @port.approval_checks(@gcard, LOCAL_STEP)[:reason], "queued on another day: its date is said, no year")
+  end
+
+  # the queued hold text is short — state first, PR last; the day only when not today, the year only when it differs
+  def test_the_queued_reason_is_short_and_names_the_day_and_year_only_when_they_differ
+    at = Time.at(@now).utc
+    today = at.strftime("queued since %Y-%m-%dT%H:%M:%SZ: ci / ci")
+    words = ->(detail) { @port.__send__(:queued_words, detail, 7) }
+    assert_equal "CI queued since #{at.strftime('%H:%M')} UTC · PR #7", words.(today)
+    yesterday = (at - 86_400).strftime("queued since %Y-%m-%dT%H:%M:%SZ: ci / ci")
+    assert_equal "CI queued since #{(at - 86_400).strftime('%m-%d %H:%M')} UTC · PR #7", words.(yesterday) if at.yday > 1
+    assert_equal "CI queued since 1969-12-31 23:00 UTC · PR #7", words.("queued since 1969-12-31T23:00:00Z: ci / ci")
+    assert_equal "CI queued · PR #7", words.("queued: ci / ci")
+  end
+
+  # the 595363c case: Gitea posts nothing for `ci` while it waits for its `needs`; the commit has the gates pending only
+  def test_a_required_job_not_reported_while_the_commits_other_jobs_wait_is_queued_not_nochecks
+    state, detail = read_ci(["ci / gates (ruby)", "pending", QUEUED, 120], ["ci / gates (lint)", "pending", QUEUED, 100])
+    assert_equal "queued", state
+    assert_match(/\Aqueued since .+: ci \/ gates \(ruby\), ci \/ gates \(lint\), ci \/ ci\z/, detail)
+    assert_equal "pending", @port.approval_checks(@gcard, LOCAL_STEP)[:state]
+  end
+
+  def test_one_running_job_makes_the_required_one_waiting_behind_it_pending
+    assert_equal ["pending", "running: ci / gates (lint)"],
+                 read_ci(["ci / gates (lint)", "pending", RUNNING, 100], ["ci / gates (ruby)", "pending", QUEUED, 100])
+    assert_equal ["pending", "running: ci / ci"], read_ci(["ci / ci", "pending", RUNNING, 100])
+    assert_equal ["pending", "running: ci / ci"],
+                 read_ci(["ci / ci", "pending", RUNNING, 100], ["ci / gates (ruby)", "pending", QUEUED, 100]),
+                 "the required one runs: pending, whatever else waits"
+  end
+
+  # the gate says an unknown state text too, not only "CI is still running"; a job Gitea says runs has no reason
+  def test_the_gates_reason_says_a_state_text_gitea_never_writes
+    read_ci(["ci / ci", "pending", "Something new", 100])
+    answer = @port.approval_checks(@gcard, LOCAL_STEP)
+    assert_equal ["pending", "PR #7: running: ci / ci; ci / ci: state text not recognised: \"Something new\""],
+                 answer.values_at(:state, :reason)
+    read_ci(["ci / ci", "pending", RUNNING, 100])
+    answer = @port.approval_checks(@gcard, LOCAL_STEP)
+    assert_equal ["pending", nil], answer.values_at(:state, :reason)
+  end
+
+  # a pending Actions status with a text Gitea never writes is unfinished (never green, never queued) and the row
+  # says so, naming the context and the text (cut to 80); Gitea's running texts and any other CI carry no such note
+  def test_a_description_gitea_does_not_say_is_unfinished_and_said_and_another_ci_is_running
+    assert_equal ["pending", "running: ci / ci; ci / ci: state text not recognised: \"Something new\""],
+                 read_ci(["ci / ci", "pending", "Something new", 100])
+    assert_equal ["pending", "running: ci / ci; ci / ci: state text not recognised: \"\""],
+                 read_ci(["ci / ci", "pending", "", 100])
+    long = "x" * 100
+    assert_equal ["pending", "running: ci / ci; ci / ci: state text not recognised: #{('x' * 80).inspect}"],
+                 read_ci(["ci / ci", "pending", long, 100])
+    ["In progress", "Canceling"].each do |text|
+      assert_equal ["pending", "running: ci / ci"], read_ci(["ci / ci", "pending", text, 100]), text
+    end
+    assert_equal ["pending", "running: jenkins/ci"],
+                 read_ci(["jenkins/ci", "pending", "Something new", 100], required: ["jenkins/ci"])
+    assert_equal ["pending", "running: jenkins/ci"],
+                 read_ci(["jenkins/ci", "pending", QUEUED, 100], required: ["jenkins/ci"])
+  end
+
+  def test_not_reported_with_nothing_unfinished_on_the_commit_is_nochecks
+    assert_equal ["nochecks", "required ci / ci not reported on #{SHA[0, 7]}"],
+                 read_ci(["ci / gates (ruby)", "success", "Successful in 3m", 100])
+    serve_gitea(statuses: [actions_status("ci / ci (push)", "skipped", 786, 4090)], pr: gitea_pr("title" => "skipped only"))
+    @gci.run
+    assert_equal "nochecks", @conn[:gh_pr_checks].where(repo: REPO).get(:state), "a skipped required job says nothing"
+  end
+
+  def test_a_running_job_over_the_limit_is_stuck_and_queue_time_never_counts
+    over = (61 * 60)
+    state, detail = read_ci(["ci / ci", "pending", RUNNING, over])
+    assert_equal ["stuck", true], [state, detail.start_with?("ci / ci pending since")]
+    # a running sibling of the SAME workflow over the limit, the required one waiting / not reported: stuck
+    assert_equal "stuck", read_ci(["ci / gates (ruby)", "pending", RUNNING, over], ["ci / ci", "pending", NEEDS, 100]).first
+    assert_equal "stuck", read_ci(["ci / gates (ruby)", "pending", RUNNING, over]).first
+    # a running job of ANOTHER workflow does not make it stuck, nor pending: the required one still waits
+    other = ["deploy / push (x)", "pending", RUNNING, over]
+    assert_equal "queued", read_ci(other, ["ci / ci", "pending", NEEDS, over * 3]).first
+    # not reported, and only an unrelated workflow's job runs / waits: that job says nothing about `ci / ci`
+    assert_equal "nochecks", read_ci(["deploy / push (x)", "pending", RUNNING, over]).first
+    assert_equal "nochecks", read_ci(["deploy / push (x)", "pending", QUEUED, 100]).first
+    # a context with no workflow prefix: any unfinished check on the commit counts
+    assert_equal "queued", read_ci(["ci / gates (ruby)", "pending", QUEUED, 100], required: ["jenkins/ci"]).first
+    # a queued one for 3 h beside a recently started sibling: pending (its sibling runs), not stuck
+    sibling = ["ci / gates (ruby)", "pending", RUNNING, 60]
+    assert_equal "pending", read_ci(sibling, ["ci / ci", "pending", NEEDS, 3 * 3600]).first
+  end
+
+  def test_a_failed_or_green_required_job_is_never_read_as_queued_or_pending_beside_waiting_ones
+    waiting = ["ci / gates (ruby)", "pending", QUEUED, 100]
+    assert_equal ["failure", "failed: ci / ci"], read_ci(["ci / ci", "failure", "Failing after 1m", 100], waiting)
+    assert_equal ["success", "passed: ci / ci"], read_ci(["ci / ci", "success", "Successful in 1m", 100], waiting)
+  end
+
+  def test_the_builds_of_a_required_job_not_reported_yet_are_its_workflows_unfinished_jobs
+    read_ci(["ci / gates (ruby)", "pending", QUEUED, 100], ["deploy / push (x)", "pending", RUNNING, 100])
+    builds = @port.approval_checks(@gcard, LOCAL_STEP)[:builds]
+    origin = FakeGitea::BASE
+    assert_equal ["#{origin}/acme/w/actions/runs/787/jobs/4100"], builds, "the ci workflow's, not deploy's"
   end
 
   # Gitea Actions posts `<workflow> / <job> (<event>)`; ci_required names `ci / ci` and holds for the PR head

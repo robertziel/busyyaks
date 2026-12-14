@@ -804,9 +804,10 @@ class PrStatesTest < Minitest::Test
   end
 
   # what the CI poller (CiChecks::Poller → gh_pr_checks pr:N) stored for an open PR, as it stores it
-  def ci_row(n, state, repo: "o/widgets_local", detail: nil, head: "abc1234def", checked: @now, error: nil, requested: @now)
+  def ci_row(n, state, repo: "o/widgets_local", detail: nil, head: "abc1234def", checked: @now, error: nil, requested: @now,
+             builds: nil)
     @db[:gh_pr_checks].insert(repo: repo, ref: "pr:#{n}", requested_at: requested, checked_at: checked, number: n,
-                              state: state, detail: detail, head: head, error: error)
+                              state: state, detail: detail, head: head, error: error, builds: builds)
   end
 
   # a page of PR links reads the projects' lists once; the next page (a new Reader) reads them anew
@@ -829,12 +830,13 @@ class PrStatesTest < Minitest::Test
   # comes from the CI read the gates use (gh_pr_checks pr:N, required contexts only), one tag per state; GitHub's
   # unstable / has_hooks say nothing about checks the CI read does not say better, so they carry no tag
   def test_ci_tag_comes_from_the_ci_read_and_pending_is_never_failing
-    cases = { 1 => ["pending", "running: jenkins/ci", ["checks running", "muted"]],
+    cases = { 1 => ["pending", "running: jenkins/ci", ["checks running", "info"]],
               2 => ["success", "passed: jenkins/ci", ["checks passed", "ok"]],
               3 => ["failure", "failed: jenkins/ci", ["checks failed", "bad"]],
               4 => ["stuck", "jenkins/ci pending since 2026-11-27T05:00:00Z, over ci.max_pending_minutes 60",
                     ["checks stuck", "bad"],],
-              5 => ["nochecks", "required jenkins/ci not reported on abc1234", ["checks not reported", "warn"]], }
+              5 => ["nochecks", "required jenkins/ci not reported on abc1234", ["checks not reported", "warn"]],
+              6 => ["queued", "queued since 2026-11-27T05:00:00Z: jenkins/ci", ["checks queued", "muted"]], }
     @http.pulls = cases.keys.map { |n| pr(n, "o/widgets_local", mergeable_state: "unstable") }
     rows = -> { cases.keys.map { |n| links_for(ENROLLED, [], metadata: prs_meta("local", "https://github.com/o/widgets_local/pull/#{n}")).first } }
     rows.call
@@ -850,6 +852,82 @@ class PrStatesTest < Minitest::Test
       assert_equal "unstable: a commit status is not success (pending counts) — see Checks",
                    detail(out[n - 1])["Mergeable"], "PR #{n}"
     end
+  end
+
+  # the required checks' builds are CI rows of the links rail, under the PR's name — whatever the CI's state
+  # (the state stays on the PR row). None while the CI read is unread, failed or made on another head than the PR's.
+  def test_a_prs_builds_are_ci_links_unless_the_read_is_unread_failed_or_on_another_head
+    build = ->(n) { "https://ci.example.com/job/widgets/#{n}/" }
+    @http.pulls = (1..8).map { |n| pr(n, "o/widgets_local").merge("head" => { "sha" => "abc1234def" }) }
+    ci = lambda do |n|
+      meta = prs_meta("local", "https://github.com/o/widgets_local/pull/#{n}")
+      links_for(ENROLLED, [], metadata: meta).select { |l| l[:kind] == "ci" }
+    end
+    (1..8).each { |n| ci.(n) }
+    @poller.run
+    { 1 => "queued", 2 => "pending", 3 => "success", 4 => "failure" }.each do |n, state|
+      ci_row(n, state, builds: JSON.generate([build.(n)]))
+      got = ci.(n)
+      assert_equal [["jenkins · widgets ##{n}", build.(n), "##{n} widgets_local"]],
+                   got.map { |l| l.values_at(:label, :url, :group) }, state
+      assert_nil got.first[:tags], "the state is the PR's: no chip on the build row"
+    end
+    ci_row(5, "success", builds: JSON.generate([build.(5)]), error: "poll failed")
+    ci_row(6, "success", builds: JSON.generate([build.(6)]), head: "ffffff0000")
+    ci_row(7, "success", builds: JSON.generate(["javascript:alert(1)", build.(7)]))
+    assert_empty ci.(5), "a failed read"
+    assert_empty ci.(6), "read on another head than the PR's"
+    assert_equal [build.(7)], ci.(7).map { _1[:url] }, "only http(s) URLs"
+    assert_empty ci.(8), "unread: no row yet"
+    # the card's own ci_url link shows the same build once
+    own = [{ kind: "ci", label: "jenkins · widgets #3", url: build.(3) }]
+    out = links_for(ENROLLED, own, metadata: prs_meta("local", "https://github.com/o/widgets_local/pull/3"))
+    assert_equal [build.(3)], out.select { _1[:kind] == "ci" }.map { _1[:url] }
+  end
+
+  # one CI link per Actions RUN (Gitea `…/runs/<run>/jobs/<n>`, GitHub `…/runs/<run>/job/<n>`), however many jobs
+  # it has; any other URL keeps itself and the engine's label; the card's own ci_url hides the same run, not another
+  def test_a_prs_builds_are_one_link_per_actions_run
+    gitea = (1..10).map { |n| "https://git.example.com/o/w/actions/runs/962/jobs/#{n}" }
+    runs = lambda do |builds, own = []|
+      @db[:gh_pr_checks].delete
+      ci_row(1, "pending", builds: JSON.generate(builds))
+      links_for(ENROLLED, own, metadata: prs_meta("local", "https://github.com/o/widgets_local/pull/1"))
+        .select { _1[:kind] == "ci" && !own.include?(_1) }
+    end
+    @http.pulls = [pr(1, "o/widgets_local").merge("head" => { "sha" => "abc1234def" })]
+    links_for(ENROLLED, [], metadata: prs_meta("local", "https://github.com/o/widgets_local/pull/1"))
+    @poller.run
+    assert_equal [["Actions run 962", "https://git.example.com/o/w/actions/runs/962"]],
+                 runs.(gitea).map { _1.values_at(:label, :url) }, "ten jobs of one run"
+    two = runs.(gitea + ["https://git.example.com/o/w/actions/runs/963/jobs/1?x=1#y"])
+    assert_equal ["Actions run 962", "Actions run 963"], two.map { _1[:label] }
+    gh = runs.(["https://github.com/o/w/actions/runs/777/job/888"])
+    assert_equal ["Actions run 777"], gh.map { _1[:label] }, "a GitHub job URL is never a jenkins one"
+    jenkins = "https://ci.example.com/job/widgets/5/"
+    assert_equal [["jenkins · widgets #5", jenkins]], runs.([jenkins]).map { _1.values_at(:label, :url) }
+    [gitea.first, "https://git.example.com/o/w/actions/runs/962"].each do |own_url|
+      own = [{ kind: "ci", label: "x", url: own_url }]
+      assert_empty runs.(gitea, own), "the card's ci_url #{own_url} shows run 962 already"
+    end
+    other = [{ kind: "ci", label: "x", url: "https://git.example.com/o/w/actions/runs/961/jobs/1" }]
+    assert_equal ["Actions run 962"], runs.(gitea, other).map { _1[:label] }, "a different run stays"
+  end
+
+  # the hover says which host the checks were read on — a Gitea PR's are not "GitHub, …"
+  def test_the_checks_read_row_names_the_prs_own_host
+    host = "gitea.example.test"
+    repo = "#{host}/acme/w"
+    @db[:git_host_connections].insert(provider: "gitea", login: "bot", base_url: "https://#{host}", token_hint: "…t",
+                                      author: "t", created_at: 0)
+    CiBoard.list!(@db, { repo => ["ci / ci"] }, slug: "gitea-board")
+    @db[:gh_pr_states].insert(repo: repo, ref: "pr:7", number: 7, state: "open", checked_at: @now, requested_at: @now,
+                              head: "abc1234def", base: "main")
+    ci_row(7, "queued", repo: repo, detail: "queued since 2026-11-27T05:00:00Z: ci / ci")
+    flags = PS::Flags.new(@reader, enrolled: -> { [] }, hosts: -> { [host] }, sub_branch: ->(_) {}, clock: -> { @now })
+    link = flags.apply([], { id: 1, metadata: prs_meta("pr", "https://#{host}/acme/w/pulls/7") }, {}).first
+    assert_includes tags_of(link), ["checks queued", "muted"]
+    assert_match(/\(Gitea, ci_required checks\)\z/, detail(link)["Checks read"])
   end
 
   # the CI read's own gaps are said as gaps, never as a pass or a failure
@@ -923,7 +1001,7 @@ class PrStatesTest < Minitest::Test
     ci_row(1, "pending", detail: "running: jenkins/ci; #{PS::INFORMATIONAL_NOTE}lint-docs")
     ci_row(2, "failure", detail: "failed: jenkins/ci; #{PS::INFORMATIONAL_NOTE}lint-docs")
     behind, dirty = (1..2).map { |n| links_for(ENROLLED, [], metadata: meta.call(n)).first }
-    assert_equal [%w[local info], %w[open ok], %w[behind warn], ["checks running", "muted"]], tags_of(behind)
+    assert_equal [%w[local info], %w[open ok], %w[behind warn], ["checks running", "info"]], tags_of(behind)
     assert_equal [%w[local info], %w[open ok], %w[conflicts bad], ["checks failed", "bad"]], tags_of(dirty)
     assert_match(/#{PS::INFORMATIONAL_NOTE}lint-docs/, detail(behind)["Checks"], "said in the hover")
   end

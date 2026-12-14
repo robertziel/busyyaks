@@ -21,7 +21,7 @@ class CiChecksMergeGateTest < Minitest::Test
     @http.statuses_by_sha["m1" * 20] = [{ "state" => "pending", "updated_at" => finish_at(@now) }]
     @poller.run
     pending = @port.approval_checks(card, deploy)
-    assert_equal "jenkins/ci for the local PR o/r_local#112 merge is pending: merge commit m1m1m1m: running: jenkins/ci",
+    assert_equal "CI for the local PR o/r_local#112 merge is pending: merge commit m1m1m1m: running: jenkins/ci",
                  pending[:reason]
     refute pending.key?(:head), "a running merge CI pins no head — the Deploy check handoff still waits for green"
     assert(@http.requests.any? { |u| u.include?("/repos/o/r_local/commits/#{'m1' * 20}/status?") }, "the merge commit")
@@ -29,6 +29,24 @@ class CiChecksMergeGateTest < Minitest::Test
     @poller.run
     assert_equal [112, "success"], @port.approval_checks(card, deploy).values_at(:number, :state)
     assert_equal "the local PR o/r_local#112 was merged before its approval", @port.approval_checks(card, first)[:reason]
+  end
+
+  # the merge commit's CI queued is said queued (its state stays pending for the engine), in words that name the CI
+  # and not Jenkins
+  def test_a_queued_merge_commit_ci_is_said_queued
+    card, _first, deploy = local_steps
+    @http.pulls = [PR]
+    @port.approval_checks(card, deploy)
+    @poller.run
+    @http.pulls = [MERGED]
+    @poller.run
+    @port.approval_checks(card, deploy) # asks the merge commit's CI
+    @http.runs = [{ "id" => 1, "status" => "queued", "started_at" => finish_at(@now - 30), "completed_at" => nil }]
+    @poller.run
+    queued = @port.approval_checks(card, deploy)
+    assert_equal "pending", queued[:state]
+    assert_equal "CI for the local PR o/r_local#112 merge is queued: merge commit m1m1m1m: queued since " \
+                 "#{finish_at(@now - 30)}: jenkins/ci", queued[:reason]
   end
 
   # a project that is NOT enrolled (its `pr` PRs) on a board whose workflow merges before a later gate (e.g.
@@ -278,7 +296,7 @@ class CiChecksMergeGateTest < Minitest::Test
       @port.approval_checks(card, deploy)
       @poller.run
     end
-    assert_equal "jenkins/ci for the local PR o/r_local#112 merge is nochecks: merge commit m1m1m1m has no checks and local " \
+    assert_equal "CI for the local PR o/r_local#112 merge is nochecks: merge commit m1m1m1m has no checks and local " \
                  "head h2h2h2h does not contain it (compare: diverged)", @port.approval_checks(card, deploy)[:reason]
     @http.compare = "ahead"
     @poller.run

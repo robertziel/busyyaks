@@ -2,6 +2,7 @@
 
 require "json"
 require "time"
+require "date"
 require "uri"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/errors"
 require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/card_links"
@@ -11,6 +12,7 @@ require_relative "repo_id"
 require_relative "pr_states"
 require_relative "clock"
 require_relative "git_hosts"
+require_relative "gitea_client"
 require_relative "ci_required"
 
 module Busyyaks
@@ -128,7 +130,8 @@ module Busyyaks
       # keys the watch per PR).
       def closed_prs(card)
         errors = []
-        closed = assigned_prs(card, errors).filter_map { |role, repo, number| closed_pr(role, repo, number) }
+        required = CiRequired.load(@db) # one snapshot per pass
+        closed = assigned_prs(card, errors).filter_map { |role, repo, number| closed_pr(role, repo, number, required) }
         closed + errors.map { |e| { error: e } }
       end
 
@@ -260,9 +263,10 @@ module Busyyaks
 
           sha = head[0, 7]
           of = prs.size > 1 ? " #{repo}##{number}" : ""
+          state = row[:queued] ? "queued" : row[:state] # a queued CI reaches the engine as pending, the watch says queued
           [{ kind: "pr head#{of}", key: head, text: "PR #{repo}##{number} head #{sha}" },
-           { kind: "ci#{of}", key: [head, row[:state], row[:finished_at], *row[:builds]].compact.join(" "),
-             text: "CI #{row[:state]} on #{sha}#{of.empty? ? '' : " (#{repo}##{number})"}", },]
+           { kind: "ci#{of}", key: [head, state, row[:finished_at], *row[:builds]].compact.join(" "),
+             text: "CI #{state} on #{sha}#{of.empty? ? '' : " (#{repo}##{number})"}", },]
         end
       end
 
@@ -437,15 +441,26 @@ module Busyyaks
       end
 
       # one assigned PR for the PR watch: its close, its error, or nil (open, merged, not read yet)
-      def closed_pr(role, repo, number)
+      def closed_pr(role, repo, number, required)
         st = @states.lookup(repo, "pr:#{number}")
         return { error: "#{role} PR ##{number} on #{repo}: #{st[:error]}" } if st[:error]
+
+        want_checks(repo, number, required) if PrStates::Flags::CI_STATES.include?(st[:state])
         return nil unless st[:state] == "closed" && st[:reason]
         unless st[:closed_at]
           return { error: "#{role} PR ##{number} on #{repo}: closed, #{st[:reason].delete_prefix(PrStates::UNKNOWN)}" }
         end
 
         { role: role, number: number, repo: repo, closed_at: st[:closed_at], why: said(st[:reason]) }
+      end
+
+      # an open PR's checks row is kept polled by the watch pass, so the card's first handoff finds them read (it
+      # was often the first to ask, answered "not read yet" and refused). Not read here: the gate asks for itself. A repo with
+      # no ci_required is not asked (the same source the gates use says why not).
+      def want_checks(repo, number, required)
+        return if required.why_not(repo) # no ci_required: the poller could only store Unconfigured, every poll
+
+        PrStates.ci_want(@db, repo, "pr:#{number}", now: @clock.call, wanted_for: @wanted_for, stale_after: @stale_after)
       end
 
       def said(reason) = reason.start_with?(PrStates::UNKNOWN) ? "reason #{reason}" : reason
@@ -556,8 +571,8 @@ module Busyyaks
         # the CI's own state is kept (a red merge CI is "failure": the engine's gate watch pings the owner), the words
         # name what was read
         { number: number, state: row[:state], finished_at: row[:finished_at],
-          reason: "#{role == 'local' ? 'jenkins/ci' : 'CI'} for the #{[role, 'PR'].compact.join(' ')} #{repo}##{number} " \
-                  "merge is #{row[:state]}: #{row[:detail]}", }
+          reason: "CI for the #{[role, 'PR'].compact.join(' ')} #{repo}##{number} " \
+                  "merge is #{row[:queued] ? 'queued' : row[:state]}: #{row[:detail]}", }
       end
 
       # A card the engine marked needs rebase (it carries `needs_rebase`) whose step PR has since MERGED —
@@ -694,7 +709,40 @@ module Busyyaks
         # an open pr: row's (base_sha: the base commit GitHub compared the PR with)
         %i[base base_sha draft merge_state auto_merge].each { |k| out[k] = row[k] unless row[k].nil? }
         out[:builds] = JSON.parse(row[:builds]) if row[:builds] # the required checks' build URLs
-        row[:detail] ? out.merge(detail: row[:detail]) : out
+        out = out.merge(detail: row[:detail]) if row[:detail]
+        host_words(out)
+      end
+
+      # What the engine is told of a state it has no word for. A queued CI is `pending` to it (a handoff is taken on one,
+      # the card is held until green; an Approve refused) with the host's reason; a CI not reported says which check, and an
+      # unfinished one whose state text Gitea never writes says that text — not just "still running".
+      def host_words(out)
+        case out[:state]
+        when "queued"
+          out.merge(state: "pending", queued: true, reason: queued_words(out[:detail], out[:number]))
+        when "nochecks" then out[:number] && out[:detail] ? out.merge(reason: "PR ##{out[:number]}: #{out[:detail]}") : out
+        when "pending"
+          said = out[:number] && out[:detail].to_s.include?(GiteaClient::UNRECOGNISED)
+          said ? out.merge(reason: "PR ##{out[:number]}: #{out[:detail]}") : out
+        else out
+        end
+      end
+
+      QUEUED_SINCE = /\Aqueued since (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/
+
+      # the hold text on a board card is short: the state first, the PR last — "CI queued since 20:47 UTC · PR #8"; the day
+      # (month-day, with the year only when it is not this year) when it was not queued today
+      def queued_words(detail, number)
+        since = detail.to_s[QUEUED_SINCE, 1]
+        return "CI queued · PR ##{number}" unless since
+
+        at = Time.iso8601(since).utc
+        now = Time.at(@clock.call).utc
+        format = if at.to_date == now.to_date then "%H:%M"
+                 elsif at.year == now.year then "%m-%d %H:%M"
+                 else "%Y-%m-%d %H:%M"
+                 end
+        "CI queued since #{at.strftime(format)} UTC · PR ##{number}"
       end
 
       # an answer the github service read within stale_after, without an error
@@ -722,7 +770,9 @@ module Busyyaks
     class Poller
       KEEP = %w[number state merged_at merge_commit_sha head base sha ref statuses updated_at check_runs status
                 conclusion completed_at commit total_count context name created_at started_at target_url
-                details_url check_suite id draft mergeable mergeable_state auto_merge].freeze
+                details_url check_suite id draft mergeable mergeable_state auto_merge queued unrecognised].freeze
+      # a check run that has not started (GitHub's `status`); in_progress runs
+      QUEUED_RUNS = %w[queued waiting requested pending].freeze
       PAGE = "ci:"
       PER_PAGE = 100 # GitHub's maximum for both commit status and check-run lists
 
@@ -867,13 +917,25 @@ module Busyyaks
       end
 
       # One check on the commit, whatever posted it: a commit status (Jenkins) or a check run (Actions).
-      Check = Struct.new(:context, :state, :started, :at, :url)
+      # state pending is `queued` (waiting for a runner or for the jobs it needs) or running; `started` = since
+      # when it has been pending (a queued one: since it was queued)
+      Check = Struct.new(:context, :state, :started, :at, :url, :queued, :unrecognised)
 
       # The commit's CI, judged on the repo's REQUIRED contexts only (the projects' ci_required; every other check is
-      # informational, named in `detail` when it fails): a required one pending → pending, or `stuck` once it has been
-      # pending longer than ci.max_pending_minutes (finished_at = the moment it became stuck: one gate ping per stuck
-      # build); one not reported → nochecks; all finished → failure when any failed, else success. `builds` = the
-      # required checks' build URLs (a handoff's ci_url must be one of them). A repo with no required contexts → refused.
+      # informational, named in `detail` when it fails). A required check that is unfinished, or not reported while another
+      # check of its workflow (context prefix `<workflow> / `; no prefix: any check on the commit) is unfinished (Gitea posts
+      # nothing for a job behind `needs` for a while), means "not finished":
+      #   stuck    a RUNNING required check — or, when a required one is queued or not reported, a running check of its
+      #            workflow (context prefix `<workflow> / `; no prefix: any running check on the commit) — pending longer than
+      #            ci.max_pending_minutes (finished_at = the moment it became stuck: one gate ping per stuck build). Queued
+      #            time never counts.
+      #   pending  one of them runs (detail "running: …")
+      #   queued   none runs: they wait for a runner or for the jobs they need (detail "queued since <UTC>: …"); finished_at nil
+      # A required one not reported with no unfinished check of its workflow (an unrelated workflow's job says nothing about
+      # it) → nochecks; all finished → failure when any failed,
+      # else success. `builds` = the required checks' build URLs, plus — for a required one not reported yet — the
+      # unfinished checks' URLs of its workflow (a handoff's ci_url must be one of them). A repo with no required contexts →
+      # refused.
       def checks(repo, sha)
         required = required_for(repo)
 
@@ -881,11 +943,13 @@ module Busyyaks
         req = all.select { |c| required.include?(c.context) }
         failing = (all - req).select { |c| c.state == "failure" }.map(&:context)
         note = failing.any? ? "; #{PrStates::INFORMATIONAL_NOTE}#{failing.uniq.join(', ')}" : ""
-        out = { builds: JSON.generate(req.filter_map(&:url).uniq) }
-        running = req.select { |c| c.state == "pending" }
-        return out.merge(pending(running, note)) if running.any?
-
         missing = required - req.map(&:context)
+        unfinished = all.select { |c| c.state == "pending" }
+        out = { builds: JSON.generate(builds(req, missing, unfinished)) }
+        if req.any? { _1.state == "pending" } || missing.any? { siblings(_1, unfinished).any? }
+          return out.merge(unfinished(req, missing, unfinished, note))
+        end
+
         if missing.any?
           return out.merge(state: "nochecks", finished_at: nil,
                            detail: "required #{missing.join(', ')} not reported on #{sha[0, 7]}#{note}")
@@ -909,17 +973,53 @@ module Busyyaks
         @required.checks(repo)
       end
 
-      def pending(checks, note)
-        max = @ci.max_pending_seconds
-        stuck = checks.select { |c| c.started && @clock.call - c.started > max }
-        if stuck.any?
-          since = stuck.map(&:started).min
-          return { state: "stuck", finished_at: since + max,
-                   detail: "#{stuck.map(&:context).uniq.join(', ')} pending since #{Time.at(since).utc.iso8601}, over " \
-                           "ci.max_pending_minutes #{@ci.max_pending_minutes}#{note}", }
+      # the workflow a context belongs to (Gitea Actions `<workflow> / <job>`), nil for any other context
+      def workflow_of(context) = context.include?(" / ") ? context.split(" / ", 2).first : nil
+
+      # the unfinished checks that stand for a required context `context` not running itself: those of its workflow, or —
+      # a context with no workflow — any other unfinished check on the commit
+      def siblings(context, unfinished)
+        wf = workflow_of(context)
+        unfinished.select { |c| c.context != context && (wf.nil? || workflow_of(c.context) == wf) }
+      end
+
+      def builds(req, missing, unfinished)
+        own = req.filter_map(&:url)
+        waiting = missing.flat_map { |m| workflow_of(m) ? siblings(m, unfinished) : [] }.filter_map(&:url)
+        (own + waiting).uniq
+      end
+
+      # The verdict while a required check is unfinished or not reported beside an unfinished one (see `checks`).
+      def unfinished(req, missing, unfinished, note)
+        waiting = req.select { |c| c.state == "pending" }
+        stands = waiting + missing.flat_map { |m| siblings(m, unfinished) } +
+                 waiting.select(&:queued).flat_map { |c| siblings(c.context, unfinished) }
+        # a pending Actions status whose text Gitea never writes: unfinished, and said
+        note += stands.uniq.select(&:unrecognised).map { "; #{_1.context}: #{_1.unrecognised}" }.join
+        running = (waiting.reject(&:queued) + stands.reject(&:queued)).uniq
+        stuck = running.select { |c| c.started && @clock.call - c.started > @ci.max_pending_seconds }
+        return stuck_verdict(stuck, note) if stuck.any?
+        if running.any?
+          return { state: "pending", finished_at: nil, detail: "running: #{running.map(&:context).uniq.join(', ')}#{note}" }
         end
 
-        { state: "pending", finished_at: nil, detail: "running: #{checks.map(&:context).uniq.join(', ')}#{note}" }
+        unreported = missing.select { siblings(_1, unfinished).any? }
+        queued_verdict(waiting.select(&:queued) + stands.select(&:queued), unreported, note)
+      end
+
+      def stuck_verdict(stuck, note)
+        max = @ci.max_pending_seconds
+        since = stuck.map(&:started).min
+        { state: "stuck", finished_at: since + max,
+          detail: "#{stuck.map(&:context).uniq.join(', ')} pending since #{Time.at(since).utc.iso8601}, over " \
+                  "ci.max_pending_minutes #{@ci.max_pending_minutes}#{note}", }
+      end
+
+      def queued_verdict(queued, missing, note)
+        since = queued.filter_map(&:started).min
+        what = (queued.map(&:context) + missing).uniq.join(", ")
+        { state: "queued", finished_at: nil,
+          detail: "queued#{" since #{Time.at(since).utc.iso8601}" if since}: #{what}#{note}", }
       end
 
       # The combined status (Jenkins posts these: the latest status per context; created_at = when that state was posted).
@@ -930,7 +1030,8 @@ module Busyyaks
                   when "failure", "error" then "failure"
                   else raise GithubNetwork::Error, "#{repo} #{sha[0, 7]}: status #{s['context']} is #{s['state'].inspect}"
                   end
-          Check.new(s["context"], state, time(s["created_at"]), time(s["updated_at"]), s["target_url"])
+          Check.new(s["context"], state, time(s["created_at"]), time(s["updated_at"]), s["target_url"],
+                    state == "pending" && s["queued"] == true, s["unrecognised"])
         end
       end
 
@@ -950,8 +1051,17 @@ module Busyyaks
                   else "success"
                   end
           started = time(r["started_at"]) || (state == "pending" ? [queued_at(repo, r), first_seen(repo, r)].max : nil)
-          Check.new(r["name"], state, started, time(r["completed_at"]), r["details_url"])
+          Check.new(r["name"], state, started, time(r["completed_at"]), r["details_url"], queued_run?(repo, r, state))
         end
+      end
+
+      # an unfinished run is queued or in_progress; any other status is not guessed
+      def queued_run?(repo, run, state)
+        return false unless state == "pending"
+        return true if QUEUED_RUNS.include?(run["status"])
+        return false if run["status"] == "in_progress"
+
+        raise GithubNetwork::Error, "#{repo}: check run #{run['name']} has status #{run['status'].inspect}"
       end
 
       # When a poll first saw this run pending (gh_pages `ci:seen:<repo>:<run id>`, items = that time). Every sighting

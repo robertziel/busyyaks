@@ -105,8 +105,9 @@ github_bots: null
 #   reviewer: { app_id: 100002, slug: acme-busyyaks-reviewer, private_key: /path/to/reviewer.pem,
 #               column: review, type: gh-reviewer }
 # ci:            how the github service reads a card's PR checks for the approval gate (docs/DEPLOY.md § CI checks).
-#                max_pending_minutes: 1..1440 — a required check pending longer than this (since it was posted / started)
+#                max_pending_minutes: 1..1440 — a required check RUNNING longer than this (since it was posted / started)
 #                  is `stuck`: the gate says so and pings the card's owner once, instead of "CI is still running" forever.
+#                  Time queued (waiting for a runner or for the jobs it needs) never counts: that CI is `queued`.
 #                Which checks gate a repo is not here: each project's `ci_required` in its .busyyaks/workflow.yml
 #                (or the board's Workflow editor → Required CI checks) names them per repo — owner/name on github.com,
 #                host/owner/name on a connected Gitea. The old `ci.required` key is refused at boot.

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
+require "json"
 require "time"
+require_relative "../../vendor/agents_kanban/ruby/lib/agents_kanban/card_links"
 require_relative "github_network"
 require_relative "github"
 require_relative "github_hook"
@@ -219,12 +221,8 @@ module Busyyaks
         table.where(id: row[:id]).update(requested_at: now, checked_at: nil, error: nil)
         return [:unread]
       end
-      fresh = !row[:error] && row[:checked_at] && now - row[:checked_at] <= stale_after
-      if now - row[:requested_at] > wanted_for && !fresh
-        table.where(id: row[:id]).update(requested_at: now, checked_at: nil, error: nil)
-        return [:unread]
-      end
-      table.where(id: row[:id]).update(requested_at: now)
+      return [:unread] if renew(table, row, now: now, wanted_for: wanted_for, stale_after: stale_after)
+
       return [:error, "GitHub check poll for #{repo} #{ref} failed: #{row[:error]}"] if row[:error]
       if row[:checked_at].nil?
         waited = now - row[:requested_at]
@@ -237,6 +235,32 @@ module Busyyaks
       return [:error, "GitHub check status for #{repo} #{ref} is #{age}s old (github service stopped?)"] if age > stale_after
 
       [:row, row]
+    end
+
+    # Marks a poll row wanted now. A row last asked longer ago than wanted_for fell out of the github service's window: its old
+    # answer is dropped and it is asked afresh (checked_at + error cleared) — unless that answer is itself fresh (read within
+    # stale_after, no error). → true when it was asked afresh.
+    def renew(table, row, now:, wanted_for:, stale_after:)
+      fresh = !row[:error] && row[:checked_at] && now - row[:checked_at] <= stale_after
+      if now - row[:requested_at] > wanted_for && !fresh
+        table.where(id: row[:id]).update(requested_at: now, checked_at: nil, error: nil)
+        return true
+      end
+      table.where(id: row[:id]).update(requested_at: now)
+      false
+    end
+
+    # Keeps repo / ref's poll row polled without reading it (the PR watch: an open PR's checks stay read, so the
+    # first handoff of a card finds them) — the same window rules as ci_read, none of its answers. A request nobody has
+    # answered yet keeps its time while it is in the window: renewed on every pass it would read "not read yet" for good,
+    # and never say that the github service is not polling.
+    def ci_want(db, repo, ref, now:, wanted_for:, stale_after:)
+      table = db[:gh_pr_checks]
+      row = table.where(repo: repo, ref: ref).first
+      return if row && row[:checked_at].nil? && !row[:error] && now - row[:requested_at] <= wanted_for
+
+      row ? renew(table, row, now: now, wanted_for: wanted_for, stale_after: stale_after) : ask(table, nil, repo, ref, now)
+      nil
     end
 
     # the poll row of repo / ref, marked wanted now (inserted when there is none)
@@ -322,7 +346,7 @@ module Busyyaks
         return { state: "unread" } if kind == :unread
         return { error: got } if kind == :error
 
-        { state: got[:state], detail: got[:detail], head: got[:head], checked_at: got[:checked_at] }
+        { state: got[:state], detail: got[:detail], head: got[:head], checked_at: got[:checked_at], builds: got[:builds] }
       end
 
       private
@@ -528,7 +552,8 @@ module Busyyaks
       }.freeze
       # an open PR's CI (Reader#checks, the gates' read: required contexts only) → its tag; a state not listed is
       # tagged as it is ("checks: <state>"), never coerced
-      CHECK_TAGS = { "success" => ["checks passed", "ok"], "pending" => ["checks running", "muted"],
+      CHECK_TAGS = { "success" => ["checks passed", "ok"], "pending" => ["checks running", "info"],
+                     "queued" => ["checks queued", "muted"],
                      "failure" => ["checks failed", "bad"], "stuck" => ["checks stuck", "bad"],
                      "nochecks" => ["checks not reported", "warn"], "unread" => ["checks: not read yet", "muted"], }.freeze
       # the CI poller's note on a required-green head whose informational check failed (CiChecks::Poller#checks)
@@ -553,7 +578,9 @@ module Busyyaks
         return out unless project
 
         enrolled = project[:local_mode] ? true : false
-        out += rows(card, project, enrolled)
+        # the card's own ci_url link: its run is shown once
+        shown = out.select { |l| l[:kind] == "ci" }.map { |l| run_of(l[:url]) }
+        out += rows(card, project, enrolled, shown)
         return out unless project[:local_error]
 
         # an enrolment the scanner could not read (or that names no local mode at all) is said, linked to the project
@@ -567,14 +594,15 @@ module Busyyaks
       def row(label, value) = { label: label, value: value.to_s }
       def at(epoch) = Time.at(epoch).strftime("%Y-%m-%d %H:%M:%S %Z")
 
-      def rows(card, project, enrolled)
+      def rows(card, project, enrolled, shown)
         prs = PrStates.assigned(card)
         rows = enrolled ? [project] + @enrolled.call : []
         live = prs.sort_by.with_index { |p, i| [ROLE_ORDER.index(p[:role]) || ROLE_ORDER.size, i] }.map do |p|
           want, why = want_base(rows, enrolled, p, card)
           flagged(p, enrolled, @reader.lookup(p[:repo], "pr:#{p[:number]}"), want_base: want, why: why)
         end
-        live + PrStates.removed(card).map { |p| removed_row(p) }
+        builds = live.flat_map(&:last).reject { |l| shown.include?(run_of(l[:url])) }.uniq { |l| l[:url] }
+        live.map(&:first) + builds + PrStates.removed(card).map { |p| removed_row(p) }
       rescue PrStates::Invalid => e
         [{ kind: "pr", label: "PRs", url: "/projects/#{project[:slug]}", tags: [tag("unknown", "warn")],
            detail: [row("Why", e.message)], }]
@@ -621,7 +649,12 @@ module Busyyaks
         detail << row("Assigned", assigned.empty? ? "not recorded" : assigned.join(" · "))
         detail << row("Why", st[:error]) if st[:error]
         pr_flags(st, want_base, why, tags, detail) unless st[:error]
-        ci_flags(@reader.checks(pr[:repo], pr[:number]), st, tags, detail) if !st[:error] && CI_STATES.include?(st[:state])
+        builds = []
+        if !st[:error] && CI_STATES.include?(st[:state])
+          ci = @reader.checks(pr[:repo], pr[:number])
+          ci_flags(ci, st, tags, detail, RepoId.label_of(pr[:repo]))
+          builds = build_links(pr, ci, st)
+        end
         detail << row("Why closed", st[:reason]) if st[:reason]
         # an absolute time: a relative "Ns ago" changed the card JSON on every request, so the card dialog's rev poll
         # refetched the whole card every 3 s
@@ -630,9 +663,35 @@ module Busyyaks
         # unassign: the rail offers the operator's unassign on it (an assigned PR; the config / error rows are not)
         # preview: the rail opens the PR in the page, the same rows; provider: the host of the repo id (RepoId); by: who
         # assigned it, the row's face — card 735
-        { kind: "pr", label: "##{pr[:number]} #{pr[:repo].split('/').last}", url: pr[:url], group: role, tags: tags,
-          detail: detail.compact, unassign: true, preview: true, state: SHOWN.fetch(state),
-          title: st[:title], provider: RepoId.provider_of(pr[:repo]), by: pr[:by], }.compact
+        link = { kind: "pr", label: "##{pr[:number]} #{pr[:repo].split('/').last}", url: pr[:url], group: role, tags: tags,
+                 detail: detail.compact, unassign: true, preview: true, state: SHOWN.fetch(state),
+                 title: st[:title], provider: RepoId.provider_of(pr[:repo]), by: pr[:by], }.compact
+        [link, builds]
+      end
+
+      # the build URLs of the PR's required checks (the CI poller's `builds`) as the links rail's CI rows, under
+      # the PR's own name. None while the CI read is unread, failed, or was made on another head than the PR's: those
+      # builds are not this head's. The state stays on the PR row — it is the PR's, not one build's.
+      def build_links(pr, ci, st)
+        return [] if ci[:error] || ci[:builds].nil? || %w[unread merged closed none].include?(ci[:state])
+        return [] if st[:head] && ci[:head] && st[:head] != ci[:head]
+
+        urls = JSON.parse(ci[:builds]).grep(%r{\Ahttps?://[^\s/]}i).map { |u| run_of(u) }.uniq
+        urls.map do |url|
+          { kind: "ci", label: run_label(url), url: url, group: "##{pr[:number]} #{pr[:repo].split('/').last}" }
+        end
+      end
+
+      ACTIONS_JOB = %r{\A(?<run>https?://[^?#\s]+?/actions/runs/(?<id>\d+))/jobs?/\d+}
+      private_constant :ACTIONS_JOB
+
+      # An Actions job URL (Gitea `<base>/actions/runs/<run>/jobs/<n>`, GitHub `…/job/<n>`) is its RUN's URL — one link per
+      # run, however many jobs it has; any other URL is itself.
+      def run_of(url) = url.to_s[ACTIONS_JOB, :run] || url.to_s
+
+      def run_label(url)
+        id = url[%r{/actions/runs/(\d+)\z}, 1]
+        id ? "Actions run #{id}" : AgentsKanban::CardLinks.ci_label(url)
       end
 
       # base · mergeability · auto-merge of a read PR → tags + hover rows. The base is shown on every read PR;
@@ -663,7 +722,7 @@ module Busyyaks
       # GitHub's REST pull has no review decision, so `blocked` alone cannot say which rule blocks; with the ci_required
       # checks read green the hover says so — GitHub's own required list may differ from ci_required, so a check outside
       # it is still named as a possible cause
-      def ci_flags(ci, st, tags, detail)
+      def ci_flags(ci, st, tags, detail, host)
         if ci[:error]
           tags << tag("checks: unknown", "warn")
           detail << row("Checks", ci[:error])
@@ -690,7 +749,7 @@ module Busyyaks
         tags << tag("informational check failed", "warn") if ci[:state] == "success" && ci[:detail]&.match?(INFORMATIONAL_RED)
         head = ci[:head] ? " · head #{ci[:head][0, 7]}" : ""
         detail << row("Checks", "#{ci[:detail] || ci[:state]}#{head}")
-        detail << row("Checks read", "#{at(ci[:checked_at])} (GitHub, ci_required checks)")
+        detail << row("Checks read", "#{at(ci[:checked_at])} (#{host}, ci_required checks)")
         return unless st[:merge_state] == "blocked" && ci[:state] == "success"
 
         detail << row("Blocked by", "ci_required checks green — GitHub's block is another rule: a review, a ruleset, " \
