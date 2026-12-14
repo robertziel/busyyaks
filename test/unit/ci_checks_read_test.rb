@@ -161,6 +161,27 @@ class CiChecksReadTest < Minitest::Test
     assert_equal "operator", @kb.card(@id)[:approved_by]
   end
 
+  # a handoff is taken while the head's CI is QUEUED (waiting for a runner), as it is while it runs: the card waits
+  # in the gate held with the queued wording, the head pinned; an Approve is refused with the same words. Never "stuck".
+  def test_a_handoff_on_a_queued_ci_is_taken_and_the_approve_is_refused_with_the_queued_wording
+    @http.pulls = [PR]
+    @http.runs = [{ "id" => 1, "status" => "queued", "started_at" => finish_at(@now - 120), "completed_at" => nil }]
+    @port.pr_checks(@card)
+    @poller.run
+    hand_off(CI_URL)
+    card = @kb.card(@id)
+    words = "CI queued since #{Time.at(@now - 120).utc.strftime('%H:%M')} UTC · PR #112"
+    assert_equal [CI_URL, words, "abc"], [card[:ci_url], @kb.gate_hold(card, @kb.board_of("o-r")), card[:gate_head]]
+    e = assert_raises(AgentsKanban::Invalid) { @kb.approve(@id, by: "operator") }
+    assert_includes e.message, words
+    @http.runs = [{ "id" => 1, "status" => "completed", "conclusion" => "success", "started_at" => finish_at(@now),
+                    "completed_at" => finish_at(@now), }]
+    @now += 60
+    @poller.run
+    @kb.approve(@id, by: "operator")
+    assert_equal "operator", @kb.card(@id)[:approved_by]
+  end
+
   # Local: Deploy check: the handoff's ci_url is the build of the merge commit on the working branch (jenkins/ci on
   # local, e.g. .../job/local/23/) — or, when Jenkins coalesced it, of the branch head that contains it
   def test_a_deploy_check_handoff_passes_with_the_merge_commits_build
@@ -189,36 +210,60 @@ class CiChecksReadTest < Minitest::Test
     assert_equal "success", @port.approval_checks(card, deploy)[:state], "the Approve: the head's CI, any build"
   end
 
-  # a queued check run has no started_at (and no check run has a created_at): its pending time counts from the later of
-  # its check suite's created_at and the first poll that saw THIS run (by id) pending. A re-run reuses the old suite, so
-  # one queued hours after the push is not stuck at once; a run queued forever is stuck max_pending_minutes after first
-  # sight
-  def test_a_queued_check_run_without_a_start_becomes_stuck_from_its_suite
+  # (was: queued stuck from its suite). A queued check run has no started_at (and no check run has a created_at):
+  # it is QUEUED since the later of its check suite's created_at and the first poll that saw THIS run (by id) — a re-run
+  # reuses the old suite, so one queued hours after the push is queued since it appeared. Queue time never makes it stuck;
+  # once it runs, the stuck clock counts from its start.
+  def test_a_queued_check_run_without_a_start_is_queued_since_its_suite_and_never_stuck
     @http.pulls = [PR]
     @http.suites[77] = { "id" => 77, "created_at" => finish_at(@now - (5 * 3600)) } # the push, 5 h ago
-    queued = ->(id) {
- [{ "id" => id, "status" => "queued", "started_at" => nil, "completed_at" => nil, "check_suite" => { "id" => 77 } }] }
-    @http.runs = queued.call(501) # a re-run, queued now in the old suite
+    @http.runs = queued_run(501) # a re-run, queued now in the old suite
     seen = @now
-    poll = lambda do |seconds|
-      @now += seconds
-      @port.pr_checks(@card)
-      @poller.run
-      @port.pr_checks(@card)
-    end
-    poll.call(0)
-    assert_equal "pending", poll.call(0)[:state], "the suite is 5 h old, the run was first seen now"
+    poll_pr(0)
+    got = poll_pr(0)
+    assert_equal ["pending", true], got.values_at(:state, :queued), "queued, told to the engine as pending"
+    assert_equal "queued since #{finish_at(seen)}: jenkins/ci", @conn[:gh_pr_checks].get(:detail), "the suite is 5 h old"
     assert(@http.requests.any? { |u| u.end_with?("/repos/o/r/check-suites/77") })
-    59.times { poll.call(60) } # 59 min after first sight, polled every minute
-    assert_equal "pending", poll.call(0)[:state]
-    got = poll.call(120)
-    assert_equal ["stuck", seen + 3600], got.values_at(:state, :finished_at), "61 min after first sight"
-    @http.runs = queued.call(502) # re-run again: a new run id, a new clock
-    assert_equal "pending", poll.call(60)[:state]
+    179.times { poll_pr(60) } # 3 h queued, polled every minute
+    got = poll_pr(0)
+    assert_equal ["queued", nil], [@conn[:gh_pr_checks].get(:state), got[:finished_at]], "3 h queued is not stuck"
+    @http.runs = queued_run(502) # re-run again: a new run id, queued since it was first seen
+    poll_pr(60)
+    assert_equal "queued since #{finish_at(@now)}: jenkins/ci", @conn[:gh_pr_checks].get(:detail)
+  end
+
+  # once it runs, the stuck clock counts from its start, not from the queue; a suite with no time is refused
+  def test_a_queued_check_run_that_starts_is_stuck_only_from_its_start
+    @http.pulls = [PR]
+    @http.suites[77] = { "id" => 77, "created_at" => finish_at(@now - (5 * 3600)) }
+    @http.runs = queued_run(502)
+    poll_pr(0)
+    @http.runs = [{ "id" => 502, "status" => "in_progress", "started_at" => finish_at(@now), "completed_at" => nil,
+                    "check_suite" => { "id" => 77 }, }]
+    started = @now
+    assert_equal "pending", poll_pr(0)[:state]
+    assert_equal "running: jenkins/ci", @conn[:gh_pr_checks].get(:detail)
+    58.times { poll_pr(60) }
+    assert_equal "pending", poll_pr(0)[:state], "58 min after its start"
+    3.times { poll_pr(60) }
+    assert_equal ["stuck", started + 3600], poll_pr(0).values_at(:state, :finished_at), "61 min after its start"
 
     @http.suites[77] = { "id" => 77 }
-    e = assert_raises(CK::Unavailable) { poll.call(60) }
+    @http.runs = queued_run(503)
+    e = assert_raises(CK::Unavailable) { poll_pr(60) }
     assert_match(/check suite 77 of jenkins\/ci has no created_at/, e.message)
+  end
+
+  def queued_run(id)
+    [{ "id" => id, "status" => "queued", "started_at" => nil, "completed_at" => nil, "check_suite" => { "id" => 77 } }]
+  end
+
+  # `seconds` later: the watch asks, the github service polls, the gate reads
+  def poll_pr(seconds)
+    @now += seconds
+    @port.pr_checks(@card)
+    @poller.run
+    @port.pr_checks(@card)
   end
 
   # a finished required check GitHub gives no completion time: refused on its row, never assumed

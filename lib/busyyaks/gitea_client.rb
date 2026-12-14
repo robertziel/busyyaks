@@ -26,7 +26,17 @@ module Busyyaks
   #                                            pending|running → pending, failure|error|warning → failure (a warning is not
   #                                            green); any other value RAISES. A `skipped` job ran nothing: it says nothing,
   #                                            never success. A Gitea Actions context `<workflow> / <job> (<event>)` is read
-  #                                            as `<workflow> / <job>`
+  #                                            as `<workflow> / <job>`. Gitea reports a queued and a running Actions job both as
+  #                                            `pending`; only the description tells them apart (read off Gitea's
+  #                                            services/actions/commit_status.go): "Waiting to run" (waiting for a runner),
+  #                                            "Waiting for needed jobs" (behind `needs`) and "Blocked by required conditions"
+  #                                            (older Gitea: the same wait) are QUEUED; "In progress" and "Canceling" run.
+  #                                            The status then carries `queued: true` — only for a pending status of an Actions
+  #                                            context with one of those texts. Any other description on a pending Actions
+  #                                            context (an empty one too) is still pending, never green and never queued, but
+  #                                            the status carries `unrecognised: 'state text not recognised: "<text>"'` (text
+  #                                            cut to 80 characters). Any other CI (jenkins/ci) is `queued: false`: running,
+  #                                            as before. Never guessed.
   #   /repos/o/r/commits/SHA/check-runs?…      none: Gitea has no check runs (Actions report as commit statuses), so the
   #                                            answer is an empty list WITHOUT a request — the source does not exist here
   #   /repos/o/r/issues/N/events?…             GET .../issues/N/timeline    close → closed, reopen → reopened, delete_branch →
@@ -48,6 +58,11 @@ module Busyyaks
     STATUS = { "success" => "success", "pending" => "pending", "running" => "pending", "failure" => "failure",
                "error" => "failure", "warning" => "failure", }.freeze
     SKIPPED = "skipped"
+    # Gitea's own descriptions of an Actions job that has not started (services/actions/commit_status.go)
+    QUEUED_TEXTS = ["Waiting to run", "Waiting for needed jobs", "Blocked by required conditions"].freeze
+    RUNNING_TEXTS = ["In progress", "Canceling"].freeze # the others Gitea writes on a pending Actions status
+    NOTE_TEXT_MAX = 80
+    UNRECOGNISED = "state text not recognised: "
     EVENTS = { "close" => "closed", "reopen" => "reopened", "delete_branch" => "head_ref_deleted" }.freeze
     FILE_STATUS = { "deleted" => "removed" }.freeze
 
@@ -261,7 +276,24 @@ module Busyyaks
       state = STATUS[s["status"]] or
         raise GithubNetwork::Error, "Gitea #{m[:repo]} #{m[:sha][0, 7]}: status #{s['context']} is #{s['status'].inspect}"
       { "context" => context_of(s["context"]), "state" => state, "created_at" => s["created_at"],
-        "updated_at" => s["updated_at"], "target_url" => build_url(s["target_url"]), }
+        "updated_at" => s["updated_at"], "target_url" => build_url(s["target_url"]), "queued" => queued?(s, state),
+        "unrecognised" => unrecognised(s, state), }.compact
+    end
+
+    # a pending Actions status whose description is none of Gitea's own (QUEUED_TEXTS, RUNNING_TEXTS, empty included): still
+    # unfinished, but said — never read as running by guess
+    def unrecognised(status, state)
+      return unless state == "pending" && ACTIONS_CONTEXT.match?(status["context"].to_s)
+
+      text = status["description"].to_s
+      return if QUEUED_TEXTS.include?(text) || RUNNING_TEXTS.include?(text)
+
+      "#{UNRECOGNISED}#{text[0, NOTE_TEXT_MAX].inspect}"
+    end
+
+    # a pending status of a Gitea Actions job that has not started: only Gitea's own waiting texts say so
+    def queued?(status, state)
+      state == "pending" && ACTIONS_CONTEXT.match?(status["context"].to_s) && QUEUED_TEXTS.include?(status["description"])
     end
 
     # Gitea Actions statuses carry a path (`/o/r/actions/runs/360/jobs/1`), other CI an absolute URL. A path is the build's

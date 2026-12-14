@@ -84,6 +84,46 @@ class CiChecksPollTest < Minitest::Test
     end
   end
 
+  # a check run that has not started is QUEUED (queued · waiting · requested · pending), in_progress runs; a status
+  # nobody knows is refused on its row. A required check not reported while another one waits / runs is not "not reported".
+  def test_queued_and_running_check_runs_are_told_apart
+    @http.pulls = [PR]
+    @port.pr_checks(@card)
+    run = ->(status, name = "jenkins/ci") {
+      { "id" => 7, "name" => name, "status" => status, "started_at" => finish_at(@now - 90), "completed_at" => nil }
+    }
+    read = lambda do |*runs|
+      @http.runs = runs
+      @now += 1
+      @poller.run
+      @conn[:gh_pr_checks].where(ref: "pr:112").get(:state)
+    end
+    %w[queued waiting requested pending].each { |status| assert_equal "queued", read.(run.(status)), status }
+    assert_equal "queued since #{finish_at(@now - 91)}: jenkins/ci", @conn[:gh_pr_checks].get(:detail)
+    assert_equal "pending", read.(run.("in_progress"))
+    # the required check is not reported yet; another one on the commit waits, or runs
+    assert_equal "queued", read.(run.("queued", "lint"))
+    assert_equal "queued since #{finish_at(@now - 91)}: lint, jenkins/ci", @conn[:gh_pr_checks].get(:detail)
+    assert_equal "pending", read.(run.("in_progress", "lint"))
+    assert_equal "running: lint", @conn[:gh_pr_checks].get(:detail)
+    done = run.("completed", "lint").merge("conclusion" => "success", "completed_at" => finish_at(@now))
+    assert_equal "nochecks", read.(done)
+    @http.runs = [run.("surprise")]
+    @poller.run
+    assert_match(/o\/r: check run jenkins\/ci has status "surprise"/, @conn[:gh_pr_checks].get(:error))
+  end
+
+  # a required check that was never reported says which one, with the head — the gate's reason
+  def test_a_required_check_not_reported_says_so_as_the_gates_reason
+    @http.pulls = [PR]
+    @http.runs = [{ "id" => 7, "name" => "lint", "status" => "completed", "conclusion" => "success",
+                    "started_at" => finish_at(@now - 90), "completed_at" => finish_at(@now - 30), }]
+    @port.pr_checks(@card)
+    @poller.run
+    got = @port.pr_checks(@card)
+    assert_equal ["nochecks", "PR #112: required jenkins/ci not reported on abc"], got.values_at(:state, :reason)
+  end
+
   # a request the github service stopped polling (older than wanted_for) is asked afresh — not
   # reported as "service stopped"; inside the window an old answer still is.
   def test_a_request_outside_the_poll_window_is_asked_again

@@ -40,6 +40,81 @@ class CiChecksPrWatchTest < Minitest::Test
     assert_match(/pr watch: card #{@id} PR closed without merging, owner pinged/, log.string)
   end
 
+  # the watch pass keeps an open PR's checks row asked, so the poller reads it before the card's first handoff
+  # asks (that handoff was answered "not read yet" and refused). A merged or closed PR's checks are no longer asked.
+  def test_the_watch_keeps_an_open_prs_checks_asked_and_a_merged_ones_not
+    @http.pulls = [PR]
+    @port.closed_prs(@card)
+    assert_equal 0, @conn[:gh_pr_checks].count, "the PR's state is not read yet: nothing to keep"
+    @states.run
+    @port.closed_prs(@card)
+    assert_equal [["o/r", "pr:112", @now, nil]], @conn[:gh_pr_checks].select_map(%i[repo ref requested_at checked_at])
+
+    @conn[:gh_pr_checks].update(requested_at: @now - 700, checked_at: @now - 700, error: "old")
+    @port.closed_prs(@card)
+    assert_equal [@now, nil, nil], @conn[:gh_pr_checks].select_map(%i[requested_at checked_at error]).first,
+                 "fell out of the poll window with no fresh answer: asked afresh, as a gate's read does"
+    @conn[:gh_pr_checks].update(requested_at: @now - 700, checked_at: @now - 10, error: nil)
+    @port.closed_prs(@card)
+    assert_equal [@now, @now - 10], @conn[:gh_pr_checks].select_map(%i[requested_at checked_at]).first,
+                 "a fresh answer is kept"
+
+    @conn[:gh_pr_checks].delete
+    @http.pulls = [MERGED]
+    @now += 1
+    @states.run
+    @port.closed_prs(@card)
+    assert_equal 0, @conn[:gh_pr_checks].count, "a merged PR's checks are not asked"
+  end
+
+  # a repo no project lists in ci_required is not asked by the watch (the poller could only store Unconfigured on
+  # every run); a repo that has it is
+  def test_the_watch_does_not_ask_the_checks_of_a_repo_without_ci_required
+    @http.pulls = [PR]
+    @port.closed_prs(@card)
+    @states.run
+    board = @conn[:boards].where(project_slug: "o-r")
+    kept = board.get(:ci_required)
+    board.update(ci_required: nil)
+    @port.closed_prs(@card)
+    assert_equal 0, @conn[:gh_pr_checks].count, "no ci_required: nothing asked"
+    board.update(ci_required: kept)
+    @port.closed_prs(@card)
+    assert_equal [["o/r", "pr:112"]], @conn[:gh_pr_checks].select_map(%i[repo ref])
+  end
+
+  # the watch never hides a github service that does not poll — a request it made that stays unanswered is said as
+  # such after stale_after, not "not read yet" for good
+  def test_the_watch_does_not_hide_a_github_service_that_is_not_polling
+    @http.pulls = [PR]
+    @port.closed_prs(@card)
+    @states.run
+    asked = @now
+    @port.closed_prs(@card)
+    10.times do
+      @now += 30
+      @states.run
+      @port.closed_prs(@card)
+    end
+    assert_equal asked, @conn[:gh_pr_checks].get(:requested_at)
+    e = assert_raises(CK::Unavailable) { @port.pr_checks(@card) }
+    assert_match(/was requested 300s ago and the github service has not polled it/, e.message)
+  end
+
+  # the first handoff of a card is no longer the first to ask — a watch pass and a poll came before it
+  def test_a_first_handoff_after_a_watch_pass_and_a_poll_is_not_refused_as_unread
+    @http.pulls = [PR]
+    @http.runs = [{ "id" => 1, "status" => "queued", "started_at" => finish_at(@now), "completed_at" => nil }]
+    n = AgentsKanban::Notifier.new(@kb, client: @launcher, ci: @port, clock: -> { @now }, grace: 60, log: StringIO.new)
+    n.watch # asks the PR's state
+    @states.run
+    n.watch # the PR is open: its checks are asked
+    @poller.run
+    hand_off(CI_URL)
+    assert_equal "CI queued since #{Time.at(@now).utc.strftime('%H:%M')} UTC · PR #112",
+                 @kb.gate_hold(@kb.card(@id), @kb.board_of("o-r"))
+  end
+
   # a failed read of the close's reason tells nothing yet and is said as the PR's error; the close is told once, with
   # its reason, when the next poll reads it — never an "unknown" pinned on the alarm by a transient failure
   def test_a_close_whose_reason_read_fails_is_said_as_an_error_then_told_once_with_the_reason

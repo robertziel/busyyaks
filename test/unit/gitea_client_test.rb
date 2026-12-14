@@ -330,6 +330,47 @@ class GiteaClientTest < Minitest::Test
     { "context" => context, "status" => state, "created_at" => at, "updated_at" => at, "target_url" => "https://ci/#{n}" }
   end
 
+  # Gitea reports a queued and a running Actions job both as `pending`; only Gitea's own description tells them
+  # apart (services/actions/commit_status.go). Nothing else is guessed: another text, another CI, or a state that is not
+  # pending is not queued.
+  def test_a_pending_actions_status_is_queued_only_by_giteas_own_waiting_texts
+    path = "/repos/acme/w/commits/#{SHA}/status"
+    cases = [["ci / ci (pull_request)", "pending", "Waiting to run", true],
+             ["ci / ci (pull_request)", "pending", "Waiting for needed jobs", true],
+             ["ci / ci (pull_request)", "pending", "Blocked by required conditions", true],
+             ["ci / ci (pull_request)", "pending", "In progress", false],
+             ["ci / ci (pull_request)", "pending", "Canceling", false],
+             ["ci / ci (pull_request)", "pending", "Something new", false],
+             ["ci / ci (pull_request)", "pending", nil, false],
+             ["ci / ci (pull_request)", "success", "Waiting to run", false],
+             ["jenkins/ci", "pending", "Waiting to run", false],]
+    cases.each do |context, state, description, want|
+      @gitea.set_statuses(path, [gitea_status(context, state, 0).merge("description" => description)])
+      got = @client.get("#{path}?per_page=100&page=1").body["statuses"].first
+      assert_equal want, got["queued"], [context, state, description].inspect
+    end
+  end
+
+  # a pending Actions status whose text is none of Gitea's (waiting or running) says so; the others say nothing
+  def test_a_pending_actions_status_with_an_unknown_text_is_said_and_the_known_ones_are_not
+    path = "/repos/acme/w/commits/#{SHA}/status"
+    cases = [["ci / ci (pull_request)", "pending", "Something new", "state text not recognised: \"Something new\""],
+             ["ci / ci (pull_request)", "pending", "", "state text not recognised: \"\""],
+             ["ci / ci (pull_request)", "pending", nil, "state text not recognised: \"\""],
+             ["ci / ci (pull_request)", "pending", "y" * 100, "state text not recognised: #{('y' * 80).inspect}"],
+             ["ci / ci (pull_request)", "pending", "In progress", nil],
+             ["ci / ci (pull_request)", "pending", "Canceling", nil],
+             ["ci / ci (pull_request)", "pending", "Waiting to run", nil],
+             ["ci / ci (pull_request)", "success", "Something new", nil],
+             ["jenkins/ci", "pending", "Something new", nil],]
+    cases.each do |context, state, description, want|
+      @gitea.set_statuses(path, [gitea_status(context, state, 0).merge("description" => description)])
+      got = @client.get("#{path}?per_page=100&page=1").body["statuses"].first
+      msg = [context, state, description].inspect
+      want ? assert_equal(want, got["unrecognised"], msg) : assert_nil(got["unrecognised"], msg)
+    end
+  end
+
   def test_check_runs_are_an_empty_list_without_a_request
     before = @gitea.requests.size
     body = @client.get("/repos/acme/w/commits/#{SHA}/check-runs?per_page=100&page=1").body

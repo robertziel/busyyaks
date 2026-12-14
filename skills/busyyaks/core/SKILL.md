@@ -24,7 +24,11 @@ this deployment provides one.
 - A question, a choice or a go-ahead about a card → `kanban_ask(id, question, author, options?)` on that card, then
   END the turn. The card keeps its column, is flagged needs_operator and refuses agent moves until the answer.
   Never ask only in chat (nobody reads it); never move a card to ask.
-- Waiting on CI, an API or anyone outside the board → `kanban_block(id, reason, url)`; `kanban_unblock` when it clears.
+- Waiting on an API or anyone outside the board → `kanban_block(id, reason, url)`; `kanban_unblock` when it clears. A CI
+  queued or running is no block, however long: hours in the queue are normal when the runners are busy. `kanban_handoff`
+  (the gate holds the card until green), keep the Monitor armed, do the next independent step; no `kanban_block`,
+  `kanban_ask`, re-run or cancel for the waiting time alone. Block only on evidence the runner is down (Gitea or GitHub
+  reports it offline). "Not read yet" → hand off again in a minute.
 - Never poll the board or a card (no sleep / re-read loops): comments, moves and answers arrive as pings. End the
   turn and wait.
 - A card whose `kanban_card` shows `acknowledged` = the operator knows it waits: never remind them of that wait, by
