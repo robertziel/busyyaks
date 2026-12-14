@@ -27,6 +27,8 @@ this deployment provides one.
 - Waiting on CI, an API or anyone outside the board → `kanban_block(id, reason, url)`; `kanban_unblock` when it clears.
 - Never poll the board or a card (no sleep / re-read loops): comments, moves and answers arrive as pings. End the
   turn and wait.
+- A card whose `kanban_card` shows `acknowledged` = the operator knows it waits: never remind them of that wait, by
+  comment, `kanban_ask` or chat. Write only when something new happens (a finding, red CI, a conflict, a real question).
 - Work runs concurrently, never idle-waiting: the only serial points are push → CI → merge and the operator's
   gates (your agent type's section below: lead = Orchestration, worker = Concurrency).
 - Never end a turn "waiting for X" unless a watcher for X is armed (a `Monitor` until-loop, e.g. on

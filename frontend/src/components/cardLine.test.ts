@@ -11,6 +11,7 @@ const c = (
   gate_hold: string | null = null,
   blocked_external: string | null = null,
   approved_carried_on = false,
+  acknowledged = false,
 ) => ({
   id,
   slug: "p",
@@ -20,6 +21,7 @@ const c = (
   gate_hold,
   blocked_external,
   approved_carried_on,
+  acknowledged,
   path: "/",
 });
 
@@ -46,7 +48,7 @@ describe("cardLine", () => {
   it("no cards is said; a card already on the why line is not repeated", () => {
     expect(cardLine(s({}))).toBe("no cards");
     expect(cardLine(s({ cards_known: false }))).toBe("not registered: cards unknown");
-    const r = { id: 9, slug: "p", title: "t", pr_url: null, path: "/" };
+    const r = { id: 9, slug: "p", title: "t", pr_url: null, acknowledgeable: true, path: "/" };
     expect(cardLine(s({ cards: [c(9, "Human Check")], reviews: [r] }))).toBe("");
   });
 });

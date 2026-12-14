@@ -29,6 +29,7 @@ import {
   triggerHidden,
 } from "../lib/sessionLanes";
 import type { AgentSession } from "../types";
+import { AcknowledgeButton } from "./AcknowledgeButton";
 import { AgentFace, moodOf } from "../vendor/agents_kanban";
 import { t } from "../i18n/project";
 
@@ -367,6 +368,7 @@ function Answer({ a, need, old }: { a: AgentSession; need: ReturnType<typeof nee
             {t("lanes.prLink")}
           </a>
         )}
+        {need.kind === "review" && need.card.acknowledgeable && <AcknowledgeButton id={need.card.id} />}
       </div>
       {need.kind === "dialog" && !need.dialog.answerable && <p className="muted need-note">{t("lanes.notDefault")}</p>}
       {err && (

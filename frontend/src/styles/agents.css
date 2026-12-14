@@ -259,6 +259,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ag-ack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 0;
+}
 .ag-rev a:last-child {
   color: var(--warn);
   font-weight: 600;

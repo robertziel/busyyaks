@@ -33,7 +33,7 @@ const s = (extra: Partial<AgentSession> = {}) =>
     phase: null,
     ...extra,
   }) as AgentSession;
-type Flags = { gate_hold?: string; blocked_external?: string; approved_carried_on?: boolean };
+type Flags = { gate_hold?: string; blocked_external?: string; approved_carried_on?: boolean; acknowledged?: boolean };
 const card = (id: number, column_label: string, flags: Flags = {}) => ({
   id,
   slug: "p",
@@ -43,6 +43,7 @@ const card = (id: number, column_label: string, flags: Flags = {}) => ({
   gate_hold: flags.gate_hold ?? null,
   blocked_external: flags.blocked_external ?? null,
   approved_carried_on: flags.approved_carried_on ?? false,
+  acknowledged: flags.acknowledged ?? false,
   path: "/",
 });
 const ask = { id: 11, slug: "p", title: "Compact rows", question: "A, B or C?", options: [], path: "/" };
@@ -151,8 +152,16 @@ describe("cardFlags", () => {
       [16, "Awaiting merge · approved"],
     ]);
   });
+  it("an acknowledged card (card #907) is tagged with the word, in the lines too", () => {
+    const row = s({ cards: [card(907, "Local: Human review", { acknowledged: true })] });
+    expect(cardFlags(row)).toEqual([{ word: "acknowledged", title: "#907 acknowledged" }]);
+    expect(rowLines(row).detail).toBe("#907 Local: Human review");
+    expect(cardLinks(row).cards.map((c) => [c.card.id, c.where])).toEqual([
+      [907, "Local: Human review · acknowledged"],
+    ]);
+  });
   it("a card already on the why line is not tagged; cards unknown or none: no tags", () => {
-    const review = { id: 13, slug: "p", title: "t", pr_url: null, path: "/" };
+    const review = { id: 13, slug: "p", title: "t", pr_url: null, acknowledgeable: true, path: "/" };
     expect(cardFlags(s({ state: "review", reviews: [review], cards: [ci] }))).toEqual([]);
     expect(cardFlags(s({ cards_known: false, cards: [ci] }))).toEqual([]);
     expect(cardFlags(s())).toEqual([]);

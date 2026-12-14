@@ -16,7 +16,10 @@ module Busyyaks
         # running / blocked. `held` (a gate card CI holds) and `external` (blocked_external) get the same icon and
         # owner_session, kind "held" / "external": the widget's third segment, never counted as waiting for you;
         # `approved` (a gate card the operator approved that its agent carries on: Awaiting merge after the final Approve)
-        # the same, kind "approved": the widget's fourth segment, never counted either;
+        # the same, kind "approved": the widget's fourth segment, never counted either; `acknowledged` (a gate card the
+        # operator acknowledged) the same again, kind "acknowledged": listed apart, never counted, and not a segment of
+        # the widget;
+        # each card of `projects` also says `acknowledgeable` (the Acknowledge button's one rule: AcknowledgeOffer);
         # a held card's `since` is its hand-off time (the engine dates only flags and moves; none → null).
         class Index < Busyyaks::Action
           include KanbanAPI
@@ -32,19 +35,23 @@ module Busyyaks
 
           def self.enrich(body, projects, waiting)
             icons = projects.to_h { |p| [p[:slug], Busyyaks::API.icon_url(p)] }
-            raw = [waiting.by_slug, waiting.held, waiting.external, waiting.approved]
+            raw = [waiting.by_slug, waiting.held, waiting.external, waiting.approved, waiting.acknowledged]
                   .flat_map { |h| h.values.flatten }
                   .to_h { |c| [c[:id], c] }
             owners = raw.transform_values { |c| c[:owner_session] }
             handoffs = raw.transform_values { |c| AgentsKanban::Store.iso(c[:handoff_at]) }
             body.merge(projects: body[:projects].map do |g|
               b = waiting.boards.fetch(g[:slug])
-              cards = g[:cards].map { |c| c.merge(kind: kind(c, b), owner_session: owners[c[:id]]) }
+              cards = g[:cards].map do |c|
+                c.merge(kind: kind(c, b), owner_session: owners[c[:id]],
+                        acknowledgeable: Busyyaks::AcknowledgeOffer.offered?(raw.fetch(c[:id]), b))
+              end
               g.merge(icon: icons[Busyyaks::Kanban.root_slug(g[:slug])], cards: cards)
             end,
                        held: aside(body[:held], "held", icons, owners) { |c| { since: handoffs[c[:id]] } },
                        external: aside(body[:external], "external", icons, owners) { {} },
-                       approved: aside(body[:approved], "approved", icons, owners) { {} })
+                       approved: aside(body[:approved], "approved", icons, owners) { {} },
+                       acknowledged: aside(body[:acknowledged], "acknowledged", icons, owners) { {} })
           end
 
           def self.aside(groups, kind, icons, owners)

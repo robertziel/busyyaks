@@ -41,6 +41,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_AGENT_MODELS = 20_261_229_675_000 # the last migration before the models per harness
   BEFORE_IMPLEMENT = 20_261_231_798_000 # the last migration before the implement subagent role
   BEFORE_BASE_URL = 20_261_231_815_000 # the last migration before git_host_connections.base_url
+  BEFORE_ACKNOWLEDGE = 20_261_231_830_000 # the last migration before v22 (Acknowledge; v21 = sub-boards)
 
   IMPLEMENT = 20_261_231_815_000 # the implement subagent role (card 815): the step before the MCP call log
   # The scratch database is of the suite's adapter (DATABASE_ADAPTER): a SQLite file, or a PostgreSQL database
@@ -873,6 +874,36 @@ class MigrationsTest < Minitest::Test
     migrate(BEFORE_HOLD)
     assert_empty @db.schema(:cards, reload: true).map(&:first) & hold
     assert_equal "doing", @db[:cards].where(id: id).get(:column), "the card itself is kept"
+  end
+
+  # v22 adds cards.ack_at / ack_by; the rollback (back to v21) drops both (an acknowledged card waits for the
+  # operator again). The step replays v17..v21 (idempotent): v17 needs the lead types off the newest agent settings
+  # revision once an open card is assigned to a registered agent — a worker keeps its assignee, a lead's is cleared once
+  def test_v22_adds_the_acknowledge_and_the_rollback_drops_it
+    ack = %i[ack_at ack_by]
+    migrate(BEFORE_ACKNOWLEDGE)
+    assert_empty @db.schema(:cards, reload: true).map(&:first) & ack
+    assert_includes @db.schema(:cards).map(&:first), :split_from, "v21 (sub-boards) is in place"
+    fixture = YAML.safe_load_file(File.expand_path("../fixtures/agents.yml", __dir__))
+    @db[:agent_settings].insert(doc: JSON.generate(fixture), author: "op", created_at: 1)
+    project("p")
+    %w[lead worker].each do |type|
+      @db[:agent_sessions].insert(session: "p_#{type}", socket: "default", project_slug: "p", type_key: type,
+                                  launcher_key: "x", agent_name: "#{type}-p", launched_by: "op", launched_at: 1,
+                                  needs_lead: 0)
+    end
+    worker = card("p", "doing", "worker's", assignee: "worker-p", owner_session: "p_worker")
+    migrate
+    assert_equal ack, @db.schema(:cards, reload: true).map(&:first) & ack
+    assert_equal "worker-p", @db[:cards].where(id: worker).get(:assignee), "a worker stays the assignee"
+    id = card("p", "human_check", "waiting", ack_at: 50, ack_by: "op")
+    migrate(BEFORE_ACKNOWLEDGE)
+    assert_empty @db.schema(:cards, reload: true).map(&:first) & ack
+    assert_equal "human_check", @db[:cards].where(id: id).get(:column), "the card itself is kept"
+    assert_includes @db.schema(:cards).map(&:first), :split_from, "v21 is kept by the rollback"
+    assert_equal "worker-p", @db[:cards].where(id: worker).get(:assignee), "the open assigned card is untouched"
+    migrate
+    assert_equal ack, @db.schema(:cards, reload: true).map(&:first) & ack, "and forward again"
   end
 
   # v16 adds board_columns.requires_green_ci (null = no gate asks CI); the rollback drops it, the columns kept

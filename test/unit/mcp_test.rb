@@ -274,6 +274,7 @@ out.dig("config", "runner"))
                  "not approvable now: waiting for CI, not in human_check"
     assert_equal 2, f["kanban_columns"]["Human Check"]
     assert_equal [], f["approved"]
+    assert_equal [], f["acknowledged"]
   end
 
   def assert_an_approved_card_has_its_own_list(t, id)
@@ -285,6 +286,24 @@ out.dig("config", "runner"))
     assert_equal [id], g["human_check"].map { |c| c["card"] }
     assert_equal [[merging, "Ready to merge", "op", "a_lead", "Merged"]],
                  g["approved"].map { |c| c.values_at("card", "column", "approved_by", "owner_session", "next") }
+  end
+
+  # card #907: a gate card the operator acknowledged leaves human_check and has its own list (card, repo, title, column,
+  # since, by); the daily report's text never lists it under Needs you
+  def test_daily_facts_lists_an_acknowledged_gate_card_apart_from_human_check
+    store.upsert_project(slug: "a", path: "/a", remote: nil, branch: "main", own: true, last_commit_at: 1, commits_window: 0,
+                         mine_window: 0, dirty: 0, unpushed: nil, scanned_at: 1)
+    kb = Busyyaks::Kanban.default
+    id = kb.create(slug: "a", title: "wait for the PR", by: "agent", column: "human_check")
+    other = kb.create(slug: "a", title: "check me", by: "agent", column: "human_check")
+    kb.acknowledge(id, by: "op")
+    f = JSON.parse(tool("daily_facts", hours: 24, series: "Daily report")["content"][0]["text"])
+    assert_equal [other], f["human_check"].map { |c| c["card"] }
+    assert_equal [[id, "a", "wait for the PR", "Human Check", "op"]],
+                 f["acknowledged"].map { |c| c.values_at("card", "repo", "title", "column", "by") }
+    refute_nil f["acknowledged"][0]["since"]
+    listed = rpc("tools/list")["result"]["tools"].find { |d| d["name"] == "daily_facts" }["description"]
+    assert_match(/acknowledged: gate cards the operator acknowledged/, listed)
   end
 
   def test_claim_refuses_a_session_that_is_not_running

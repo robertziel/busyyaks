@@ -68,6 +68,7 @@ const card = (id: number, o = {}) => ({
   gate_hold: null,
   blocked_external: null,
   approved_carried_on: false,
+  acknowledged: false,
   path: `/projects/p?tab=board&card=${id}`,
   ...o,
 });
@@ -228,7 +229,7 @@ describe("Needs you", () => {
       answerable: true,
     };
     const ask = { id: 5, slug: "p", title: "t", question: "A or B?", options: ["A", "B"], path: "/x" };
-    const rev = { id: 6, slug: "p", title: "ship", pr_url: null, path: "/y" };
+    const rev = { id: 6, slug: "p", title: "ship", pr_url: null, acknowledgeable: true, path: "/y" };
     expect(needOf(agent("a", "blocked", { dialogs: [dialog], asks: [ask] })).kind).toBe("dialog");
     expect(needOf(agent("a", "blocked", { asks: [ask], reviews: [rev] }))).toMatchObject({
       kind: "question",

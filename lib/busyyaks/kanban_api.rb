@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "kanban"
+require_relative "acknowledge_offer"
 require_relative "agents"
 require_relative "api"
 require_relative "github"

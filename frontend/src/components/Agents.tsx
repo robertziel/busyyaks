@@ -36,7 +36,8 @@ import {
 } from "../lib/agentRow";
 import { ago, projectPath } from "../lib/format";
 import * as store from "../lib/store";
-import type { AgentDialog, AgentSession, AgentsData } from "../types";
+import type { AgentDialog, AgentReview, AgentSession, AgentsData } from "../types";
+import { AcknowledgeButton } from "./AcknowledgeButton";
 import { t, tx } from "../i18n/shell";
 
 const FILTERS: Filter[] = ["you", "all", "busy", "team"];
@@ -269,16 +270,7 @@ export function Agents({ onTotals }: { onTotals: (t: AgentTotals | null) => void
                           </Link>
                         ))}
                         {s.reviews.map((r) => (
-                          <span key={r.id} className="ag-rev">
-                            <Link to={r.path} data-card-id={r.id}>
-                              <b>{t("agents.cardRef", { id: r.id })}</b> {r.title}
-                            </Link>
-                            {r.pr_url && (
-                              <a href={r.pr_url} target="_blank" rel="noreferrer">
-                                {t("agents.prLink")}
-                              </a>
-                            )}
-                          </span>
+                          <ReviewEntry key={r.id} r={r} />
                         ))}
                         {s.waiting_for.map((w, i) => (
                           <p className="ag-wait" key={i}>
@@ -390,6 +382,26 @@ export function Row({ s, norm }: { s: AgentSession; norm: string | null }) {
 
 // the session's own cards (its open cards, its questions, its reviews): the only #N its lines name as cards
 const ownIds = (s: AgentSession) => new Set([...s.cards, ...s.asks, ...s.reviews].map((c) => c.id));
+
+// one PR waiting on the operator: the card link + the PR link in `.ag-rev` (as before card #907), the Acknowledge button
+// on its own line under it — never inside the span, where it would squeeze the title and be the PR link's sibling
+export function ReviewEntry({ r }: { r: AgentReview }) {
+  return (
+    <>
+      <span className="ag-rev">
+        <Link to={r.path} data-card-id={r.id}>
+          <b>{t("agents.cardRef", { id: r.id })}</b> {r.title}
+        </Link>
+        {r.pr_url && (
+          <a href={r.pr_url} target="_blank" rel="noreferrer">
+            {t("agents.prLink")}
+          </a>
+        )}
+      </span>
+      {r.acknowledgeable && <AcknowledgeButton id={r.id} className="ag-ack" />}
+    </>
+  );
+}
 
 // a line split at the #N that are those cards — each one a mention the hover preview (CardPeek) opens
 export function mentionParts(text: string, ids: ReadonlySet<number>): { text: string; card?: number }[] {

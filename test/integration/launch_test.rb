@@ -306,6 +306,69 @@ class LaunchTest < Minitest::Test
     assert_equal [[], [[id, true]]], [s["reviews"], s["cards"].map { |c| c.values_at("id", "approved_carried_on") }]
   end
 
+  # card #907: a gate card the operator acknowledged leaves `reviews` — its owner session is no longer in review (so it
+  # leaves Needs you and the `you` total), the owned card's row says acknowledged; a move to another column ends it
+  def test_an_acknowledged_gate_card_does_not_put_its_owner_session_in_review
+    fake_launcher
+    kb = Busyyaks::Kanban.default
+    id = kb.create(slug: "group/repo", title: "waiting", by: "op", column: "ready")
+    kb.register_session(session: "elsewhere", project: "group/repo", type: "plain", launcher: "fullclaude", by: "op")
+    kb.set_owner(id, session: "elsewhere", by: "op")
+    j = api(:get, "/api/agents")
+    s = agent(j, "elsewhere")
+    assert_equal ["review", [id], false], [s["state"], s["reviews"].map { |r| r["id"] }, s["cards"][0]["acknowledged"]]
+    you = j["totals"]["you"]
+    review = j["totals"]["review"]
+    kb.acknowledge(id, by: "op")
+    j = api(:get, "/api/agents")
+    s = agent(j, "elsewhere")
+    refute_equal "review", s["state"]
+    assert_equal [[], [[id, true]]], [s["reviews"], s["cards"].map { |c| c.values_at("id", "acknowledged") }]
+    assert_equal [1, 1], [you - j["totals"]["you"], review - j["totals"]["review"]], "it leaves Needs you and the total"
+    kb.move(id, column: "doing", by: "op")
+    kb.move(id, column: "ready", by: "op")
+    assert_equal [[id], false], [agent(api(:get, "/api/agents"), "elsewhere")["reviews"].map { |r| r["id"] },
+                                 agent(api(:get, "/api/agents"), "elsewhere")["cards"][0]["acknowledged"],]
+  end
+
+  # card #907: the review row says whether the Acknowledge button is offered — the server's one rule (a card the progress
+  # watch escalated stays in Needs you whatever is pressed: no button)
+  def test_a_review_row_is_acknowledgeable_unless_the_progress_watch_escalated_it
+    fake_launcher
+    kb = Busyyaks::Kanban.default
+    plain = kb.create(slug: "group/repo", title: "plain", by: "op", column: "ready")
+    stale = kb.create(slug: "group/repo", title: "stale", by: "op", column: "ready")
+    [[plain, "elsewhere"], [stale, "group_repo"]].each do |id, session|
+      kb.register_session(session: session, project: "group/repo", type: "plain", launcher: "fullclaude", by: "op")
+      kb.set_owner(id, session: session, by: "op")
+    end
+    kb.db[:cards].where(id: stale).update(approved_at: 500, approved_by: "op", progress_at: 1_000, progress_pinged_at: 2_800,
+                                          progress_commented_at: 4_600, progress_stale_at: 6_400)
+    j = api(:get, "/api/agents")
+    assert_equal [[plain, true]], agent(j, "elsewhere")["reviews"].map { |r| r.values_at("id", "acknowledgeable") }
+    assert_equal [[stale, false]], agent(j, "group_repo")["reviews"].map { |r| r.values_at("id", "acknowledgeable") }
+  end
+
+  # card 845 × 907: a sub-card waiting in its sub-board's gate, owned by a session, is a review row like any card's: the
+  # button is offered (the rule reads the sub-board's own waiting columns), and acknowledged it leaves `reviews`
+  def test_a_sub_card_in_its_sub_boards_gate_is_acknowledgeable_in_the_agents_list
+    fake_launcher
+    kb = Busyyaks::Kanban.default
+    shape = JSON.parse(JSON.generate(kb.board_of("group/repo").to_h))
+    shape["columns"].insert(3, { "key" => "subtickets", "label" => "Subtickets", "type" => "split" })
+    shape["transitions"] << { "name" => "Move out", "from" => "subtickets", "to" => "*", "by" => "operator" }
+    kb.board_save("group/repo", shape, by: "op")
+    epic = kb.create(slug: "group/repo", title: "epic", by: "op", column: "doing")
+    kb.split!(epic, by: "op", branch: "epic/e")
+    sub = kb.create(slug: "group/repo~#{epic}", title: "part", by: "op", column: "human_review")
+    kb.register_session(session: "elsewhere", project: "group/repo", type: "plain", launcher: "fullclaude", by: "op")
+    kb.set_owner(sub, session: "elsewhere", by: "op")
+    reviews = ->(j) { agent(j, "elsewhere")["reviews"].map { |r| r.values_at("id", "acknowledgeable") } }
+    assert_equal [[sub, true]], reviews.call(api(:get, "/api/agents"))
+    kb.acknowledge(sub, by: "op")
+    assert_equal [], reviews.call(api(:get, "/api/agents"))
+  end
+
   # a session's handed-over card (the handoff column) waits for the operator's review: state review, the card + its PR linked
   def test_a_handed_over_card_puts_its_owner_session_in_review
     fake_launcher

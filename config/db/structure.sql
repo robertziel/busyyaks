@@ -130,7 +130,9 @@ CREATE TABLE `cards`(
   `on_hold_by` varchar(255),
   `worker_wait_at` integer,
   `worker_wait_told_at` integer,
-  `split_from` varchar(255)
+  `split_from` varchar(255),
+  `ack_at` integer,
+  `ack_by` varchar(255)
 );
 CREATE INDEX `cards_project_slug_column_position_index` ON `cards`(
   `project_slug`,
@@ -677,4 +679,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231822000_git_host_base_url.rb'),
 ('20261231823000_mcp_calls.rb'),
 ('20261231830000_sub_boards.rb'),
+('20261231907000_acknowledge_wait.rb'),
 ('20261231908000_agents_kanban_ci_required.rb');

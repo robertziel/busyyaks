@@ -1,6 +1,7 @@
 // The "waiting for you" widget's data (GET /api/waiting, the engine's Api#waiting) and the pure bits the view shows.
 import type { CarriedOn, LaunchFailure, LeadEnd } from "../vendor/agents_kanban";
 import { durationText } from "./format";
+import { canAcknowledge } from "./acknowledge";
 import { cardPath } from "./subBoard";
 import { t } from "../i18n/shell";
 
@@ -19,6 +20,8 @@ export type WaitingCard = {
   handoff_first_line?: string | null;
   // the progress watch: why a card in a work column waits for you ("no progress for 90 min (since 14:02)")
   progress_stale?: string | null;
+  // card #907: the server's one rule for the row's Acknowledge button (false for a question, an escalated card)
+  acknowledgeable: boolean;
   owner_session: string | null;
   // every card, from the engine: when / who approved it (null = not approved) and — carried on by its agent —
   // where the agent takes it next (final = it merges); an approved card nobody owns waits with carried_on null
@@ -26,7 +29,14 @@ export type WaitingCard = {
   approved_by: string | null;
   carried_on: CarriedOn | null;
 };
-export type WaitingProject = { slug: string; icon: string | null; count: number; cards: WaitingCard[] };
+// waiting_columns: the project's board's waiting columns (the gates; absent in the aside groups)
+export type WaitingProject = {
+  slug: string;
+  icon: string | null;
+  count: number;
+  waiting_columns?: string[];
+  cards: WaitingCard[];
+};
 // projects: the cards waiting for the operator (total = their sum). The engine also lists `held` (gate cards CI holds)
 // and `external` (blocked_external cards): the widget does not read them — nothing there is the operator's to act on;
 // a blocked card shows its flag on the board and in the agents sidebar.
@@ -59,7 +69,8 @@ export const kindEmpty = (k: Kind): string => t(`waiting.empty.${k}`);
 // "4 to answer"
 export const kindCount = (n: number, k: Kind): string => t("waiting.countKind", { n, kind: kindLabel(k) });
 export type KindProject = { slug: string; name: string; icon: string | null; count: number };
-export type KindRow = { slug: string; name: string; icon: string | null; card: WaitingCard };
+// acknowledgeable: a "to review" row the server offers the Acknowledge button on (card #907)
+export type KindRow = { slug: string; name: string; icon: string | null; card: WaitingCard; acknowledgeable: boolean };
 export type KindGroup = { kind: Kind; count: number; projects: KindProject[]; rows: KindRow[] };
 
 const shortName = (slug: string) => slug.split("/").pop() || slug;
@@ -68,7 +79,15 @@ function group(kind: Kind, sources: WaitingProject[], pick: (c: WaitingCard) => 
   // oldest first (the longest wait on top), an unknown time last, then by card id
   const at = (c: WaitingCard) => (c.since ? Date.parse(c.since) : NaN);
   const rows: KindRow[] = sources
-    .flatMap((p) => p.cards.filter(pick).map((card) => ({ slug: p.slug, name: shortName(p.slug), icon: p.icon, card })))
+    .flatMap((p) =>
+      p.cards.filter(pick).map((card) => ({
+        slug: p.slug,
+        name: shortName(p.slug),
+        icon: p.icon,
+        card,
+        acknowledgeable: kind === "review" && canAcknowledge(card),
+      })),
+    )
     .sort((a, b) => {
       const x = at(a.card);
       const y = at(b.card);
