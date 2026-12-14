@@ -30,7 +30,7 @@ this deployment provides one.
 - Work runs concurrently, never idle-waiting: the only serial points are push → CI → merge and the operator's
   gates (your agent type's section below: lead = Orchestration, worker = Concurrency).
 - Never end a turn "waiting for X" unless a watcher for X is armed (a `Monitor` until-loop, e.g. on
-  `gh pr view N --json statusCheckRollup` every 60 s). If the watched event already happened, act on it now.
+  `gh pr view N --json statusCheckRollup` every 60 s; Gitea: `tea api` on the commit's status). If the watched event already happened, act on it now.
 
 ## Comments
 
@@ -47,6 +47,21 @@ Only the Reviewer writes RESOLVED.
 
 Severity: blocker / major block the handoff; **minor / nit never block** — note them, file them for after the
 release when the operator agrees, move on.
+
+## Git hosts (GitHub and Gitea)
+
+- The repo's remote says which host a PR lives on: GitHub → `gh`; Gitea → `tea`, its counterpart.
+- On the host both are logged in once for the whole host, and https git uses the same login, from any directory. Use it
+  for your card's work on any repo; never ask the operator for a token, never look for or create another login, never
+  print or copy the token.
+- `tea pr create --head <branch> --base <base> --title … --description-file <file>`; `tea pr edit <n>
+  --description-file <file>`; `tea pr merge <n> --style squash --title "…"` (its default style is a merge commit); CI of
+  a commit: `tea api /repos/<owner>/<name>/commits/<sha>/status`; anything else `tea api`. Outside the repo: `--repo
+  <owner>/<name>`.
+- The approval rule is the same on both hosts (§ Approval and merging).
+- A command refused (401 / 403) → check `tea login status` / `gh auth status` and that you used that login, not a token
+  file or a script's own. Still refused → `kanban_ask` with the command and the answer, never a request for a token.
+- In a coi sandbox neither login exists: only what the box was granted.
 
 ## PRs and handoff
 
@@ -77,8 +92,8 @@ overrides the engine's "before/after, mobile + desktop" screenshots (the `kanban
 
 ## Approval and merging
 
-- **Never merge before the operator approves** — no `gh pr merge`, no merge button, no `--admin`, no push to a
-  default branch — until the operator's approval moved the card on. Open the PR, hand off, stop.
+- **Never merge before the operator approves** — no `gh pr merge`, no `tea pr merge`, no merge call through `gh api` /
+  `tea api`, no merge button, no `--admin`, no push to a default branch — until the operator's approval moved the card on. Open the PR, hand off, stop.
 - After the approval the owner merges along the transitions the card lists and takes the next one.
 - An agent leaves a gate only along a named agent transition once the operator approved; a flagged card is never
   moved by an agent. Gates are entered only with `kanban_handoff`.

@@ -115,6 +115,26 @@ class SkillsTest < Minitest::Test
     assert_match(/with `model: "sonnet"`,\s+`name: "implement-<card id>"`/, staged)
   end
 
+  # card 916: sessions on a host use the host's one login per git host (gh for GitHub, tea for Gitea) and never ask the
+  # operator for a token — the rule is in the entry skill of every shipped agent type, with and without this repo's layer
+  def test_every_entry_skill_carries_the_git_hosts_rule
+    layers = S.busyyaks!(ROOT, types: TYPES, settings: SET)
+    TYPES.each do |type|
+      entry = S.entry_body(S.select(layers, type), S::ClaudeCode.new, subagents: {})
+      assert_includes entry, "## Git hosts (GitHub and Gitea)", type
+      hosts = entry[/^## Git hosts \(GitHub and Gitea\)\n.*?(?=^## )/m]
+      assert_match(/GitHub → `gh`; Gitea → `tea`/, hosts, type)
+      assert_match(/never ask the operator for a token/, hosts, type)
+      assert_match(%r{no `gh pr merge`, no `tea pr merge`, no merge call through `gh api` /\s+`tea api`}, entry, type)
+      assert_operator entry.bytesize, :<, SET.max_start_bytes, "#{type}: #{entry.bytesize} bytes"
+    end
+    # with this repo's own .busyyaks/skills layer on top (the worker's)
+    sel, = S.plan!(checkout: ROOT, repo: ROOT, type: "worker", types: TYPES, settings: SET, trust_refusal: nil)
+    entry = S.entry_body(sel, S::ClaudeCode.new, subagents: {})
+    assert_includes entry, "## Git hosts (GitHub and Gitea)"
+    assert_operator entry.bytesize, :<, SET.max_start_bytes, "worker + project layer: #{entry.bytesize} bytes"
+  end
+
   # busyyaks's own repo layer (.busyyaks/skills, committed): only additions for agent types, nothing replaced
   def test_the_repos_own_project_layer_loads
     sel, status = S.plan!(checkout: ROOT, repo: ROOT, type: "worker", types: TYPES, settings: SET, trust_refusal: nil)
