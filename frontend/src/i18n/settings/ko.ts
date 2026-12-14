@@ -75,6 +75,12 @@ export const ko: Translation<typeof en, "ko"> = {
   "agents.noCap": "0 = 한도 없음",
   "agents.max": "최대",
   "agents.maxPerProject": "프로젝트당 최대",
+  "agents.maxCards": "세션당 열린 카드 수",
+  "agents.maxCardsNone": "한도 없음",
+  "agents.maxCardsLeadNone": "리드: 한도 없음",
+  "agents.maxCardsHint":
+    "비움 = 제한 없음. 1 = 한 번에 한 장(한도에 도달한 세션은 다음 카드를 리드가 배정하도록 만듭니다)",
+  "agents.maxCardsLead": "리드는 설계상 많은 카드를 가집니다(배정하는 역할). 대신 그 아래 타입에 한도를 설정하세요",
   "agents.legendPrompt": "프롬프트",
   "agents.prompt": "실행 프롬프트 · {vars}",
   "agents.removeType": "{name} 삭제",

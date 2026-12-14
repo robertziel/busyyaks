@@ -11,6 +11,7 @@ import {
   freeColor,
   typeTags,
   fromDraft,
+  isLeadType,
   fromPreset,
   invocationIndex,
   invocationLine,
@@ -243,6 +244,26 @@ describe("agent settings form", () => {
     expect(fromPreset(d, { ...preset, under: "boss" }).launchers).toEqual([]);
     // a type that is not opt-in saves without the key
     expect(fromDraft(d).agent_types.every((x) => !("opt_in" in x))).toBe(true);
+  });
+
+  it("max_cards round-trips: a number is kept, no cap leaves the key out", () => {
+    const d = toDraft(doc);
+    expect(d.types.every((t) => t.maxCards === null)).toBe(true);
+    expect(fromDraft(d).agent_types.every((t) => !("max_cards" in t))).toBe(true);
+    const capped = { ...d, types: d.types.map((t) => (t.key === "worker" ? { ...t, maxCards: 1 } : t)) };
+    const out = fromDraft(capped).agent_types;
+    expect(out.map((t) => t.max_cards)).toEqual(d.types.map((t) => (t.key === "worker" ? 1 : undefined)));
+    expect(toDraft({ ...doc, agent_types: out }).types.find((t) => t.key === "worker")!.maxCards).toBe(1);
+    expect(newType(doc.launchers).maxCards).toBeNull();
+  });
+
+  it("a lead type takes no max_cards: it is derived from `under`, never emitted", () => {
+    const d = toDraft(doc);
+    expect(d.types.filter((t) => isLeadType(d.types, t.key)).map((t) => t.key)).toEqual(["lead"]);
+    expect(isLeadType(d.types, "worker")).toBe(false);
+    const all = { ...d, types: d.types.map((t) => ({ ...t, maxCards: 2 })) };
+    const out = fromDraft(all).agent_types;
+    expect(out.map((t) => [t.key, t.max_cards])).toEqual(d.types.map((t) => [t.key, t.key === "lead" ? undefined : 2]));
   });
 
   it("a new type runs the first launcher with no prompt and no cap", () => {

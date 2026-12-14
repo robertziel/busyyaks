@@ -20,6 +20,7 @@ presets:
     takes: []
     max: 0
     max_per_project: 0
+    max_cards: 1
     under: lead
     launchable: false
     opt_in: true
@@ -35,6 +36,7 @@ presets:
     takes: []
     max: 0
     max_per_project: 0
+    max_cards: 1
     under: lead
     launchable: false
     opt_in: true

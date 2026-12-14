@@ -87,6 +87,12 @@ export const pl: Translation<typeof en, "pl"> = {
   "agents.noCap": "0 = bez limitu",
   "agents.max": "maks.",
   "agents.maxPerProject": "maks. na projekt",
+  "agents.maxCards": "otwartych kart na sesję",
+  "agents.maxCardsNone": "bez limitu",
+  "agents.maxCardsLeadNone": "lider: bez limitu",
+  "agents.maxCardsHint":
+    "puste = bez limitu; 1 = jedna karta naraz (sesja na limicie zakłada kolejną kartę dla lidera, który ją przydziela)",
+  "agents.maxCardsLead": "lider z założenia ma wiele kart (rozdziela je): ogranicz typy pod nim",
   "agents.legendPrompt": "Prompt",
   "agents.prompt": "prompt startowy · {vars}",
   "agents.removeType": "Usuń {name}",

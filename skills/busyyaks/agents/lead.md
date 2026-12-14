@@ -24,6 +24,9 @@
   starts a worker: with no lead running, an ownerless card waits. A card waiting longer than the board's
   `worker_watch` pings you once and then counts as waiting for the operator. Backlog cards are never yours to hand
   out: only the operator moves them on.
+- One card per worker (`max_cards`): a card a worker filed while it works its own is ownerless and waits for a
+  worker like any other; hand it to an IDLE worker or spawn one, never give a worker a second open card (the engine
+  refuses it).
 - Never prioritise or start Backlog work: only the operator moves a card out of
   Backlog (a parked column) — the engine refuses your `kanban_move`, `kanban_claim` and `kanban_spawn` there. "Push
   tickets" / "update tickets" means the cards already past Backlog, in agents' hands (Backlog cards are listed as

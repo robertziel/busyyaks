@@ -32,6 +32,8 @@ export type AgentType = {
   takes: string[];
   max: number | null;
   max_per_project: number | null;
+  // the most OPEN cards one session of the type owns (a worker: 1); absent = no cap; never on a lead type
+  max_cards?: number | null;
   // lead-first boards: the lead type a session of this type runs under (only while it runs, on its launcher)
   under?: string | null;
   // a plain session that runs with no lead (only a type with no prompt that takes nothing; card 463)
@@ -72,8 +74,18 @@ export const COLUMN_TYPES = ["parked", "queued", "working", "review", "gate", "d
 // In the form a type's model is always one field per launcher it runs ("" = none chosen: the save is refused naming it).
 export type TypeDraft = Omit<
   AgentType,
-  "model" | "prompt" | "under" | "standalone" | "launchable" | "launch_label" | "opt_in" | "color" | "description"
+  | "model"
+  | "prompt"
+  | "under"
+  | "standalone"
+  | "launchable"
+  | "launch_label"
+  | "max_cards"
+  | "opt_in"
+  | "color"
+  | "description"
 > & {
+  maxCards: number | null; // null = no cap (the key is left out of the save)
   color: string; // "" = none of its own
   description: string; // "" = none
   optIn: boolean; // kept through the form: a save never puts an opt-in type on every board
@@ -114,6 +126,7 @@ export function toDraft(doc: AgentDoc): Draft {
       takes: [...t.takes],
       max: t.max,
       max_per_project: t.max_per_project,
+      maxCards: t.max_cards ?? null,
       under: t.under ?? "",
       standalone: t.standalone === true,
       launchable: t.launchable !== false,
@@ -163,6 +176,7 @@ export function fromDraft(d: Draft): AgentDoc {
         max: t.max,
         max_per_project: t.max_per_project,
       };
+      if (t.maxCards !== null && !isLeadType(d.types, t.key)) out.max_cards = t.maxCards; // a lead owns many by design
       if (t.under) out.under = t.under;
       if (t.standalone) out.standalone = true;
       if (!t.launchable) out.launchable = false;
@@ -174,6 +188,11 @@ export function fromDraft(d: Draft): AgentDoc {
     }),
   };
 }
+
+// a lead type = one another type of the draft runs `under`; the engine refuses max_cards on it (it owns many
+// cards by design, routing them)
+export const isLeadType = (types: Pick<TypeDraft, "key" | "under">[], key: string): boolean =>
+  types.some((x) => x.under === key);
 
 // Toggle a launcher on a type: its model field follows (a launcher the type no longer runs keeps no model).
 export function toggleLauncher(t: TypeDraft, key: string, on: boolean): TypeDraft {
@@ -263,6 +282,7 @@ export const newType = (launchers: Launcher[]): TypeDraft => ({
   takes: [],
   max: 0,
   max_per_project: 0,
+  maxCards: null,
   under: "",
   standalone: false,
   launchable: true,
@@ -288,6 +308,7 @@ export function fromPreset(d: Draft, p: Preset): TypeDraft {
     takes: [...p.takes],
     max: p.max,
     max_per_project: p.max_per_project,
+    max_cards: p.max_cards,
     under: p.under ?? null,
     launchable: p.launchable,
     opt_in: p.opt_in,

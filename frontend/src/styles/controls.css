@@ -25,6 +25,10 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* it says why the field is off: as legible as a disabled value, not faint twice */
+:where(input, textarea):disabled::placeholder {
+  color: var(--ink);
+}
 
 /* the dropdown's trigger: the same height and fill as a field, its chevron at the right edge */
 .sel-btn {

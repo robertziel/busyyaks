@@ -80,6 +80,12 @@ export const en = {
   "agents.noCap": "0 = no cap",
   "agents.max": "max",
   "agents.maxPerProject": "max per project",
+  "agents.maxCards": "open cards per session",
+  "agents.maxCardsNone": "no cap",
+  "agents.maxCardsLeadNone": "lead: no cap",
+  "agents.maxCardsHint":
+    "empty = no cap; 1 = one card at a time (a session at its cap files its next card for the lead to hand out)",
+  "agents.maxCardsLead": "a lead owns many cards by design (it routes them): cap the types under it instead",
   "agents.legendPrompt": "Prompt",
   "agents.prompt": "the launch prompt · {vars}",
   "agents.removeType": "Remove {name}",

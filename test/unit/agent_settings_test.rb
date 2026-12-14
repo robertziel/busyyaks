@@ -290,6 +290,37 @@ class AgentSettingsTest < Minitest::Test
     assert_equal [422, "agent type copywriter: opt_in must be true or false"], [status, out[:error]]
   end
 
+  # `max_cards` is the engine's key, passed through to HostConfig unchanged — absent = no cap, an integer >= 1 on a
+  # type under the lead, never on a lead type
+  def test_max_cards_caps_a_type_and_the_engine_refuses_a_bad_value
+    status, out = save(doc)
+    assert_equal 200, status, out.inspect
+    cfg = Busyyaks::Kanban.config
+    assert_equal [1, nil, nil], %w[worker team plain].map { cfg.agent_type(_1).max_cards }
+    with = ->(key, v) { doc.tap { |d| d["agent_types"].find { |t| t["key"] == key }["max_cards"] = v } }
+    [0, -1, "1", 1.5].each do |v|
+      status, out = save(with.("worker", v), base: base)
+      assert_equal 422, status, v.inspect
+      assert_match(/agent_types\[worker\].max_cards must be null \(no cap\) or an integer >= 1/, out[:error])
+    end
+    status, out = save(with.("lead", 1), base: base)
+    assert_equal 422, status
+    assert_match(/agent_types\[lead\].max_cards: a lead type owns many cards by design/, out[:error])
+    status, = save(with.("worker", nil), base: base)
+    assert_equal 200, status, "null = no cap"
+  end
+
+  def test_the_shipped_worker_and_presets_cap_their_cards_at_one
+    tpl = YAML.safe_load_file(File.expand_path("../../config/agents.template.yml", __dir__))["agent_types"]
+    assert_equal [1], tpl.select { _1["key"] == "worker" }.map { _1["max_cards"] }
+    assert_nil tpl.find { _1["key"] == "lead" }["max_cards"], "a lead owns many cards by design"
+    assert_nil tpl.find { _1["key"] == "team" }["max_cards"], "a sub team files many review cards"
+    assert(Busyyaks::AgentPresets.load!.all? { _1["max_cards"] == 1 })
+    bad = { "key" => "x", "label" => "X", "description" => "d", "max_cards" => 1 }
+    e = assert_raises(Busyyaks::AgentPresets::Invalid) { Busyyaks::AgentPresets.preset!(bad, "p") }
+    refute_match(/unknown keys/, e.message, "max_cards is a known optional key")
+  end
+
   # `color` is busyyaks's key — one name of the palette (skin tokens), checked and
   # taken out before the engine reads the revision, and put into the theme as the type's face token over the file's
   def test_a_type_color_is_a_palette_name_that_becomes_its_face_token

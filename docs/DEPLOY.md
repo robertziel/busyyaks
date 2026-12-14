@@ -178,6 +178,12 @@ the boot with the steps below.
   starts with `-` (as a template and as rendered), so it cannot become an option of the command either: it is what
   the session is told, the reach a card comment to that session already has. After an edit:
   `deploy/install-launcher.sh` (the launcher reads it at start) and restart web.
+- **Cards per session** — an agent type's optional `max_cards` (Settings → Agents, "open cards per session"; absent = no
+  cap; an integer >= 1; never on a lead type) caps the OPEN cards (not archived, not in a done / cancelled column) one
+  session of the type owns. The shipped worker and presets say 1: one worker per card. At its cap a
+  session's next `kanban_create` leaves the card ownerless (the lead hands it to a worker, `waiting for a worker`), and
+  a `kanban_claim`, an owner pick, a `kanban_spawn` for several cards or an adoption beyond it is refused (422).
+  An existing deployment adds `max_cards: 1` to its worker type on the page (or `bin/agent-settings import`).
 - **Kinds** — `claude_code` (Claude Code: `--model`, the prompt, `--remote-control <session>` last; the launcher checks
   that process came up) or `hermes` (Hermes Agent, args `[chat]`: `-m <model>`, `-q <prompt>`; no remote control —
   the launcher checks the pane runs the command, so a hermes launcher must not be `via_shell`), `codex` (Codex CLI:
