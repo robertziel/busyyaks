@@ -32,9 +32,9 @@ import {
   type WaitingProject,
 } from "./waiting";
 
-// GET /api/waiting as the engine answers it: it also lists `held` (CI-held gate cards) and `external`
-// (blocked_external) — the widget reads neither
-type ApiWaiting = Waiting & { held: WaitingProject[]; external: WaitingProject[] };
+// GET /api/waiting as the engine answers it: it also lists `held` (CI-held gate cards), `external` (blocked_external)
+// and `acknowledged` (gate cards the operator acknowledged) — the widget reads none
+type ApiWaiting = Waiting & { held: WaitingProject[]; external: WaitingProject[]; acknowledged: WaitingProject[] };
 
 const AT = Date.parse("2025-03-04T22:00:00Z") / 1000;
 const card = (id: number, kind: string, extra: Partial<WaitingCard> = {}): WaitingCard => ({
@@ -51,6 +51,7 @@ const card = (id: number, kind: string, extra: Partial<WaitingCard> = {}): Waiti
   approved: null,
   approved_by: null,
   carried_on: null,
+  acknowledgeable: true,
   ...extra,
 });
 const data: ApiWaiting = {
@@ -92,6 +93,14 @@ const data: ApiWaiting = {
       cards: [card(9, "external")],
     },
   ],
+  acknowledged: [
+    {
+      slug: "gadgets",
+      icon: "/api/icons/gadgets?v=1",
+      count: 1,
+      cards: [card(10, "acknowledged")],
+    },
+  ],
   approved: [
     {
       slug: "gadgets",
@@ -122,6 +131,7 @@ const empty: ApiWaiting = {
   projects: [],
   held: [],
   external: [],
+  acknowledged: [],
   approved: [],
   launch_failures: [],
   lead_ends: [],
@@ -187,6 +197,12 @@ describe("counts by kind", () => {
     const ids = KINDS.flatMap((k) => g[k].rows.map((r) => r.card.id));
     expect(ids).not.toContain(8);
     expect(ids).not.toContain(9);
+  });
+  // a gate card the operator acknowledged is listed apart by the API, never a row or a segment of the sheet
+  it("the answer's acknowledged group is in no kind and not in the widget", () => {
+    const ids = KINDS.flatMap((k) => g[k].rows.map((r) => r.card.id));
+    expect(ids).not.toContain(10);
+    expect(render({ data, error: null, open: true })).not.toContain("card 10");
   });
   // an approved gate card its agent carries on (Awaiting merge after the final Approve) is no review
   it("approved = gate cards the operator approved that their agent carries on, never counted in the total", () => {
@@ -255,7 +271,15 @@ describe("the plate", () => {
     expect(h).not.toContain("aria-controls"); // nothing to control while closed
   });
   it("a kind with no cards has no segment", () => {
-    const w = { ...data, total: 2, projects: [data.projects[0]!], held: [], external: [], approved: [] };
+    const w = {
+      ...data,
+      total: 2,
+      projects: [data.projects[0]!],
+      held: [],
+      external: [],
+      acknowledged: [],
+      approved: [],
+    };
     const h = render({
       data: { ...w, projects: [{ ...w.projects[0]!, cards: w.projects[0]!.cards.slice(0, 2) }] },
       error: null,
@@ -601,6 +625,28 @@ describe("keyboard and focus", () => {
     rowKey({ key: "ArrowDown", preventDefault, target: links[0], currentTarget: { querySelectorAll: () => links } });
     expect(links[1]!.focus).toHaveBeenCalled();
     expect(preventDefault).toHaveBeenCalled();
+  });
+  it("a row's Acknowledge button is a sibling of its link, never inside it, and ↓ from it goes to the next row", () => {
+    const w: ApiWaiting = {
+      ...data,
+      projects: [
+        { slug: "gadgets", icon: null, count: 1, waiting_columns: ["check_col"], cards: [card(41, "review")] },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(WaitingView, { data: w, error: null, open: true, kind: "review", at: AT }),
+      ),
+    );
+    expect(html).toMatch(/<\/a><span class="ack ww-ack"><button[^>]*ack-btn/);
+    expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*ack-btn/);
+    const links = [{ focus: vi.fn() }, { focus: vi.fn() }];
+    const button = { closest: () => ({ querySelector: () => links[0] }) };
+    const preventDefault = vi.fn();
+    rowKey({ key: "ArrowDown", preventDefault, target: button, currentTarget: { querySelectorAll: () => links } });
+    expect(links[1]!.focus).toHaveBeenCalled();
   });
   it("↓ on a tab goes into the rows", () => {
     const els = view({ data, error: null, open: true, kind: "ask" });

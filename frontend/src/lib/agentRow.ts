@@ -16,6 +16,7 @@ const flags = (): { on: (c: Card) => boolean; word: string; text: string }[] => 
   { on: (c) => !!c.gate_hold, word: t("agentRow.flag.ciWord"), text: t("agentRow.flag.ciText") },
   { on: (c) => !!c.blocked_external, word: t("agentRow.flag.extWord"), text: t("agentRow.flag.extText") },
   { on: (c) => c.approved_carried_on, word: t("agentRow.flag.approved"), text: t("agentRow.flag.approved") },
+  { on: (c) => c.acknowledged, word: t("agentRow.flag.acknowledged"), text: t("agentRow.flag.acknowledged") },
 ];
 
 const tail = (c: Card) =>

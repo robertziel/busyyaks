@@ -26,6 +26,7 @@ const card = (id: number, since: string): WaitingCard => ({
   approved: null,
   approved_by: null,
   carried_on: null,
+  acknowledgeable: true,
 });
 const waiting = (cards: WaitingCard[]): Waiting => ({
   waiting_columns: [],

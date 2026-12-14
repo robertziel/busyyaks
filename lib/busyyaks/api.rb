@@ -137,13 +137,14 @@ module Busyyaks
         live: s.live.slice(:tool, :elapsed_s, :tokens, :card, :background),
         cards: s.open_cards.map do |c|
           agent_card(c, column_label: c[:column_label], column_type: c[:column_type], gate_hold: c[:gate_hold],
-                        blocked_external: c[:blocked_external], approved_carried_on: c[:approved_carried_on])
+                        blocked_external: c[:blocked_external], approved_carried_on: c[:approved_carried_on],
+                        acknowledged: c[:acknowledged])
         end,
         cards_finished: s.finished_cards.size,
         subagents: s.subagents, engines: s.engines, title: s.title, cwd: s.cwd, model: s.model,
         waiting_for: s.waiting_for, dialogs: s.dialogs, screen_errors: s.screen_errors,
         asks: s.asks.map { |c| agent_card(c, question: c[:question].to_s[0, 300], options: ask_options(c)) },
-        reviews: s.reviews.map { |c| agent_card(c, pr_url: c[:pr_url]) }, }
+        reviews: s.reviews.map { |c| agent_card(c, pr_url: c[:pr_url], acknowledgeable: c[:acknowledgeable]) }, }
     end
 
     # a kanban_ask question's answer choices (posted as the operator's comment = the answer); a question a dialog raised

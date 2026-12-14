@@ -55,6 +55,7 @@ const card = (id: number, title: string) => ({
   gate_hold: null,
   blocked_external: null,
   approved_carried_on: false,
+  acknowledged: false,
   path: `/projects/p?tab=board&card=${id}`,
 });
 
@@ -118,6 +119,28 @@ const view = (o: Partial<ViewProps> = {}, list = sessions, live: AgentSession[] 
     ),
   );
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
+
+// card #907: the Needs-you card of a session in review offers Acknowledge only when the server's rule says so
+describe("SessionLanesView: the Acknowledge button", () => {
+  const review = (id: number, acknowledgeable: boolean) =>
+    view(
+      {},
+      [tmux("p_rev", 4)],
+      [
+        agent("p_rev", "review", {
+          reviews: [{ id, slug: "p", title: "ship", pr_url: null, acknowledgeable, path: `/projects/p?card=${id}` }],
+        }),
+      ],
+    );
+  it("a plain gate card gets the button", () => {
+    expect(review(7, true)).toContain('class="btn small ack-btn"');
+  });
+  it("an escalated one (the server says not acknowledgeable) does not", () => {
+    const html = review(8, false);
+    expect(html).toContain("ship");
+    expect(html).not.toContain("ack-btn");
+  });
+});
 
 describe("SessionLanesView", () => {
   it("three lanes in order, each with its count; the launch bar + Stop all in the Quiet lane", () => {

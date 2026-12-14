@@ -178,6 +178,7 @@ export const es: Translation<typeof en, "es"> = {
   "agentRow.flag.extWord": "espera ext.",
   "agentRow.flag.extText": "bloqueada externamente",
   "agentRow.flag.approved": "aprobada",
+  "agentRow.flag.acknowledged": "enterado",
   "agentRow.notRegistered": "sin registrar: tarjetas desconocidas",
   "agentRow.done": "+{n} hechas",
   "agentRow.noCards": "sin tarjetas",
@@ -267,6 +268,10 @@ export const es: Translation<typeof en, "es"> = {
   "waiting.notRunning": "{owner} · no se ejecuta",
   "waiting.agentBlocked": "bloqueada",
   "waiting.approvedNoAgent": "aprobada · sin agente",
+  "ack.button": "Dar por enterado",
+  "ack.label": "Dar por enterada la tarjeta #{id}",
+  "ack.title":
+    "Deja de contar esta espera como pendiente de usted. La tarjeta sigue donde está y vuelve a contar cuando ocurra algo nuevo.",
   "waiting.merging": "{owner} fusionando",
   "waiting.label": "Le esperan",
   "waiting.liveError": "en vivo · error",

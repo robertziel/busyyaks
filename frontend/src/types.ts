@@ -167,7 +167,16 @@ export type CommitData = { commit: Commit; project: Project | null };
 // handoff column (PR to review) · working · finished = idle and every card it owns (≥ 1) is in its board's done column
 // · idle · unknown. `unread` (a flag, not a state) = its turn ended after the operator last opened it
 export type AgentState = "blocked" | "review" | "working" | "finished" | "idle" | "unknown";
-export type AgentReview = { id: number; slug: string; title: string; pr_url: string | null; path: string };
+// acknowledgeable (card #907): the server's one rule — its Acknowledge button is offered only when a press would take the
+// card out of Needs you (not for one escalated by the progress / worker watch)
+export type AgentReview = {
+  id: number;
+  slug: string;
+  title: string;
+  pr_url: string | null;
+  acknowledgeable: boolean;
+  path: string;
+};
 export type AgentDialog = {
   question: string;
   command: string | null;
@@ -190,6 +199,8 @@ export type AgentCard = {
   blocked_external: string | null;
   // approved in a gate, its agent carrying it on: not waiting for the operator
   approved_carried_on: boolean;
+  // the operator acknowledged its gate wait: not waiting for them until something new happens
+  acknowledged: boolean;
   path: string;
 };
 // options = the question's choices (posted as the operator's comment = the answer); [] = answer with a comment, or a

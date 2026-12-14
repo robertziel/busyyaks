@@ -169,6 +169,7 @@ export const de: Translation<typeof en, "de"> = {
   "agentRow.flag.extWord": "ext. wartend",
   "agentRow.flag.extText": "extern blockiert",
   "agentRow.flag.approved": "freigegeben",
+  "agentRow.flag.acknowledged": "zur Kenntnis genommen",
   "agentRow.notRegistered": "nicht registriert: Karten unbekannt",
   "agentRow.done": "+{n} erledigt",
   "agentRow.noCards": "keine Karten",
@@ -253,6 +254,10 @@ export const de: Translation<typeof en, "de"> = {
   "waiting.notRunning": "{owner} · läuft nicht",
   "waiting.agentBlocked": "blockiert",
   "waiting.approvedNoAgent": "freigegeben · kein Agent",
+  "ack.button": "Zur Kenntnis nehmen",
+  "ack.label": "Karte #{id} zur Kenntnis nehmen",
+  "ack.title":
+    "Zählt dieses Warten nicht mehr als „wartet auf Sie“. Die Karte bleibt, wo sie ist, und zählt wieder, sobald etwas Neues geschieht.",
   "waiting.merging": "{owner} mergt",
   "waiting.label": "Wartet auf Sie",
   "waiting.liveError": "live · Fehler",

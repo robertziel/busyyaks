@@ -168,6 +168,7 @@ export const en = {
   "agentRow.flag.extWord": "ext. wait",
   "agentRow.flag.extText": "blocked externally",
   "agentRow.flag.approved": "approved",
+  "agentRow.flag.acknowledged": "acknowledged",
   "agentRow.notRegistered": "not registered: cards unknown",
   "agentRow.done": "+{n} done",
   "agentRow.noCards": "no cards",
@@ -252,6 +253,10 @@ export const en = {
   "waiting.notRunning": "{owner} · not running",
   "waiting.agentBlocked": "blocked",
   "waiting.approvedNoAgent": "approved · no agent",
+  "ack.button": "Acknowledge",
+  "ack.label": "Acknowledge card #{id}",
+  "ack.title":
+    "Stop counting this wait as waiting for you. The card stays where it is and counts again when something new happens.",
   "waiting.merging": "{owner} merging",
   "waiting.label": "Waiting for you",
   "waiting.liveError": "live · error",

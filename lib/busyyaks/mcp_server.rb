@@ -58,7 +58,8 @@ module Busyyaks
                      "no_progress: work cards the progress watch escalated — no progress for too long; " \
                      "waiting_for_ci: gate cards whose CI is not green yet, not counted; blocked_external: cards " \
                      "waiting for another card, CI or a third party, not counted; approved: gate cards the operator " \
-                     "approved that their agent carries on (merging), not counted) and per-column card " \
+                     "approved that their agent carries on (merging), not counted; acknowledged: gate cards the operator " \
+                     "acknowledged — they chose to wait, not counted, never under Needs you) and per-column card " \
                      "counts, the previous report of `series` with its headline figures, the last scan.",
         inputSchema: { type: "object", properties: {
           hours: { type: "integer", description: "window length, 1-168 (24 for a daily report)" },
@@ -557,6 +558,8 @@ module Busyyaks
         blocked_external: w.external.values.flatten.map { |c| external_fact(c) },
         # gate cards the operator approved that their agent carries on: waiting for the agent
         approved: w.approved.values.flatten.map { |c| approved_fact(c, kanban, w.boards) },
+        # gate cards the operator acknowledged (card #907): they chose to wait — not waiting for them, never human_check
+        acknowledged: w.acknowledged.values.flatten.map { |c| acknowledged_fact(c) },
         kanban_columns: column_counts(kanban, slugs), }
     end
 
@@ -612,6 +615,11 @@ module Busyyaks
       { card: c[:id], **repo_of(c), title: c[:title], column: c[:column_label],
         approved: iso(c[:approved_at]), approved_by: c[:approved_by], owner_session: c[:owner_session],
         next: on.fetch(:next_label), final: on.fetch(:final), }
+    end
+
+    def acknowledged_fact(c)
+      { card: c[:id], repo: c[:project_slug], title: c[:title], column: c[:column_label], since: iso(c[:ack_at]),
+        by: c[:ack_by], }
     end
 
     def external_fact(c)

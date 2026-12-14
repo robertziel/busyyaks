@@ -18,6 +18,7 @@ const card = (id: number, since: string | null, kind = "ask"): WaitingCard => ({
   approved: null,
   approved_by: null,
   carried_on: null,
+  acknowledgeable: true,
 });
 // extra may carry what the engine's answer also lists and the widget never reads: held (CI) and external
 type Extra = Partial<Waiting> & { held?: WaitingProject[]; external?: WaitingProject[] };

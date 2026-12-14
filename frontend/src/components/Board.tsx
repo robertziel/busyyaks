@@ -59,6 +59,8 @@ export function busyyaksKanbanApi(): KanbanApi {
     hold: (id, onHold) => apiPost<CardData>(`/api/cards/${id}/hold`, { on_hold: onHold }),
     // the operator splits a card into a sub-board (the card dialog's Split into sub-board)
     split: (id, branch) => apiPost<SplitResult>(`/api/cards/${id}/split`, { branch }),
+    // card #907: the operator's Acknowledge of a gate wait (the card dialog's Acknowledge / Undo acknowledge)
+    acknowledge: (id, acknowledged) => apiPost<CardData>(`/api/cards/${id}/acknowledge`, { acknowledged }),
     setOwner: (id, session) => apiPost<CardData>(`/api/cards/${id}/owner`, { session }),
     approve: (id, approved, force) =>
       apiPost<CardData>(`/api/cards/${id}/approve`, force ? { approved, force } : { approved }),

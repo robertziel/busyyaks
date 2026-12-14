@@ -31,20 +31,39 @@ module Busyyaks
             seen = store.agent_seen(keys, attached: attached)
             # per open registration, the cards it came to own since: finished = all in a done column
             cards = kb.owned_cards(slugs)
+            flag_cards(cards, w)
+            groups = Busyyaks::Agents.groups(snap, projects, asks: asks, reviews: offer_acknowledge(reviews, w.boards),
+                                                              cards: cards, seen: seen)
+            json(res, Busyyaks::API.agents(snap, groups, projects.to_h { |p| [p[:slug], Busyyaks::API.icon_url(p)] }))
+          end
+
+          private
+
+          # what each owned card's row says beside its column (a card's flags, off the waiting lists it is not in)
+          def flag_cards(cards, w)
             # a gate card whose Approve would not pass now is no review: it waits for CI — said on its row
             holds = w.held.values.flatten.to_h { |c| [c[:id], c[:gate_hold]] }
             external = w.external.values.flatten.to_h { |c| [c[:id], c[:blocked_reason]] }
             # approved in a gate, its agent carrying it on: no review either — said on its row
             approved = w.approved.values.flatten.to_h { |c| [c[:id], true] }
+            # acknowledged by the operator (card #907): not in `reviews` (it is in w.acknowledged) — said on its row
+            acknowledged = w.acknowledged.values.flatten.to_h { |c| [c[:id], true] }
             cards.each_value do |reg|
               reg[:cards].each do |c|
                 c[:gate_hold] = holds[c[:id]]
                 c[:blocked_external] = external[c[:id]]
                 c[:approved_carried_on] = approved.key?(c[:id])
+                c[:acknowledged] = acknowledged.key?(c[:id])
               end
             end
-            groups = Busyyaks::Agents.groups(snap, projects, asks: asks, reviews: reviews, cards: cards, seen: seen)
-            json(res, Busyyaks::API.agents(snap, groups, projects.to_h { |p| [p[:slug], Busyyaks::API.icon_url(p)] }))
+          end
+
+          # the review rows, each saying whether its Acknowledge button is offered (card #907): see AcknowledgeOffer
+          def offer_acknowledge(reviews, boards)
+            reviews.each_value do |list|
+              list.each { |c| c[:acknowledgeable] = Busyyaks::AcknowledgeOffer.offered?(c, boards[c[:project_slug]]) }
+            end
+            reviews
           end
         end
       end

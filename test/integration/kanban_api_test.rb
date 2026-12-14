@@ -171,6 +171,82 @@ class KanbanApiTest < Minitest::Test
     assert_equal 404, last_response.status
   end
 
+  # card #907: Acknowledge — a gate card stops counting as waiting for the operator, in the board's counts and on the
+  # waiting list (an aside group, never in the total); a refusal is a 422 with its reason; undo brings it back
+  def test_acknowledge_a_gate_wait_through_the_api
+    gate = kb.create(slug: "g/r", title: "gate", by: "op", column: "human_check")
+    todo = kb.create(slug: "g/r", title: "todo", by: "op", column: "todo")
+    assert_equal 1, api(:get, "/api/waiting")["total"]
+    c = api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: true)
+    assert_equal 200, last_response.status
+    assert_equal [false, "owner@example.com"], [c["card"]["waiting"], c["card"]["acknowledged"]["by"]]
+    w = api(:get, "/api/waiting")
+    assert_equal [0, [gate]], [w["total"], w["acknowledged"].flat_map { |g| g["cards"] }.map { |x| x["id"] }]
+    # the group is enriched like `approved`: the project's icon, the kind, the owner session (null = none)
+    group = w["acknowledged"].first
+    assert group.key?("icon")
+    assert_equal [%w[acknowledged], [nil]], %w[kind owner_session].map { |k| group["cards"].map { |x| x[k] } }
+    assert_equal [0, 1], api(:get, "/api/projects/g/r/board").values_at("waiting", "acknowledged")
+    assert_match(/not a waiting column/, api(:post, "/api/cards/#{todo}/acknowledge", acknowledged: true)["error"])
+    assert_equal 422, last_response.status
+    assert_match(/acknowledged must be/, api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: "maybe")["error"])
+    assert_equal 422, last_response.status
+    assert_nil api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: false)["card"]["acknowledged"]
+    assert_equal 1, api(:get, "/api/waiting")["total"]
+  end
+
+  # card #907: pressing Acknowledge tells the card's owner session once; the undo and a repeat tell nobody
+  def test_acknowledge_through_the_api_tells_the_owner_session_once
+    gate = kb.create(slug: "g/r", title: "gate", by: "op", column: "human_check")
+    kb.set_owner(gate, session: "s_owner", by: "op")
+    before = kb.pending_pings.map { |p| p[:id] }
+    api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: true)
+    api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: true)
+    api(:post, "/api/cards/#{gate}/acknowledge", acknowledged: false)
+    rows = kb.pending_pings.reject { |p| before.include?(p[:id]) }.select { |p| p[:card_id] == gate }
+    assert_equal ["s_owner"], rows.map { |p| p[:session] }.uniq
+    assert_equal 1, rows.sum { |p| p[:text].scan("acknowledged card ##{gate}").size }
+    assert_includes rows.map { |p| p[:text] }.join, "needs no reply"
+  end
+
+  # card #907: each waiting card says whether the Acknowledge button is offered — a plain gate card yes; one the progress
+  # watch escalated (stays in Needs you whatever is pressed) and one with a question no
+  def test_the_waiting_list_says_which_cards_are_acknowledgeable
+    plain = kb.create(slug: "g/r", title: "plain", by: "op", column: "human_check")
+    stale = kb.create(slug: "g/r", title: "stale", by: "op", column: "ready")
+    kb.register_session(session: "s_two", project: "g/r", type: "plain", launcher: "fullclaude", by: "op")
+    kb.set_owner(stale, session: "s_two", by: "op")
+    kb.db[:cards].where(id: stale).update(approved_at: 500, approved_by: "op", progress_at: 1_000, progress_pinged_at: 2_800,
+                                          progress_commented_at: 4_600, progress_stale_at: 6_400)
+    asked = kb.create(slug: "g/r", title: "asks", by: "op", column: "human_check")
+    kb.register_session(session: "s_one", project: "g/r", type: "plain", launcher: "fullclaude", by: "op")
+    kb.set_owner(asked, session: "s_one", by: "op")
+    kb.ask(asked, question: "which?", by: "agent")
+    flags = api(:get, "/api/waiting")["projects"].flat_map { |g| g["cards"] }.to_h { |c| [c["id"], c["acknowledgeable"]] }
+    assert_equal({ plain => true, stale => false, asked => false }, flags)
+  end
+
+  # card 845 × 907: a sub-card waiting in its sub-board's gate (slug g/r~N) is offered the button like any card, can be
+  # acknowledged, and lands in the `acknowledged` group under its own slug with the root project's icon, kind and owner
+  def test_a_sub_card_in_its_sub_boards_gate_is_acknowledged_like_any_card
+    add_split_column
+    epic = kb.create(slug: "g/r", title: "epic", by: "op", column: "doing")
+    api(:post, "/api/cards/#{epic}/split", branch: "epic/e")
+    slug = "g/r~#{epic}"
+    sub = kb.create(slug: slug, title: "part", by: "op", column: "human_review")
+    card = api(:get, "/api/waiting")["projects"].find { |g| g["slug"] == slug }["cards"].first
+    assert_equal [sub, true, "review"], card.values_at("id", "acknowledgeable", "kind")
+    api(:post, "/api/cards/#{sub}/acknowledge", acknowledged: true)
+    assert_equal 200, last_response.status
+    w = api(:get, "/api/waiting")
+    assert_equal [0, 0], [w["total"], w["projects"].sum { |g| g["count"] }]
+    group = w["acknowledged"].find { |g| g["slug"] == slug }
+    assert_equal [sub], group["cards"].map { |c| c["id"] }
+    assert_equal [%w[acknowledged], [nil]], %w[kind owner_session].map { |k| group["cards"].map { |c| c[k] } }
+    assert group.key?("icon"), "the group carries the project's icon (null when it has none)"
+    assert_equal "subtickets", api(:get, "/api/cards/#{epic}")["card"]["column"], "the epic still waits in the split column"
+  end
+
   def test_refusals_are_json_errors
     id = kb.create(slug: "g/r", title: "x", by: "op")
     assert_match(/column must be one of/, api(:post, "/api/cards/#{id}/move", column: "done")["error"])
@@ -265,7 +341,7 @@ class KanbanApiTest < Minitest::Test
     r0 = api(:get, "/api/waiting/rev")["rev"]
     assert_equal "no-store", last_response.headers["Cache-Control"]
     assert_equal({ "waiting_columns" => %w[human_check ready], "total" => 0, "projects" => [], "held" => [], "external" => [],
-                   "approved" => [], "workerless" => [], "launch_failures" => [], "lead_ends" => [], },
+                   "approved" => [], "workerless" => [], "acknowledged" => [], "launch_failures" => [], "lead_ends" => [], },
                  api(:get, "/api/waiting"))
     assert_a_failed_start_is_listed
     r0 = api(:get, "/api/waiting/rev")["rev"]

@@ -35,6 +35,7 @@ import type { AgentSession, AgentsData, AgentState } from "../types";
 import type { AgentTotals } from "./Agents";
 import { stateLabel, why } from "../lib/agentRow";
 import { ProjectIcon } from "./ProjectIcon";
+import { AcknowledgeButton } from "./AcknowledgeButton";
 import { AgentFace, LaunchFailureAlert, moodOf } from "../vendor/agents_kanban";
 import { t } from "../i18n/shell";
 
@@ -186,7 +187,12 @@ type KeyEv = {
 // ↑/↓/Home/End between the sheet's rows (the focused row = the event's target link)
 export function rowKey(e: KeyEv) {
   const links = Array.from(e.currentTarget.querySelectorAll("a"));
-  const next = nextRow(links.indexOf(e.target as Focusable), links.length, e.key);
+  // the row's Acknowledge button (a sibling of its link, card #907) counts as its row: arrows go on from there
+  const row = (e.target as { closest?: (q: string) => { querySelector: (q: string) => unknown } | null }).closest?.(
+    "li",
+  );
+  const here = (row?.querySelector("a") ?? e.target) as Focusable;
+  const next = nextRow(links.indexOf(here), links.length, e.key);
   if (next === null) return;
   e.preventDefault();
   links[next]?.focus();
@@ -203,6 +209,7 @@ export function WaitingView({
   onSegment,
   onTab,
   onRow,
+  onAcknowledged,
   segmentRef,
 }: {
   data: Waiting | null;
@@ -215,6 +222,7 @@ export function WaitingView({
   onSegment?: (k: Kind) => void;
   onTab?: (k: Kind) => void;
   onRow?: () => void;
+  onAcknowledged?: () => void; // an Acknowledge went through: read the list again (card #907)
   segmentRef?: (el: HTMLButtonElement | null, k: Kind) => void;
 }) {
   const state = waitingState(data, error);
@@ -345,6 +353,7 @@ export function WaitingView({
                           {a.why && <em>{a.why}</em>}
                         </span>
                       </Link>
+                      {r.acknowledgeable && <AcknowledgeButton id={c.id} className="ww-ack" onDone={onAcknowledged} />}
                     </li>
                   );
                 })}
@@ -483,6 +492,7 @@ export function WaitingWidget({ opener }: { opener: AgentsOpener }) {
         onSegment={onSegment}
         onTab={setKind}
         onRow={() => setOpen(false)}
+        onAcknowledged={() => void load()}
         segmentRef={segmentRef}
       />
       {/* a session the board started never came up: a modal over every page, not a line on the card */}

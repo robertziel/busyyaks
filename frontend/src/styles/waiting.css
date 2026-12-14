@@ -528,8 +528,24 @@
   color: var(--ink-dim);
 }
 
+/* Acknowledge (card #907): the row's own button, a sibling of its link (never nested in the <a>) */
+.ww-row .ww-ack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 9px;
+}
+.ack-err {
+  color: var(--bad);
+  font-size: 12px;
+}
+
 /* ---- touch: 44 px targets, the sheet fills the width with a 16 px gutter ---- */
 @media (hover: none) {
+  .ack-btn {
+    min-height: 44px;
+  }
   .waiting-widget {
     --ww-hit: 44px;
   }

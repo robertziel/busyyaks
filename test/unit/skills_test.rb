@@ -101,6 +101,13 @@ class SkillsTest < Minitest::Test
     refute_match(/never owns or works a card itself/, lead, "the old wording (it owns, for routing) is gone")
   end
 
+  # an acknowledged card is one the operator knows waits; core (every agent type) says never remind about it
+  def test_core_tells_every_agent_never_to_remind_the_operator_about_an_acknowledged_card
+    core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
+    assert_match(/shows `acknowledged` = the operator knows it waits: never remind them of that wait/, core)
+    assert_match(/Write only when something new happens/, core)
+  end
+
   # the worker plans and hands the typing to ONE implement subagent per card (its role's model, written at
   # launch), continued for every later fix; the implementer never pushes or touches the board
   def test_the_worker_plans_and_one_implementer_per_card_writes_the_code

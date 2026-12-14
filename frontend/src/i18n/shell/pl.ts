@@ -190,6 +190,7 @@ export const pl: Translation<typeof en, "pl"> = {
   "agentRow.flag.extWord": "czeka zewn.",
   "agentRow.flag.extText": "zablokowana zewnętrznie",
   "agentRow.flag.approved": "zatwierdzona",
+  "agentRow.flag.acknowledged": "przyjęte do wiadomości",
   "agentRow.notRegistered": "niezarejestrowana: karty nieznane",
   "agentRow.done": "+{n} gotowe",
   "agentRow.noCards": "brak kart",
@@ -287,6 +288,10 @@ export const pl: Translation<typeof en, "pl"> = {
   "waiting.notRunning": "{owner} · nie działa",
   "waiting.agentBlocked": "zablokowana",
   "waiting.approvedNoAgent": "zatwierdzona · brak agenta",
+  "ack.button": "Przyjmij do wiadomości",
+  "ack.label": "Przyjmij do wiadomości kartę #{id}",
+  "ack.title":
+    "Przestaje liczyć to oczekiwanie jako czekające na Państwa. Karta zostaje na miejscu i liczy się znowu, gdy wydarzy się coś nowego.",
   "waiting.merging": "{owner} scala",
   "waiting.label": "Czeka na Państwa",
   "waiting.liveError": "na żywo · błąd",
