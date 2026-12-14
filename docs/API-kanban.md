@@ -61,6 +61,7 @@ Colours (labels, covers; config `label_colors`, the Glass vivid tokens): `green`
   "title": "Fix login", "labels": ["auth"], "assignee": "claude-shop_teamlead", "priority": "high",
   "comments": 2, "due": "2025-03-05T18:00:00+01:00", "due_done": false, "cover": "blue",
   "has_description": true, "checklist_done": 1, "checklist_total": 3, "attachments": 2,
+  "media": {"id": 41, "filename": "shot.png", "content_type": "image/png", "url": "/api/attachments/41"},
   "question": "Auth or **imgproc** first?", "question_options": ["Auth first", "Imgproc first"],
   "asked": "2025-03-02T16:40:00+01:00", "asked_by": "claude-shop_teamlead",
   "created_by": "operator@example.com",
@@ -82,7 +83,7 @@ Single-card responses (`{card, activity}`) add `description` (markdown), `descri
 ```
 
 - `labels`: names from the board's label set (unknown names → 422 listing the set). `position` is 0-based within the column, contiguous, renumbered on every move/archive.
-- Card face (SPA): due badge red = overdue, orange = due within 24 h, green = `due_done`; `checklist_done/checklist_total`; `has_description`; `comments`.
+- Card face (SPA): `media` = the newest picture attachment (png/jpeg/gif/webp/svg; null = none) shown under the cover, so a card is found by its picture; due badge red = overdue, orange = due within 24 h, green = `due_done`; `checklist_done/checklist_total`; `has_description`; `comments`.
 - Checklist item `body_html` is inline HTML (one paragraph unwrapped).
 
 ## Activity entry
@@ -231,14 +232,14 @@ see `.env.example`; an unknown entry fails the boot).
 | route | body | → |
 |---|---|---|
 | `POST /api/cards/:id/attachments` | multipart: `file`, `comment_id?` (a comment of this card). CSRF header required | `201 {attachment}` · `413` over the cap · `422` refused (reason) |
-| `GET /api/attachments/:id` | — `png/jpeg/gif/webp` and `mp4/webm` (JSON `video: true`, played in the card dialog's lightbox): inline. `Accept-Ranges: bytes`; one `Range: bytes=a-b / a- / -n` → 206 + `Content-Range`, any other Range → 416 `bytes */size` (several ranges too: no client of this route asks for them, and the whole file in their place would be a substitute; a matching `If-None-Match` → 304 first). Anything else (SVG, HTML included): `Content-Disposition: attachment`, served as `application/octet-stream` for SVG/HTML | the bytes |
+| `GET /api/attachments/:id` | — `png/jpeg/gif/webp/svg` (JSON `image: true`; an SVG is shown only as an `<img>`) and `mp4/webm` (JSON `video: true`, played in the card dialog's lightbox): inline. `Accept-Ranges: bytes`; one `Range: bytes=a-b / a- / -n` → 206 + `Content-Range`, any other Range → 416 `bytes */size` (several ranges too: no client of this route asks for them, and the whole file in their place would be a substitute; a matching `If-None-Match` → 304 first). Every 200 and 206 (inline and `/download`) carries the engine's headers (`AttachmentPolicy.headers`): `Content-Type`, `Content-Security-Policy`, `X-Content-Type-Options: nosniff` (a 304 is empty and carries none: the browser keeps those of the copy it holds); this host only adds `; charset=utf-8` to text and JSON types. An inline SVG: `image/svg+xml` and `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox` (no script, no fetch); every other file `default-src 'none'; sandbox`. `/download` of an SVG, and anything else (HTML included): `Content-Disposition: attachment`, `application/octet-stream` for SVG/HTML | the bytes |
 | `GET /api/attachments/:id/download` | — always `Content-Disposition: attachment` | the bytes |
 | `DELETE /api/attachments/:id` | — soft delete (row kept, file no longer served), logged as `attachment`. Web = the operator: any; MCP agents: their own | `{card, activity}` |
 
 - Type: from the **bytes** (magic numbers; text = UTF-8 without NUL, then SVG / HTML / plain). It must match the name's
   extension and the allowlist: `x.png` holding JPEG bytes, a `.txt` holding HTML, a `.json` that does not parse → `422` with
   the reason. The client's `Content-Type` and path are ignored; the display name is the sanitized last path segment (≤ 200).
-- Serving: sign-in required (`401`), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
+- Serving: sign-in required (`401`), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` (an inline SVG: the same plus `style-src 'unsafe-inline'; img-src data:; font-src data:`),
   `filename` + RFC 6266 `filename*`, `ETag` = sha256, `Cache-Control: private, max-age=31536000, immutable` (`304` on
   `If-None-Match`). The stored path must resolve (realpath) inside `ATTACHMENTS_DIR`; deleted / missing → `404`.
 - Markdown: `![name](/api/attachments/ID)` renders as the picture (a link the card dialog opens as a lightbox);

@@ -96,6 +96,9 @@ class AttachmentsApiTest < Minitest::Test
     assert_equal [a["id"]], card["attachments"].map { |x| x["id"] }
     board = JSON.parse(get("/api/projects/g/r/board").body)
     assert_equal 1, board["columns"][0]["cards"][0]["attachments"]
+    assert_equal({ "id" => a["id"], "filename" => "shot.png", "content_type" => "image/png", "url" => a["url"] },
+                 board["columns"][0]["cards"][0]["media"],
+                 "the card face carries its newest picture, served by this route")
   end
 
   # card 694: the web app gzips JSON (Rack::Deflater), but never an attachment — a JSON attachment is served as the
@@ -196,18 +199,64 @@ class AttachmentsApiTest < Minitest::Test
     assert_includes last_response.headers["Content-Security-Policy"], "media-src 'self'"
   end
 
-  def test_svg_and_html_are_downloads_only
-    svg = upload("i.svg", %(<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>))["attachment"]
-    html = upload("r.html", "<!doctype html><script>alert(1)</script>")["attachment"]
-    [svg, html].each do |a|
-      refute a["image"]
-      assert_equal "[#{a['filename']}](/api/attachments/#{a['id']}/download)", a["markdown"]
-      get a["url"] # even the "view" URL never renders them
-      h = last_response.headers
-      assert_match(/\Aattachment; /, h["Content-Disposition"], a["filename"])
-      assert_equal "application/octet-stream", h["Content-Type"]
-      assert_equal "default-src 'none'; sandbox", h["Content-Security-Policy"]
-      assert_equal "nosniff", h["X-Content-Type-Options"]
+  SVG = %(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" onload="alert(1)"></svg>)
+  SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
+
+  def test_html_is_a_download_only
+    a = upload("r.html", "<!doctype html><script>alert(1)</script>")["attachment"]
+    refute a["image"]
+    assert_equal "[r.html](/api/attachments/#{a['id']}/download)", a["markdown"]
+    get a["url"] # even the "view" URL never renders it
+    h = last_response.headers
+    assert_match(/\Aattachment; /, h["Content-Disposition"])
+    assert_equal "application/octet-stream", h["Content-Type"]
+    assert_equal "default-src 'none'; sandbox", h["Content-Security-Policy"]
+    assert_equal "nosniff", h["X-Content-Type-Options"]
+  end
+
+  def test_an_svg_is_shown_inline_sandboxed_and_downloads_as_a_file
+    a = upload("i.svg", SVG)["attachment"]
+    assert_equal [true, "![i.svg](/api/attachments/#{a['id']})"], a.values_at("image", "markdown")
+    get a["url"]
+    h = last_response.headers
+    assert_equal [200, "image/svg+xml", "nosniff", SVG_CSP],
+                 [last_response.status, h["Content-Type"], h["X-Content-Type-Options"], h["Content-Security-Policy"]]
+    assert_match(/\Ainline; filename="i.svg"/, h["Content-Disposition"])
+    get a["download_url"]
+    h = last_response.headers
+    assert_match(/\Aattachment; /, h["Content-Disposition"])
+    assert_equal ["application/octet-stream", "default-src 'none'; sandbox", "nosniff"],
+                 h.values_at("Content-Type", "Content-Security-Policy", "X-Content-Type-Options")
+  end
+
+  def served(names) = names.to_h { |k| [k, last_response.headers[k]] } # Rack's headers are case-insensitive on [] only
+
+  # A 206 carries the same headers as the 200. A 304 has no body and (Hanami drops every header of a 304, as it did
+  # before this change) none of them: the browser keeps those of the copy it holds.
+  def test_an_svg_206_carries_the_same_headers_and_a_304_is_empty
+    a = upload("i.svg", SVG)["attachment"]
+    inline = { "Content-Type" => "image/svg+xml", "Content-Security-Policy" => SVG_CSP, "X-Content-Type-Options" => "nosniff" }
+    get a["url"]
+    etag = last_response.headers["ETag"]
+    get a["url"], {}, { "HTTP_IF_NONE_MATCH" => etag }
+    assert_equal [304, ""], [last_response.status, last_response.body]
+    get a["url"], {}, { "HTTP_RANGE" => "bytes=0-9" }
+    assert_equal [206, inline, SVG.b[0, 10]],
+                 [last_response.status, served(inline.keys), last_response.body.b]
+    download = { "Content-Type" => "application/octet-stream", "Content-Security-Policy" => "default-src 'none'; sandbox",
+                 "X-Content-Type-Options" => "nosniff", }
+    get a["download_url"], {}, { "HTTP_IF_NONE_MATCH" => etag }
+    assert_equal [304, ""], [last_response.status, last_response.body]
+    get a["download_url"], {}, { "HTTP_RANGE" => "bytes=0-9" }
+    assert_equal [206, download], [last_response.status, served(download.keys)]
+  end
+
+  def test_text_keeps_its_charset_and_the_engines_csp
+    a = upload("n.txt", "hi")["attachment"]
+    [a["url"], a["download_url"]].each do |url|
+      get url
+      assert_equal ["text/plain; charset=utf-8", "default-src 'none'; sandbox", "nosniff"],
+                   last_response.headers.values_at("Content-Type", "Content-Security-Policy", "X-Content-Type-Options")
     end
   end
 

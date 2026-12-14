@@ -7,16 +7,21 @@ module Busyyaks
   module Actions
     module API
       module Attachments
-        # GET /api/attachments/:id — a picture (png/jpeg/gif/webp) or a video (mp4/webm) inline; anything else (SVG and
-        # HTML included) only as a download (Content-Disposition: attachment). Every response: nosniff + a CSP that allows
-        # nothing and sandboxes, so even a file opened directly can never run. Content never changes for an id → cached
+        # GET /api/attachments/:id — a picture (png/jpeg/gif/webp/svg) or a video (mp4/webm) inline; anything else (HTML
+        # included) only as a download (Content-Disposition: attachment). Every 200 and 206: nosniff + a CSP that
+        # sandboxes and allows no script, so even a file opened directly can never run. An SVG shown inline is served as
+        # image/svg+xml (the card dialog shows it only as an <img>, where a browser runs no script and loads nothing
+        # external); opened directly it gets the engine's SVG CSP (inline styles and data: images / fonts are normal in
+        # an SVG; still no script and no fetch). The headers come from the engine's answer (`headers:`), one source for
+        # the rule. Its /download is an attachment, application/octet-stream. Content never changes for an id → cached
         # by its sha256, immutable. A single byte range (`Range: bytes=a-b`, `a-`, `-n`) answers 206 with only those
-        # bytes — the video player seeks with it. Any other Range is refused 416 with the file's size: a range
-        # past the end, another unit, and also several ranges (`bytes=0-1,4-5`). RFC 9110 § 14.2 would let a server
-        # ignore those and send the whole file (200), or answer multipart/byteranges; the first hands a client that
-        # asked for parts something else in their place (the no-fallbacks rule), and no client of this route sends
+        # bytes — the video player seeks with it. Any other Range is refused 416 with the file's size: a
+        # range past the end, another unit, and also several ranges (`bytes=0-1,4-5`). RFC 9110 § 14.2 would let a
+        # server ignore those and send the whole file (200), or answer multipart/byteranges; the first hands a client
+        # that asked for parts something else in their place (the no-fallbacks rule), and no client of this route sends
         # several ranges (the browsers' media players and download managers send one), so multipart is not built.
-        # A matching If-None-Match answers 304 before any range is read.
+        # A matching If-None-Match answers 304 before any range is read: empty, with none of these headers (the browser
+        # keeps those of the copy it holds).
         class Show < Busyyaks::Action
           include KanbanAPI
 
@@ -35,11 +40,10 @@ module Busyyaks
             etag = %("#{a[:sha256]}")
             res.headers["ETag"] = etag
             res.headers["Cache-Control"] = "private, max-age=31536000, immutable"
-            res.headers["X-Content-Type-Options"] = "nosniff"
-            res.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+            # Content-Type, CSP + nosniff: the engine's rule (AttachmentPolicy.headers); only the charset suffix is ours
+            res.headers.merge!(found.fetch(:headers))
+            res.headers["Content-Type"] = type_header(res.headers["Content-Type"])
             res.headers["Content-Disposition"] = disposition(inline ? "inline" : "attachment", a[:filename])
-            servable = inline || !%w[image/svg+xml text/html].include?(a[:content_type])
-            res.headers["Content-Type"] = servable ? type_header(a[:content_type]) : "application/octet-stream"
             if req.env["HTTP_IF_NONE_MATCH"].to_s.split(/\s*,\s*/).include?(etag)
               res.status = 304
               res.body = ""
