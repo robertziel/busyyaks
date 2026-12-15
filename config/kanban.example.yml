@@ -148,6 +148,7 @@ sub_boards:
       - { name: Prioritise, from: backlog, to: todo, by: operator }
       - { name: Deprioritise, from: todo, to: backlog, by: any }
       - { name: Start work, from: todo, to: doing, by: any }
+      # the PR's description follows the `pr-description` skill, complete before Hand over (no field for it here)
       - { name: Open PR, from: doing, to: agent_review, by: agent }
       - { name: Comments posted, from: agent_review, to: author, by: agent }
       - { name: Hand over, from: agent_review, to: human_review, by: agent }

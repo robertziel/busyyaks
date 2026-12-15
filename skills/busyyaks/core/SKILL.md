@@ -74,6 +74,9 @@ release when the operator agrees, move on.
 - Opened a pull request for a card → `kanban_pr_assign(id, pr_url, role, author)` at once — every PR, on every repo
   the card changes (it adds). The board knows a card's PRs only from these assignments. A PR that is not the card's →
   `kanban_pr_unassign(id, pr_url, author, reason)`.
+- Every PR description, on every repo, follows the on-demand `pr-description` skill — load it before writing one.
+  Sections in order: first line · In plain words · What impact does this have on the app? · Visual · What · Why · When it
+  happens · Before / after · Code · Verified. Complete before the handoff; updated with every new head.
 - Work done → `kanban_handoff` (how to check it, PR, CI; a UI change's proof images (§ Proof images) attached first
   with `kanban_attach`: they show in Attachments, never in the qa): the only way into a gate. A gate
   that waits for green CI takes the handoff while CI still runs (the card waits there held; the Approve waits for green)

@@ -74,7 +74,7 @@ class SkillsTest < Minitest::Test
     assert_equal "core", own.core.name
     # + the preset types' briefs (config/agent_presets.yml), staged once a deployment adds the type
     assert_equal %w[copywriter lead researcher team worker], own.agents.keys.sort
-    assert_equal %w[critic design github-reviewer implement qa reviewer security], own.skills.map(&:name)
+    assert_equal %w[critic design github-reviewer implement pr-description qa reviewer security], own.skills.map(&:name)
     TYPES.each { |t| S.check_selection!(S.select(layers, t), SET) }
     assert_empty S.select(layers, "plain").parts, "plain = core alone"
   end
@@ -87,6 +87,104 @@ class SkillsTest < Minitest::Test
     assert_includes core, "`epic.branch`"
     assert_match(/returns BY ITSELF/, core)
     assert_match(/only the\s+operator prioritises them/, core)
+  end
+
+  # the PR description standard — the headings, in order, in the skill and in the public template
+  PR_SECTIONS = ["## In plain words", "### What impact does this have on the app?", "## Visual", "## What", "## Why",
+                 "## When it happens", "## Before / after", "## Code", "## Verified",].freeze
+
+  # the headings of `text` that start with one of PR_SECTIONS, in the order they appear
+  def pr_headings(text)
+    text.lines.map(&:chomp).filter_map { |l| PR_SECTIONS.find { |h| l == h || l.start_with?("#{h}: ") } }
+  end
+
+  def test_the_pr_description_skill_has_every_section_in_order
+    skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md"))
+    rows = skill.lines.grep(/\A\| \d+ \| `/).map { _1.split("|")[2].strip.delete("`") }
+    expected = PR_SECTIONS.map { |h| h == "## In plain words" ? "## In plain words: (headline)" : h }
+    assert_equal expected, rows, "the skill's section table: every heading, in order"
+    %w[SVG GIF agg card/<id>-media].each { assert_includes skill, _1 }
+    assert_match(/No GIF or video there/, skill, "public repos: the leak rules win, no video")
+  end
+
+  SVG_STYLE_COLOURS = %w[#fff #fafbfd #cfd5e0 #1b2230 #5a6478 #b42318 #fdecea #12703a #e6f5ec #2456b8 #e9f0fd #c98a12
+                         #fff5e0].freeze
+
+  # no XML library is in the test bundle: tags must nest and close, attributes are double-quoted, one root
+  def assert_well_formed(xml)
+    stack = []
+    xml.scan(%r{<(/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+="[^"]*")*)\s*(/?)>}) do |closing, name, _attrs, self_closing|
+      next if self_closing == "/"
+
+      if closing == "/"
+        assert_equal name, stack.pop, "</#{name}> closes the wrong element"
+      else
+        stack << name
+      end
+    end
+    assert_empty stack, "unclosed elements"
+    assert_equal xml.count("<"), xml.scan(/<[A-Za-z\/]/).size, "a < that is not a tag"
+    assert_equal "svg", xml[/\A<(\w+)/, 1]
+    assert xml.rstrip.end_with?("</svg>"), "one root"
+  end
+
+  def test_the_pr_description_skill_ships_the_svg_style_and_the_media_rules
+    dir = File.join(ROOT, "skills/busyyaks/pr-description")
+    skill = File.read(File.join(dir, "SKILL.md")).gsub(/\s+/, " ")
+    style = File.read(File.join(dir, "svg-style.md"))
+    assert_includes skill, "`svg-style.md`"
+    assert_includes skill, "A mermaid or text diagram does not replace it"
+    assert_includes skill, "`docs/<topic>-media`"
+    assert_includes skill, "no card number in its name"
+    assert_match(/raw\.githubusercontent\.com\/<owner>\/<repo>\/<sha>\/<file>\.svg/, skill)
+    assert_includes skill, "No GIF or video there"
+    svg = style[/```xml\n(.*?)\n```/m, 1] or flunk("svg-style.md has no example")
+    assert_well_formed(svg)
+    root = svg[/\A<svg\b[^>]*>/] or flunk("the example does not open with <svg>")
+    assert_includes root, 'xmlns="http://www.w3.org/2000/svg"'
+    assert_includes root, 'width="1200"'
+    assert_includes root, 'role="img"'
+    assert_match(/aria-label="[^"]{20,}"/, root)
+    assert_match(%r{<title>[^<]{3,}</title>}, svg)
+    assert_includes svg, "HOW IT WORKED"
+    assert_includes svg, "HOW IT WORKS NOW"
+    assert_includes svg, "WHY IT MATTERS"
+    refute_match(/<script|<image|<foreignObject|href=|https?:\/\/(?!www\.w3\.org\/2000\/svg")/, svg, "self-contained")
+    colours = svg.scan(/#\h{3,6}\b/).uniq
+    assert_empty colours - SVG_STYLE_COLOURS, "every colour of the example is one the style table lists"
+    SVG_STYLE_COLOURS.each { assert_includes style.split("## Example").first, _1, "the style table lists #{_1}" }
+    assert_empty svg.scan(/font-size="(\d+)"/).flatten.map(&:to_i).select { _1 < 14 }, "smallest text is 14"
+  end
+
+  def test_the_pr_template_has_every_section_in_order
+    template = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
+    assert_equal PR_SECTIONS, pr_headings(template), "the template's headings: all of them, in order"
+    assert_includes template, "Not verified"
+    refute_match(/card #?\d/i, template, "the template is for everyone: no board reference")
+  end
+
+  def test_every_pr_rule_points_at_the_standard
+    core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
+    assert_includes core, "`pr-description` skill"
+    line = "first line · In plain words · What impact does this have on the app? · Visual · What · Why · When it happens · " \
+           "Before / after · Code · Verified"
+    assert_includes core.gsub(/\s+/, " "), line, "core names the sections in order"
+    worker = File.read(File.join(ROOT, "skills/busyyaks/agents/worker.md")).gsub(/\s+/, " ")
+    assert_match(/description must be complete on the head handed over/, worker)
+    assert_match(/Open the PR with a description that follows the on-demand `pr-description` skill/, worker)
+    reviewer = File.read(File.join(ROOT, "skills/busyyaks/reviewer/SKILL.md"))
+    brief = reviewer.gsub(/^> ?/, "").gsub(/\s+/, " ")
+    assert_includes brief, "read the PR description on the head under review against the `pr-description` skill"
+    assert_includes brief, "severity major and blocks the handoff"
+    assert_includes brief, "a mermaid diagram in its place"
+    assert_match(/`pr-description` skill/, File.read(File.join(ROOT, "config/kanban.example.yml")))
+    contributing = File.read(File.join(ROOT, "CONTRIBUTING.md"))
+    bullet = contributing[/pull request fills in.*?(?=\n- |\n\n)/m]
+    parts = bullet.gsub(/\s+/, " ").split(" · ").drop(1)
+    names = ["in plain words", "what impact this has on the app", "visual", "what", "why", "when it happens",
+             "before / after", "code", "verified",]
+    found = parts.map { |part| names.find { part.match?(/\A#{Regexp.escape(_1)}(\z| \(|,)/) } }
+    assert_equal names, found, "CONTRIBUTING names the sections in order"
   end
 
   # card 612: the lead skill carries the rule — never a card's assignee; each card waiting for a worker goes to an
