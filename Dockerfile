@@ -16,8 +16,8 @@ RUN npm run build
 # transport (no SSH / HTTPS: a read never fetches), the system zlib (Debian's security updates) and POSIX regcomp, no
 # bundled PCRE. test/unit/git_read_test.rb asserts the version and that Rugged.features is [:threads] only.
 FROM ruby:4.0.10-slim AS libgit2
-ARG LIBGIT2_VERSION=1.9.7
-ARG LIBGIT2_SHA256=1a4fbe7589e814777ae76b64734ad80f4ecad22cd33a22682a2aaea4ae5375e7
+ARG LIBGIT2_VERSION=1.9.8
+ARG LIBGIT2_SHA256=392a850a06ae1810364c0bbdf0c7c25c969a0b9191455a44c256b8c65d4fa4ff
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake zlib1g-dev pkg-config \
  && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:${LIBGIT2_SHA256} https://github.com/libgit2/libgit2/archive/refs/tags/v${LIBGIT2_VERSION}.tar.gz /src/libgit2.tar.gz

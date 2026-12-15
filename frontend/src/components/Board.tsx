@@ -56,7 +56,12 @@ export function busyyaksKanbanApi(): KanbanApi {
     assign: (id, assignee) => apiPost<CardData>(`/api/cards/${id}/assign`, { assignee }),
     archive: (id, archived) => apiPost<CardData>(`/api/cards/${id}/archive`, { archived }),
     // the operator's On hold (the card dialog's Put on hold / Release hold)
-    hold: (id, onHold) => apiPost<CardData>(`/api/cards/${id}/hold`, { on_hold: onHold }),
+    // card #928: `also` = the cards of its chain the operator ticked, held / released with it in one request
+    hold: (id, onHold, also) =>
+      apiPost<CardData>(
+        `/api/cards/${id}/hold`,
+        also && also.length > 0 ? { on_hold: onHold, also } : { on_hold: onHold },
+      ),
     // the operator splits a card into a sub-board (the card dialog's Split into sub-board)
     split: (id, branch) => apiPost<SplitResult>(`/api/cards/${id}/split`, { branch }),
     // card #907: the operator's Acknowledge of a gate wait (the card dialog's Acknowledge / Undo acknowledge)

@@ -3,6 +3,16 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A ticket shows what it waits for and what waits for it: two rows under its title on the board ("Waits for" / "Blocks", a chip per card with its column; a click brings that card into view, hovering rings the linked cards), a "Dependencies" section in the card dialog, the waited-for cards by title in the hover peek, and the card JSON's `waits_for` / `blocks` (the parent, and the cards a block's reason names) — also on a board where dependencies are not enforced. Putting a card on hold when others wait for it, or it waits for them, opens a modal listing them (the ones waiting for it ticked): hold only it, or all ticked, in one step; release works the same. A card other cards wait for can now be held (no more "finish or detach them first"); agents still never see a held card, its parent or its children. `POST /api/cards/:id/hold` takes `also`.
+
+### Security
+
+- The image builds libgit2 1.9.8, a security release (writes outside the working directory through crafted trees and patches). busyyaks only reads repos with it, never checks out or applies.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
