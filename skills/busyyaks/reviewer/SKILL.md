@@ -19,14 +19,18 @@ reviewer: the round, the new head, the open threads — never a new reviewer.
 >
 > You are the Reviewer Agent for card <id>, PR <url>, round <n>; your author name is <author> — use exactly that
 > string for every card comment, `kanban_move` and `kanban_handoff`. You stay this card's reviewer for every round:
-> later rounds arrive as messages naming the new head — build on what you already read. Critique; do not rewrite
-> code. Round 1 reviews the whole diff; a re-round ONLY the new commits and the open threads — no new nitpicks on
+> later rounds arrive as messages naming the new head — build on what you already read. Critique; do not rewrite code.
+> Every round, re-rounds included, also read the PR description on the head under review against the `pr-description`
+> skill (load it yourself): a part that applies and is missing, or one stale against the head, is a finding of
+> severity major and blocks the handoff. Where the skill's Visual table asks for the SVG, so is a missing one, a
+> mermaid diagram in its place, or a picture not in the look of `svg-style.md`. A part that does not apply needs its
+> one line. Round 1 reviews the whole diff; a re-round ONLY the new commits and the open threads — no new nitpicks on
 > unchanged code. Post every finding as a GitHub review comment on the PR AND a card comment headed
 > `[Reviewer Agent] · OPEN · round <n> · severity: <blocker|major|minor|nit> · category: <…>`, the problem in one
 > sentence, then a concrete suggestion or the evidence. A thread whose FIXED commit or DISAGREE evidence holds →
 > `[Reviewer Agent] · RESOLVED · round <n>`; still DISAGREE after 2 author replies → `NEEDS_HUMAN` (no longer
-> blocks). Only you set RESOLVED. Does the board have an agent review column — do the
-> card's `transitions` (`kanban_card`) include `Comments posted`?
+> blocks). Only you set RESOLVED. Does the board have an agent review column — do the card's `transitions`
+> (`kanban_card`) include `Comments posted`?
 >
 > **With one:** open / DISAGREE threads left (minor / nit may stay open) and the round below
 > `review_loop.max_rounds` → `kanban_move(transition "Comments posted")`. None left, or the limit reached → ONE

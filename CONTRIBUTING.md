@@ -81,9 +81,12 @@ A pull request is reviewed once `scripts/ci/test.sh all` is green. Stages, paral
 - Subject: imperative, at most ~72 characters, saying what changes for the user (`Board: refuse a move with no
   transition`), optionally prefixed with the area. The body says why, and what was measured or tested.
 - Sign-off and GPG signatures are welcome, not required.
-- A pull request fills in the [template](.github/PULL_REQUEST_TEMPLATE.md): what, why (the real case behind it), what
-  was verified and what was not, and a visual where it helps — the screenshots of any visible change (desktop and
-  phone width, light and dark skin when the colours change), taken on a demo or test stack.
+- A pull request fills in the [template](.github/PULL_REQUEST_TEMPLATE.md), every section in its order: head and base
+  · in plain words (for a reader who is not technical) · what impact this has on the app · visual (an architecture
+  picture when the change alters how parts work together; the screenshots of any visible change, desktop and phone
+  width, light and dark skin when the colours change, taken on a demo or test stack; no video) · what · why (the real
+  case behind it) · when it happens · before / after · code · verified, with what was not. A part that does not apply
+  gets one line saying so.
 
 ## Releases
 
