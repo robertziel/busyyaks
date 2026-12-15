@@ -2,6 +2,7 @@
 
 require "json"
 require "time"
+require_relative "jsonl_tail"
 
 module Busyyaks
   module Collector
@@ -31,62 +32,29 @@ module Busyyaks
 
       def initialize(dirs, chunk: CHUNK)
         @dirs = dirs
-        @chunk = chunk
-        @files = {} # path → {ino:, offset:, run: Run, found: {id → metrics}}
+        @tail = JsonlTail.new(chunk: chunk) { |path| Tail.new(subagent: path.include?("/subagents/")) }
       end
 
       # → {comment id (Integer) → metrics} over every transcript written within WINDOW_S of now
       def scan(now)
         live = @dirs.flat_map { |d| Dir.glob(GLOBS.map { |g| File.join(d, g) }) }
                     .select { |p| (st = File.stat(p)) && st.file? && now - st.mtime.to_i <= WINDOW_S }
-        @files.select! { |p, _| live.include?(p) }
-        live.each { |p| read(p) }
-        @files.values.reduce({}) { |all, f| all.merge(f[:found]) }
+        @tail.keep(live)
+        live.each { |p| @tail.read(p) }
+        @tail.sinks.values.reduce({}) { |all, t| all.merge(t.found) }
       end
 
-      private
+      # one file's sink for JsonlTail: its Run and the comments found
+      class Tail
+        attr_reader :found
 
-      def read(path)
-        st = File.stat(path)
-        f = @files[path]
-        fresh = f.nil? || f[:ino] != st.ino || st.size < f[:offset] # new, replaced or cut: read from the top
-        if fresh
-          f = @files[path] = { ino: st.ino, offset: 0, run: Run.new(subagent: path.include?("/subagents/")), found: {},
-                               skip: false, }
+        def initialize(subagent:)
+          @run = Run.new(subagent: subagent)
+          @found = {}
         end
-        File.open(path, "rb") { |io| nil while f[:offset] < st.size && chunk(f, io, st.size) }
-      end
 
-      # one CHUNK at most from the file's offset → whether a whole line was read (read on) or not (wait for more)
-      def chunk(file, io, size)
-        io.seek(file[:offset])
-        bytes = io.read([size - file[:offset], @chunk].min)
-        whole = bytes.rindex("\n")
-        return too_long(file, bytes.bytesize) unless whole
-
-        text = bytes[0..whole]
-        text = text[(text.index("\n") + 1)..] if file[:skip] # the end of a line too long to read
-        text.each_line { |l| line(file, l) }
-        file[:offset] += whole + 1
-        file[:skip] = false
-        true
-      end
-
-      # a line that does not end within CHUNK: dropped (its tail is skipped once it ends), its run's counts unknown
-      def too_long(file, read)
-        return false if read < @chunk
-
-        file[:offset] += read
-        file[:skip] = true
-        file[:run].lost!
-        true
-      end
-
-      def line(file, text)
-        e = JSON.parse(text)
-        file[:found].merge!(file[:run].take(e)) if e.is_a?(Hash)
-      rescue JSON::ParserError
-        nil # a line Claude Code is still writing is never read (whole lines only); a malformed one is not a run
+        def take(entry) = @found.merge!(@run.take(entry))
+        def lost! = @run.lost!
       end
 
       # One session's run being read: the messages and tool calls since the turn began or the last comment.

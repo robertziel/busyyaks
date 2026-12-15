@@ -11,6 +11,7 @@ class ConfigTest < Minitest::Test
          "agents" => { "collector" => "none" },
          "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil, "ci" => CI_SETTINGS,
          "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS, "mcp_calls" => MCP_CALLS_SETTINGS,
+         "usage" => USAGE_SETTINGS,
          "launch" => LAUNCH_CLAUDE, }.freeze
 
   def test_valid = assert_equal ["me@x.io"], Busyyaks::Config.new(OK).author_emails
@@ -32,6 +33,17 @@ class ConfigTest < Minitest::Test
       assert_match(/\Amcp_calls/, e.message)
     end
     [1, 3650].each { |ok| assert_equal ok, Busyyaks::Config.new(OK.merge("mcp_calls" => { "retention_days" => ok })).mcp_calls_retention_days }
+  end
+
+  def test_usage_is_required_with_a_retention_in_days
+    assert_equal 30, Busyyaks::Config.new(OK).usage_retention_days
+    e = assert_raises(Busyyaks::Config::Invalid) { Busyyaks::Config.new(OK.except("usage")) }
+    assert_match(/missing keys: usage/, e.message)
+    [nil, 30, {}, { "retention_days" => 0 }, { "retention_days" => 3651 }, { "retention_days" => 1.5 },
+     { "retention_days" => 30, "x" => 1 },].each do |bad|
+      e = assert_raises(Busyyaks::Config::Invalid, bad.inspect) { Busyyaks::Config.new(OK.merge("usage" => bad)) }
+      assert_match(/\Ausage/, e.message)
+    end
   end
 
   # The skills bin/launcher hands each session are stated — limits, project skills, the deployment's dir

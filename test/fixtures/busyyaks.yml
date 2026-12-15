@@ -14,6 +14,7 @@ ci: { max_pending_minutes: 60 }
 skills: { max_bytes: 65536, max_start_bytes: 32768, project: allow, local_dir: null }
 updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minutes: 60 }
 mcp_calls: { retention_days: 30 }
+usage: { retention_days: 30 }
 launch:
   trusted_paths: []
   start_seconds: 30

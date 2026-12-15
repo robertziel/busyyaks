@@ -142,6 +142,7 @@ class McpTest < Minitest::Test
              "author_emails" => ["a@x"], "window_days" => 1, "reap_protect" => [], "auth" => { "provider" => "none" },
              "agents" => { "collector" => "none" }, "terminal" => TERMINAL_DENY, "github_hook" => "none", "github_bots" => nil,
              "ci" => CI_SETTINGS, "skills" => SKILLS_SETTINGS, "updates" => UPDATES_SETTINGS, "mcp_calls" => MCP_CALLS_SETTINGS,
+         "usage" => USAGE_SETTINGS,
              "launch" => LAUNCH_CLAUDE, }
     runners = [{ "type" => "hermes", "command" => "hermes", "home" => "/h" }]
     server = ->(cfg) { mcp_server(token: TOKEN, report_token: REPORT_TOKEN, board_token: BOARD_TOKEN, config: cfg) }

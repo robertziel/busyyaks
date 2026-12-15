@@ -21,7 +21,10 @@ module Busyyaks
     # transcripts: the dirs Claude Code writes its session transcripts in (`<its config dir>/projects`, one
     # per config dir a launcher runs with); bin/collector reads each agent comment's run off them. [] = read none.
     Paths = Struct.new(:snapshot, :read_socket, :tmux_timeout_seconds, :answer_timeout_seconds, :transcripts,
-                       keyword_init: true)
+                       keyword_init: true) do
+      # the file bin/collector writes the agents' token usage in, beside the snapshot
+      def usage = File.join(File.dirname(snapshot), "usage.json")
+    end
     KEYS = %w[answer_timeout_seconds read_socket snapshot tmux_timeout_seconds transcripts].freeze
     SEND_CALLS = 4 # a send: capture-pane (the dialog check), load-buffer, paste-buffer, send-keys Enter
     TMUX_MAX_S = 60
@@ -34,7 +37,7 @@ module Busyyaks
           "spotting a session stuck on a dialog before anyone comments"
 
     # bin/launcher's ops that read the collector (the rest — sessions, launch, dialog, answer, git, stop, … — use tmux)
-    OPS = %w[agents agent_tasks reap_preview reap notify comment_metrics].freeze
+    OPS = %w[agents agent_tasks reap_preview reap notify comment_metrics usage].freeze
 
     SHAPE = "agents must be a mapping {collector: none} or {collector: {snapshot: <file>, read_socket: <socket>, " \
             "tmux_timeout_seconds: <1..#{TMUX_MAX_S}>, answer_timeout_seconds: <n>, transcripts: [<dir>]}} " \

@@ -16,6 +16,7 @@ require_relative "ci_settings"
 require_relative "skills"
 require_relative "updates"
 require_relative "mcp_call_log"
+require_relative "agent_usage"
 
 module Busyyaks
   # The deployment's YAML (config/busyyaks.yml). Every key required, unknown keys refused,
@@ -24,12 +25,12 @@ module Busyyaks
     class Invalid < StandardError; end
 
     KEYS = %w[roots search_depth owner_remotes author_emails window_days reap_protect auth agents launch
-              terminal github_hook github_bots ci skills updates mcp_calls].freeze
+              terminal github_hook github_bots ci skills updates mcp_calls usage].freeze
     OPTIONAL = %w[engines daily_report_runners].freeze
     attr_reader :roots, :search_depth, :owner_remotes, :author_emails, :window_days, :reap_protect, :engines,
                 :daily_report_runners, :auth, :agent_collector, :trusted_paths, :launch_commands,
                 :launch_start_seconds, :launch_tmux, :launch_scopes, :launch_sandbox, :terminal, :github_hook, :ci, :skills,
-                :updates, :github_bots, :mcp_calls_retention_days
+                :updates, :github_bots, :mcp_calls_retention_days, :usage_retention_days
 
     # mount: where compose mounts PROJECTS_ROOT (.env PROJECTS_MOUNT, the one place it is set): every root is under it.
     def self.load(path = ENV.fetch("BUSYYAKS_CONFIG"), mount: ENV.fetch("PROJECTS_MOUNT"))
@@ -162,6 +163,8 @@ module Busyyaks
       @updates = part(Updates::Invalid) { Updates.parse!(hash["updates"]) }
       # how long the MCP call log keeps a row (McpCallLog; card 823): {retention_days}
       @mcp_calls_retention_days = part(McpCallLog::Invalid) { McpCallLog.retention_days!(hash["mcp_calls"]) }
+      # how long the agent usage table keeps a row (AgentUsage): {retention_days}
+      @usage_retention_days = part(AgentUsage::Invalid) { AgentUsage.retention_days!(hash["usage"]) }
       # what a daily report runner may execute on this host (DailyReportSettings); absent = none
       @daily_report_runners = part(DailyReportSettings::Error) { DailyReportSettings.runners!(hash["daily_report_runners"]) }
     end

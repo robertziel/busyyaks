@@ -32,6 +32,7 @@ export const en = {
   "settings.appearance": "Appearance",
   "settings.runtime": "Runtime",
   "settings.mcpActivity": "MCP activity",
+  "settings.usage": "Agent usage",
   "settings.gitHosts": "Git hosts",
   "settings.terminal": "Terminal",
   "settings.install": "Install",

@@ -25,6 +25,7 @@ require_relative "../lib/busyyaks/engines"
 require_relative "../lib/busyyaks/private_socket"
 require_relative "../lib/busyyaks/collector"
 require_relative "../lib/busyyaks/collector/transcripts"
+require_relative "../lib/busyyaks/collector/usage"
 require_relative "../vendor/agents_kanban/ruby/lib/agents_kanban/session_dialog"
 require_relative "../lib/busyyaks/trust_dialog"
 require_relative "../lib/busyyaks/launcher_rules"
@@ -108,6 +109,15 @@ rescue StandardError => e
   { "comment_metrics" => nil, "comment_metrics_error" => "transcripts: #{e.class}: #{e.message.scrub}"[0, 300] }
 end
 
+# what every busyyaks session's Claude Code spent, read off the same transcripts → its own file beside the
+# snapshot (PATHS.usage, at most once a minute: Collector::Usage); a read that fails is that file's error
+USAGE = Busyyaks::Collector::Usage.new(PATHS.transcripts, path: PATHS.usage)
+def usage(snap)
+  USAGE.tick(Busyyaks::Clock.epoch, snap["sessions"])
+rescue SystemCallError => e
+  warn "collector: cannot write #{PATHS.usage}: #{e.message}"
+end
+
 # one snapshot; a bug here SHOWS as the snapshot's error with no sessions, never an old list kept — that includes a
 # snapshot JSON cannot encode (a name tmux handed over that is not UTF-8): checked here, inside the rescue
 def collect
@@ -116,6 +126,7 @@ def collect
                                                             interval_s: Busyyaks::Collector::INTERVAL_S, error: error)
   snap = snap.merge(comment_metrics)
   JSON.generate(snap)
+  usage(snap) unless ONCE
   [snap, targets]
 rescue StandardError => e
   [{ "version" => Busyyaks::Collector::Snapshot::VERSION, "generated_at" => Busyyaks::Clock.now.to_f,

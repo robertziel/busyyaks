@@ -127,6 +127,12 @@ updates: { remote: origin, branch: main, tags: "v*", channel: tags, check_minute
 #                exception class name) — never an argument value, a token, a comment body, a result or an error message. GET /api/mcp_calls lists them.
 #                  retention_days: 1..3650 — rows older than this are deleted (checked at most once an hour)
 mcp_calls: { retention_days: 30 }
+# usage:        what every agent session busyyaks starts (and its subagents) spent — tokens by kind, messages, tool calls per
+#                session, model and minute, read by bin/collector off Claude Code's transcripts (agents.collector.transcripts) and
+#                stored by the notifier with the project, the agent type, the card and the column it was in. Never a transcript's
+#                text. The Agent usage page (/usage) and GET /api/usage show them.
+#                  retention_days: 1..3650 — rows older than this are deleted (checked at most once an hour)
+usage: { retention_days: 30 }
 # launch:        which repos bin/launcher answers Claude Code's folder-trust prompt for ("Yes, I trust this folder"),
 #                which lets the repo's own .claude settings, hooks and .mcp.json run. Never decided from the repo
 #                itself (its origin or config: whoever wrote the repo wrote those). Trusted are only:

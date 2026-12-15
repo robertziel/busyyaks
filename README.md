@@ -846,6 +846,34 @@ the percentiles are nearest-rank, computed in Ruby over the window's durations (
 (click a tool to filter), and the calls of the same window newest first with scope, outcome, error kind, duration and a link to the card's
 board; its filters and window are in the URL, and it reads again every 15 s while the tab is visible.
 
+**What every agent session spent**: `bin/collector` counts the tokens of every Claude Code session busyyaks
+started and of its subagents off the session transcripts (never estimated; no text of a transcript leaves), the notifier
+stores them per session, subagent, model and minute (table `agent_usage`; rows older than `usage.retention_days` in
+`config/busyyaks.yml`, required, are deleted) with the project, the agent type, the card the session owned and the NAME of
+the column the card was in. A count is the sum of the minutes that had it (`null` when none did, shown `—`) and every sum carries `unread`, the number of its minutes that lacked a count: a figure with `unread` above 0 is "at least" and the page marks it `≥`; cache read
+is always apart from input. Sessions of Hermes, Pi, OpenCode and Codex write no such transcript: they are listed as
+`unmeasured`, never as 0 tokens.
+
+`GET /api/usage/summary` (signed-in session) answers a window in figures. Query: `hours` (1..2160, 24 when absent),
+`group_by` (`type` · `column` · `project` · `card` · `model`, `type` when absent) and the filters `type` (an agent type key,
+`subagent:<role>` for a subagent that loaded a busyyaks brief, `subagent` for one that loaded none), `project`, `column` (a
+column name), `card`, `model`. Answer `{hours, since, group_by, retention_days, totals {input, output, cache_read,
+cache_write, messages, tool_calls, unread, sessions}, groups [{key, ...the same counts, unread..., share}] (the 50 with the most output; `more` =
+the rest; `share` = the group's part of all output), series {bucket_seconds (3600 up to 48 h, else 86400), buckets,
+groups [{key, input, output, cache_read, cache_write, unread: one value per bucket}], rest {the same per bucket, summed over the groups NOT listed — null when every group is listed — so groups + rest add up to the totals}}, filters {types, projects, columns, models}
+(what the window holds), unmeasured [{launcher, sessions}] | null}`. `GET /api/usage` lists the activity newest first (one
+entry per session or subagent, card, column and model: `{first_at, last_at, session, session_id, agent_id, type, project,
+card, column, model, input, output, cache_read, cache_write, messages, tool_calls, unread}`) with the same filters plus `limit`
+(1..500, 50 when absent: the newest `limit` entries in one answer — "Older" on the page is the same request with a longer limit, so nothing is listed twice or skipped), answer `{entries, total}` (`total` = the entries matching the filters). A card on hold is not named (`card` null). `400
+{error}` a bad value, `503 {error}` the database is unreadable.
+
+**Agent usage** (`/usage`, linked from the settings menu and Search) shows both: five tiles (output, input, cache read, cache
+write tokens, sessions), a stacked bar chart over time by group (an hour per bar up to 48 h, else a day; choose which
+tokens it shows; a bar is reachable by pointer, touch and keyboard and read out beneath the chart), the table by group (a
+click on a row filters to it) and the activity newest first (25 entries, "Older" adds 25 more, at most 500 — the page says so at 500, never cuts silently). The window (24 h · 7 d · 30 d), the grouping (type first),
+the metric and the filters (type, project, column, model, card) are in the URL; it reads again every 30 s while the tab is
+visible. The summary also returns `read` (`{last_at, ok_at, generated_at, error}`, null before the first pass): the notifier's last pass at reading the collector — a failed pass (launcher down, 503, a rolled-back write, a collector file older than 5 minutes, rows refused) is recorded there with its reason, without a path, and the page shows it beside the figures with the time of the last good read. A value in the address that the page does not know (a bad `group`, `hours`, `metric`, `type`, `card`, …) is refused in words naming the parameter and the value, with a reset button and no figures — never shown as the default view. Sessions of CLIs that write no token usage are listed above the tiles as not reported. A figure summed over minutes some of which could not be read is the sum of the rest and is marked `≥` (its title says how many minutes were not read); a share is then marked `~`. The chart opens on the latest bucket anything ran in; the activity is one two-line row an entry (its four token counts under one header each), and the stacked layout starts where the page column — not the viewport — gets too narrow for the table.
+
 ---
 
 ## The daily report

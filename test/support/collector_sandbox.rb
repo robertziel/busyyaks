@@ -33,6 +33,7 @@ module CollectorSandbox
   # until the test calls pass_the_deadline!, which moves it 1000 s forward (see driven_clock!: a preload file, so the
   # packaged binary loads it too), each call 1000 s further, never back: only a call the test has seen hang can reach
   # its deadline, whatever the host's load. The launcher keeps the real clock.
+  # a block given runs once the sandbox is laid out and BEFORE the collector starts (a file it must find on its first pass)
   def sandbox_up!(clock: :real)
     @driven_clock = clock == :driven
     @jumps = 0
@@ -57,6 +58,7 @@ module CollectorSandbox
     stub("tmux", tmux_stub)
     record_launches
     @env = { "PATH" => "#{@bin}:#{ENV.fetch('PATH')}", "TMUX_TMPDIR" => File.join(@base, "tmuxtmp") }
+    yield if block_given?
     @collector = spawn_up("bin/collector", "collector.log", File.join(@coll, "read.sock"),
                           @driven_clock ? { "COLLECTOR_CLOCK_FILE" => File.join(@base, "clock-jumps") } : {},
                           preload: (driven_clock! if @driven_clock))
@@ -126,6 +128,7 @@ module CollectorSandbox
       "skills" => { "max_bytes" => 65_536, "max_start_bytes" => 32_768, "project" => "allow", "local_dir" => nil },
       "updates" => { "remote" => "origin", "branch" => "main", "tags" => "v*", "channel" => "tags", "check_minutes" => 60 },
       "mcp_calls" => { "retention_days" => 30 },
+      "usage" => { "retention_days" => 30 },
       "launch" => { "trusted_paths" => [], "commands" => INVOCATIONS, "start_seconds" => 30, "tmux" => "tmux", "scopes" => nil,
                     "sandbox" => nil, }
     ))

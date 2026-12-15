@@ -1161,4 +1161,28 @@ class MigrationsTest < Minitest::Test
     migrate(IMPLEMENT)
     refute @db.table_exists?(:mcp_calls)
   end
+
+  # the agent usage table, its unique key and indexes; the rollback drops it
+  def test_the_agent_usage_table_is_made_and_dropped
+    migrate(20_261_231_908_000)
+    refute @db.table_exists?(:agent_usage)
+    migrate
+    assert @db.table_exists?(:agent_usage)
+    assert_equal %i[id session_id agent_id model at last_at role session socket project_slug type_key card_id column_label
+                    input_tokens output_tokens cache_read_tokens cache_write_tokens messages tool_calls],
+                 @db[:agent_usage].columns
+    nullable = @db.schema(:agent_usage).to_h.transform_values { |c| c[:allow_null] }
+    assert_equal [false, false, false, false, false], nullable.values_at(:session_id, :agent_id, :model, :at, :last_at)
+    counts = %i[input_tokens output_tokens cache_read_tokens cache_write_tokens messages]
+    assert_equal [true] * 5, nullable.values_at(*counts), "an unreadable count is NULL, never 0"
+    key = %i[session_id agent_id model at]
+    assert_equal [[:at], [:card_id], key], @db.indexes(:agent_usage).values.map { |i| i[:columns] }.sort_by(&:to_s)
+    assert(@db.indexes(:agent_usage).values.any? { |i| i[:columns] == key && i[:unique] })
+    assert_equal %i[id last_at ok_at generated_at error], @db[:agent_usage_reads].columns
+    nullable = @db.schema(:agent_usage_reads).to_h.transform_values { |c| c[:allow_null] }
+    assert_equal [false, true, true, true], nullable.values_at(:last_at, :ok_at, :generated_at, :error)
+    migrate(20_261_231_908_000)
+    refute @db.table_exists?(:agent_usage)
+    refute @db.table_exists?(:agent_usage_reads)
+  end
 end
