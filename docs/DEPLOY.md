@@ -289,6 +289,23 @@ deployment reading the same config dir never sets this one's); a transcript line
 counts are `—`. Rollback: the
 migration's `down` drops the column.
 
+### Agent usage
+
+What every agent session busyyaks started (and its subagents) spent — tokens by kind (input, output, cache read, cache
+write), messages and tool calls, per model and minute — is read by `bin/collector` off the same Claude Code transcripts as
+the comment metrics above, written (at most once a minute) to its own file `usage.json` beside the snapshot (0600), served by
+`bin/launcher` (`usage` op) and stored by the notifier's watch pass in `agent_usage` (migration `20261231929000`) with the
+project, the agent type, the card the session owned and the NAME of the column the card was in. Only a session busyyaks
+started is read (a transcript whose session id no `by_` session's Claude Code record names is never opened), and nothing of a
+transcript but the numbers, the model name and a subagent's busyyaks role leaves the host. Hermes, Pi, OpenCode and Codex
+write no such transcript: their sessions are listed on the page as "tokens not reported", never as 0.
+**Upgrading**: add the required key `usage: { retention_days: 30 }` (1..3650; rows older than that are deleted) to
+`config/busyyaks.yml` together with the update, before anything restarts: the new version refuses to boot without it
+("missing keys: usage"), the old one with it ("unknown keys: usage"). Then `deploy/install-collector.sh` and
+`deploy/install-launcher.sh` (the old programs have no `usage` op: the notifier logs "agent usage: ..." each watch pass
+until they run). The first pass stores the collector's whole 48 h window; nothing earlier exists to read. Rollback: the
+migration's `down` drops the table; remove the `usage` key before the older version starts.
+
 ## Lead-first boards: upgrading a deployment
 
 A board starts with its lead (the Launch bar, never automatic) and only the lead starts its team (`kanban_spawn`).

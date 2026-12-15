@@ -9,6 +9,8 @@ require "busyyaks/kanban"
 require "busyyaks/clock"
 require "busyyaks/runtime_settings"
 require "busyyaks/comment_metrics"
+require "busyyaks/agent_usage"
+require "busyyaks/config"
 
 db = Busyyaks::Kanban.db
 $stdout.sync = true
@@ -17,6 +19,10 @@ n = Busyyaks::Kanban.notifier(grace: t[:watchdog_grace_seconds])
 n_rev = [Busyyaks::Kanban.config_revision[:id], t]
 # card #511: after each watch pass, a card the operator can Approve whose CI reads fell out of the poll window is said
 gate_guard = Busyyaks::CiChecks::GateGuard.new(log: $stdout, window: Busyyaks::Kanban.ci_window(db))
+# what every agent session spent, read by bin/collector → agent_usage (retention: config/busyyaks.yml usage)
+usage = Busyyaks::AgentUsage.new(db: db, boards: ->(slug) { Busyyaks::Kanban.store.board_of(slug) },
+                                 cards: -> { Busyyaks::Kanban.store.cards },
+                                 retention_days: Busyyaks::Config.load.usage_retention_days)
 last_watch = 0
 puts "notifier up: deliver every #{t[:notifier_interval_seconds]}s, watchdog every #{t[:notifier_watch_seconds]}s, " \
      "grace #{t[:watchdog_grace_seconds]}s"
@@ -50,6 +56,9 @@ loop do
     cm = Busyyaks::CommentMetrics.sync(Busyyaks::Kanban.store, db)
     puts "notifier: comment metrics set on #{cm[:set]} comment(s)" if cm[:set].positive?
     puts "notifier: comment metrics: #{cm[:error]}" if cm[:error]
+    # each agent session's token usage, read by bin/collector → stored per minute with its card and column
+    us = usage.sync
+    puts "notifier: agent usage: #{us[:error]}" if us[:error]
     last_watch = Busyyaks::Clock.epoch
   end
   sleep t[:notifier_interval_seconds]

@@ -261,6 +261,49 @@ File.read(log))
   end
 end
 
+# the tokens a busyyaks session's Claude Code spent, read by the real bin/collector off its transcript (the
+# session id its record names; a hand-started session's transcript is never read): what the launcher's usage op answers.
+# The transcripts are there before the collector starts: its usage file is written once a minute, from its first pass.
+class CollectorUsageContractTest < Minitest::Test
+  include CollectorSandbox
+
+  SID = "24ec2128-9e6a-4d9d-b0b1-3a3e7f2744a4" # the record of by_app_lead's claude (collector_sandbox.rb)
+
+  def setup = sandbox_up! { seed }
+  def teardown = sandbox_down!
+
+  def seed
+    dir = File.join(@coll, "transcripts", "-projects-app")
+    FileUtils.mkdir_p(@coll, mode: 0o700) # the collector refuses a dir open to others
+    FileUtils.mkdir_p(dir)
+    @at = Busyyaks::Clock.epoch - 120
+    File.write(File.join(dir, "#{SID}.jsonl"), "#{line('m1')}\n")
+    File.write(File.join(dir, "11111111-9e6a-4d9d-b0b1-3a3e7f2744a4.jsonl"), "#{line('m9')}\n") # not busyyaks's
+  end
+
+  def line(mid)
+    JSON.generate(type: "assistant", timestamp: Time.at(@at).utc.iso8601,
+                  message: { id: mid, model: "m-big", content: [],
+                             usage: { input_tokens: 3, output_tokens: 40, cache_read_input_tokens: 900,
+                                      cache_creation_input_tokens: 7, }, })
+  end
+
+  def test_the_launcher_answers_the_usage_the_collector_read_for_a_busyyaks_session
+    r = nil
+    Wait.for(-> { "the collector's usage file with the session's row: #{r.inspect}" }, seconds: BOOT_SECONDS) do
+      r = launcher("op" => "usage", "since" => 0)
+      r["ok"] && r["rows"].any?
+    end
+    assert_equal 1, r["rows"].size, r.inspect
+    assert_equal [SID, "", "m-big", 3, 40, 900, 7, 1, "by_app_lead", "default"],
+                 r["rows"].first.values_at("session_id", "agent_id", "model", "input", "output", "cache_read", "cache_write",
+                                           "messages", "session", "socket")
+    assert_empty launcher("op" => "usage", "since" => @at + 5)["rows"], "since cuts what ended before it"
+    assert_equal [false, 400], launcher("op" => "usage", "since" => "x").values_at("ok", "status")
+    assert_equal 0o600, File.stat(File.join(@coll, "usage.json")).mode & 0o777
+  end
+end
+
 # The collector's tmux deadline on a driven clock (sandbox_up!(clock: :driven)): it passes only when the test
 # says the call it hung has hung, so a host that stalls an ordinary call for any time cannot make it fire. The clock is a
 # preload file (RUBYOPT=-r), so the packaged binary (scripts/ci/test.sh binary) runs on it as the checkout's Ruby does.

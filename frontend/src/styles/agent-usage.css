@@ -1,0 +1,725 @@
+/* Agent usage (routes/AgentUsage.tsx). Skin tokens only (lib/agentUsageCss.test.ts): Light, Dark and any skin
+   file hold; nothing follows the system scheme. Figures first: five tiles, a stacked bar chart, the table by group, the
+   activity. Every grid track may shrink and, on a phone, each table row becomes a stacked block, so a 390 px screen
+   never scrolls sideways; every control is at least 44 px tall there. */
+.us {
+  max-width: 1100px;
+  min-width: 0;
+  /* the layouts below follow the width of THIS column (the agents side panel takes some of the viewport), not the viewport's */
+  container-type: inline-size;
+}
+.us > * {
+  min-width: 0;
+}
+.us-meta {
+  margin: -8px 0 14px;
+  font-size: 13px;
+}
+.us .card h2 {
+  margin: 0 0 10px;
+}
+.us-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+}
+.us-bar-row .btn {
+  margin-left: auto;
+}
+/* a small label over each segmented control, tied to it for a screen reader (aria-labelledby) */
+.us-ctl {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+.us-ctl-label {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+/* the window, group and metric switches: a pressed button is the thumb of the segmented control (as MCP activity) */
+.us-seg-ctl {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-ctl);
+  background: var(--mat-fill);
+}
+.us-seg-ctl button {
+  font: inherit;
+  font-weight: 500;
+  border: 0;
+  border-radius: var(--radius-ctl-sm);
+  padding: 0.25rem 0.85rem;
+  color: var(--ink-dim);
+  background: none;
+  cursor: pointer;
+}
+.us-seg-ctl button:hover {
+  color: var(--ink);
+  background: var(--mat-fill-2);
+}
+.us-seg-ctl button[aria-pressed="true"] {
+  background: var(--mat-thumb);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-thumb);
+}
+.us-seg-ctl button:focus-visible,
+.us-key:focus-visible,
+.us-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.us-card .us-seg-ctl {
+  margin: 0 0 10px;
+}
+
+/* ── the filter bar ── */
+.us-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.us-filters label,
+.us-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+/* the same fill and edge as the dropdowns beside it (.sel-btn) */
+.us-filters input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2rem;
+  width: 8rem;
+  font: inherit;
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-ctl);
+  padding: 0.35rem 0.7rem;
+  background: var(--mat-fill-2);
+  box-shadow: inset 0 0 0 0.5px var(--line-strong);
+}
+.us-filters input::placeholder {
+  color: var(--ink-faint);
+}
+.us-field .sel-btn {
+  min-width: 8rem;
+}
+
+/* ── the five tiles ── */
+.us-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.us-tile {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-ctl);
+  background: var(--panel);
+  border: 0.5px solid var(--line);
+}
+.us-tile dt {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+.us-tile dd {
+  margin: 2px 0 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── chips ── */
+.us-chip {
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  color: var(--ink-dim);
+  background: var(--mat-fill-2);
+}
+/* no fill, a dashed edge: tokens nobody reports */
+.us-chip.dashed {
+  color: var(--ink-faint);
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  line-height: 16px;
+}
+.us-unmeasured {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+.us-unmeasured li {
+  margin: 0 0 4px;
+}
+
+/* ── the chart: the stack colours are the skin's vivid tokens, the legend and the readout name each one ── */
+/* the plot: a y axis (the peak and 0) at the left, the bars, the time labels under them */
+.us-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 6px;
+}
+.us-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 160px;
+  font-size: 11.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  text-align: right;
+}
+.us-plotbody {
+  min-width: 0;
+}
+.us-xaxis {
+  position: relative;
+  height: 1.4rem;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.us-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+.us-tick.first {
+  left: 0;
+  transform: none;
+}
+.us-tick.last {
+  right: 0;
+  transform: none;
+}
+.us-chart {
+  display: block;
+  width: 100%;
+  height: 160px;
+  border-bottom: 0.5px solid var(--line-strong);
+  background: var(--panel-2);
+  border-radius: var(--radius-ctl-sm) var(--radius-ctl-sm) 0 0;
+}
+.us-hit {
+  fill: transparent;
+}
+.us-bar:hover .us-hit,
+.us-bar.on .us-hit {
+  fill: var(--row-hover);
+}
+.us-bar {
+  cursor: pointer;
+  outline: none;
+}
+.us-peak {
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+/* the legend's and the readout's square: its size is its own, a chart bar (an SVG rect) never takes it */
+i.us-sw {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--ink-faint);
+}
+.us-seg {
+  stroke: none;
+}
+rect.sw-blue,
+i.sw-blue {
+  fill: var(--vivid-blue);
+  background: var(--vivid-blue);
+}
+rect.sw-orange,
+i.sw-orange {
+  fill: var(--vivid-orange);
+  background: var(--vivid-orange);
+}
+rect.sw-green,
+i.sw-green {
+  fill: var(--vivid-green);
+  background: var(--vivid-green);
+}
+rect.sw-purple,
+i.sw-purple {
+  fill: var(--vivid-purple);
+  background: var(--vivid-purple);
+}
+rect.sw-pink,
+i.sw-pink {
+  fill: var(--vivid-pink);
+  background: var(--vivid-pink);
+}
+rect.sw-teal,
+i.sw-teal {
+  fill: var(--vivid-teal);
+  background: var(--vivid-teal);
+}
+rect.sw-yellow,
+i.sw-yellow {
+  fill: var(--vivid-yellow);
+  background: var(--vivid-yellow);
+}
+rect.sw-other,
+i.sw-other {
+  fill: var(--ink-faint);
+  background: var(--ink-faint);
+}
+.us-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+.us-legend b,
+.us-readout b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.us-readout {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+}
+.us-readout p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.us-readout-item {
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
+/* ── the tables ── */
+.us-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.us-table th,
+.us-table td {
+  padding: 7px 10px 7px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 0.5px solid var(--row-rule);
+  font-weight: 400;
+}
+.us-table thead th {
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.us-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.us-groups tbody tr:hover {
+  background: var(--row-hover);
+}
+.us-groups tr.on {
+  background: var(--row-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+/* a group name is a button: set apart by a dotted underline, a row hover, and the active one's accent edge */
+.us-key {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.us-key:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.us-key[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.us-sharecol {
+  width: 9rem;
+}
+.us-share {
+  display: inline-block;
+  width: 4.5rem;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+  vertical-align: middle;
+  overflow: hidden;
+}
+.us-share span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.us-share-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+.us-filters input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.us-invalid {
+  color: var(--bad);
+  font-size: 12.5px;
+}
+/* the activity: a fixed layout; the count columns are as narrow as their figures, so the names get the width. A session's
+   name is one line, cut at its start (whole in the title; the button copies the id) */
+.us-feed {
+  table-layout: fixed;
+}
+.us-feed .us-c-time {
+  width: 4.8rem;
+}
+.us-feed .us-c-num {
+  width: 3.7rem;
+}
+.us-feed .us-c-project {
+  width: 9.8rem;
+}
+/* a model's whole name fits: two models of one family differ only at its end */
+.us-feed .us-c-model {
+  width: 9rem;
+}
+.us-feed td.us-model {
+  font-size: 12px;
+}
+.us-feed th,
+.us-feed td {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* a header is read whole, on two lines when it must be */
+.us-feed thead th,
+.us-feed thead th.num {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-size: 11.5px;
+  vertical-align: bottom;
+}
+.us-feed td.us-time,
+.us-feed td.us-project,
+.us-feed td.us-model {
+  color: var(--ink-dim);
+}
+.us-feed .us-type,
+.us-feed .us-project {
+  line-height: 1.45;
+}
+.us-l1,
+.us-l2 {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-l2 {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+/* an agent type's, a project's and a board column's name are never cut: they take a second line */
+.us-feed .us-type .us-chip,
+.us-feed .us-project .us-l1,
+.us-feed .us-project .us-l2 {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.us-none {
+  margin: 4px 0 14px;
+}
+.us-unread-note {
+  margin: -4px 0 14px;
+  font-size: 12.5px;
+}
+/* the session: its name on one line, cut at its START (two workers of one project differ only at the end; the whole name
+   and id are its title), and a small copy button */
+.us-sess {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.us-sess-name {
+  direction: rtl;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.us-copy {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.us-copy:hover,
+.us-copy:focus-visible {
+  color: var(--accent);
+}
+.us-copy .copystate {
+  margin-left: 2px;
+  font-size: 11px;
+}
+.us-nocard {
+  color: var(--ink-faint);
+  font-style: italic;
+}
+/* the chat bubble is fixed at the bottom right: the last row is never under it */
+.us {
+  padding-bottom: 4.5rem;
+}
+.us-more {
+  margin: 4px 0 0;
+}
+.us-older {
+  margin-top: 12px;
+}
+.us-older-row td {
+  border-bottom: 0;
+}
+
+/* ── a phone: tiles 2 across; a group is one dense line (name / counts); an activity entry is time · type and session,
+   project · card · column, the model, then the six counts two a line, each with its unit. Chips keep their own width. No header row;
+   every button and field is at least 44 px tall. ── */
+@container (max-width: 860px) {
+  .us-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .us-ctl {
+    width: 100%;
+  }
+  /* the five groups do not all fit a phone: the control scrolls sideways inside its own box, never the page */
+  .us-seg-ctl {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .us-seg-ctl button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0.25rem 0.7rem;
+    white-space: nowrap;
+  }
+  .us-xaxis .us-tick:not(.first, .last) {
+    display: none;
+  }
+  .us-field,
+  .us-filters label {
+    flex: 1 1 calc(50% - 6px);
+  }
+  .us-filters label {
+    flex-basis: 100%;
+  }
+  .us-filters input {
+    width: 100%;
+  }
+  .us-bar-row .btn,
+  .us-readout .btn,
+  .us-older {
+    min-height: 44px;
+  }
+  .us-filters input,
+  .us-field .sel-btn {
+    min-height: 44px;
+  }
+  .us-filters .btn {
+    min-height: 44px;
+  }
+  .us-key {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .us-feed .us-project .us-l2 a,
+  .us-feed .us-project .us-l2 > span:first-child,
+  .us-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .us-readout {
+    flex-wrap: wrap;
+  }
+  .us-readout p {
+    order: -1;
+    flex: 1 1 100%;
+  }
+  .us-readout .btn {
+    flex: 1 1 0;
+  }
+  .us-table,
+  .us-table tbody {
+    display: block;
+  }
+  .us-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .us-table tr {
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--row-rule);
+  }
+  .us-table th,
+  .us-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .us-table td:empty {
+    display: none;
+  }
+  .us-table [data-unit]::after {
+    content: " " attr(data-unit);
+    color: var(--ink-faint);
+  }
+  /* a group is laid out as an activity entry is: the name, then the counts two across, each with its unit */
+  .us-groups tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: baseline;
+    gap: 3px 10px;
+  }
+  .us-groups th {
+    grid-column: 1 / -1;
+  }
+  .us-groups .us-sharecol {
+    width: auto;
+  }
+  .us-feed {
+    table-layout: auto;
+  }
+  .us-feed tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "time type"
+      "project project"
+      "model model"
+      "out in"
+      "cr cw"
+      "msg tc";
+    align-items: center;
+    gap: 2px 10px;
+  }
+  .us-feed [data-area="time"] {
+    grid-area: time;
+  }
+  .us-feed [data-area="type"] {
+    grid-area: type;
+  }
+  .us-feed [data-area="project"] {
+    grid-area: project;
+  }
+  .us-feed [data-area="model"] {
+    grid-area: model;
+  }
+  .us-feed [data-area="out"] {
+    grid-area: out;
+  }
+  .us-feed [data-area="in"] {
+    grid-area: in;
+  }
+  .us-feed [data-area="cr"] {
+    grid-area: cr;
+  }
+  .us-feed [data-area="cw"] {
+    grid-area: cw;
+  }
+  .us-feed [data-area="msg"] {
+    grid-area: msg;
+  }
+  .us-feed [data-area="tc"] {
+    grid-area: tc;
+  }
+  .us-feed th,
+  .us-feed td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .us-feed .us-older-row {
+    display: block;
+  }
+}
+
+.us-readfail {
+  margin: 0 0 12px;
+}
+
+.us-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+.us-foot .us-older {
+  margin-top: 0;
+}
+
+.us-badaddr p {
+  margin: 0 0 6px;
+}
+.us-badaddr ul {
+  margin: 0 0 10px;
+  padding-left: 1.2rem;
+}
+.us-badaddr code {
+  overflow-wrap: anywhere;
+}

@@ -604,6 +604,42 @@ CREATE TABLE `mcp_calls`(
 CREATE INDEX `mcp_calls_at_index` ON `mcp_calls`(`at`);
 CREATE INDEX `mcp_calls_tool_at_index` ON `mcp_calls`(`tool`, `at`);
 CREATE INDEX `mcp_calls_card_id_index` ON `mcp_calls`(`card_id`);
+CREATE TABLE `agent_usage`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `session_id` varchar(255) NOT NULL,
+  `agent_id` varchar(255) DEFAULT('') NOT NULL,
+  `model` varchar(255) NOT NULL,
+  `at` integer NOT NULL,
+  `last_at` integer NOT NULL,
+  `role` varchar(255),
+  `session` varchar(255),
+  `socket` varchar(255),
+  `project_slug` varchar(255),
+  `type_key` varchar(255),
+  `card_id` integer,
+  `column_label` varchar(255),
+  `input_tokens` integer,
+  `output_tokens` integer,
+  `cache_read_tokens` integer,
+  `cache_write_tokens` integer,
+  `messages` integer,
+  `tool_calls` integer
+);
+CREATE UNIQUE INDEX `agent_usage_session_id_agent_id_model_at_index` ON `agent_usage`(
+  `session_id`,
+  `agent_id`,
+  `model`,
+  `at`
+);
+CREATE INDEX `agent_usage_at_index` ON `agent_usage`(`at`);
+CREATE INDEX `agent_usage_card_id_index` ON `agent_usage`(`card_id`);
+CREATE TABLE `agent_usage_reads`(
+  `id` integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  `last_at` integer NOT NULL,
+  `ok_at` integer,
+  `generated_at` integer,
+  `error` varchar(255)
+);
 INSERT INTO schema_migrations (filename) VALUES
 ('20261101000000_create_core.rb'),
 ('20261101230000_create_daily.rb'),
@@ -680,4 +716,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231823000_mcp_calls.rb'),
 ('20261231830000_sub_boards.rb'),
 ('20261231907000_acknowledge_wait.rb'),
-('20261231908000_agents_kanban_ci_required.rb');
+('20261231908000_agents_kanban_ci_required.rb'),
+('20261231929000_agent_usage.rb');

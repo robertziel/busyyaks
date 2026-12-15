@@ -120,6 +120,9 @@ export function SettingsView({ open, onToggle, email, signOut, csrf, update = nu
         <Link className="settings-link" to="/settings/mcp-activity">
           {t("settings.mcpActivity")}
         </Link>
+        <Link className="settings-link" to="/usage">
+          {t("settings.usage")}
+        </Link>
         <Link className="settings-link" to="/settings/git-hosts">
           {t("settings.gitHosts")}
         </Link>

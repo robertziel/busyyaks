@@ -32,6 +32,7 @@ export const de: Translation<typeof en, "de"> = {
   "settings.appearance": "Darstellung",
   "settings.runtime": "Laufzeit",
   "settings.mcpActivity": "MCP-Aktivität",
+  "settings.usage": "Agent-Nutzung",
   "settings.gitHosts": "Git-Hosts",
   "settings.terminal": "Terminal",
   "settings.install": "Installation",

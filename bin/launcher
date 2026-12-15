@@ -33,6 +33,7 @@ Encoding.default_external = Encoding::UTF_8
 #   {"op":"jobs"}                                                          → clone jobs with status + log tail
 #   {"op":"agents"}                                → coding-agent sessions (agent_engines collector snapshot)
 #   {"op":"comment_metrics"}                       → {ok, generated_at, metrics: {comment id → metrics}}
+#   {"op":"usage","since":epoch}                   → {ok, generated_at, rows: [usage row, last_at ≥ since]}
 #   {"op":"agent_tasks","session":"x","socket":"default"} → that session's subagents/workflows/tasks
 #   {"op":"reap_preview"}                          → agent sessions that are not working (stop candidates)
 #   {"op":"reap","sessions":[{"name","socket"}]}   → stop those still eligible in a fresh snapshot
@@ -1328,6 +1329,23 @@ rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError => e
   { ok: false, error: "comment metrics unreadable (#{COLLECTOR.snapshot}): #{e.class}: #{e.message}", status: 503 }
 end
 
+# {"op":"usage","since":epoch} → {ok, generated_at, rows} — the rows of bin/collector's usage file (one per
+# session, subagent, model and minute: tokens by kind, messages, tool calls) whose last_at is at or after `since`. The
+# collector's failed read → 503 with its reason (never older rows).
+def usage_op(req)
+  since = req["since"]
+  return { ok: false, error: "since must be an epoch (a non-negative Integer)", status: 400 } unless since.is_a?(Integer) && since >= 0
+
+  doc = JSON.parse(File.read(COLLECTOR.usage))
+  rows = doc.fetch("rows")
+  return { ok: false, error: doc["error"].to_s, status: 503 } unless rows.is_a?(Array)
+
+  { ok: true, generated_at: doc.fetch("generated_at"), rows: rows.select { |r| r["last_at"] >= since } }
+rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError, NoMethodError, TypeError => e
+  warn "launcher: usage unreadable (#{COLLECTOR.usage}): #{e.class}: #{e.message}" # the path stays in the log
+  { ok: false, error: "usage unreadable: #{e.class}", status: 503 }
+end
+
 # What the pane draws now, read by herdr's rules (Busyyaks::AgentScreen): {state, rule} — plus, when working or idle, what it
 # does (Busyyaks::AgentActivity: thinking / tool / writing, nil when the screen does not say), and, when blocked on a
 # Claude Code dialog, the dialog (question, command, options, hash: what the sidebar shows and answers). Only the
@@ -2482,6 +2500,7 @@ def handle(line)
   when "jobs" then { ok: true, jobs: jobs }
   when "agents" then launched_agents
   when "comment_metrics" then comment_metrics_op
+  when "usage" then usage_op(req)
   when "agent_tasks" then agent_tasks(req)
   when "reap_preview" then reap_preview
   when "reap" then reap(req)
