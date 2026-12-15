@@ -108,6 +108,34 @@ class KanbanApiTest < Minitest::Test
     assert_equal 0, api(:get, "/api/projects/g/r/board")["on_hold_count"]
   end
 
+  # card #928: a card that others wait for can be held with its chain in one request; the card body carries the links
+  # and the chain, and the card JSON of a child names its parent whatever `dependencies` says
+  def test_waits_for_blocks_chain_and_hold_with_also_through_the_api
+    parent = kb.create(slug: "g/r", title: "parent", by: "op", column: "doing")
+    child = kb.create(slug: "g/r", title: "child", by: "op", column: "todo", parent: parent)
+    grand = kb.create(slug: "g/r", title: "grand", by: "op", column: "todo", parent: child)
+    stray = kb.create(slug: "g/r", title: "stray", by: "op", column: "todo")
+    body = api(:get, "/api/cards/#{child}")
+    assert_equal [parent, "parent"], body["card"]["waits_for"].map { |e| e.values_at("id", "via") }.first
+    assert_equal [grand], body["card"]["blocks"].map { |e| e["id"] }
+    assert_equal [], body["card"]["blocked_by"], "not enforced on this host"
+    assert_equal [[grand, true]], body["chain"]["dependents"].map { |e| e.values_at("id", "holdable") }
+    assert_equal [[parent, true]], body["chain"]["blockers"].map { |e| e.values_at("id", "holdable") }
+    api(:post, "/api/cards/#{child}/hold", on_hold: true, also: [stray])
+    assert_equal 422, last_response.status
+    assert_equal "card ##{stray} is not in the chain of card ##{child}", JSON.parse(last_response.body)["error"]
+    api(:post, "/api/cards/#{child}/hold", on_hold: true, also: "1")
+    assert_equal 422, last_response.status
+    assert_nil kb.card(grand)[:on_hold_at]
+    held = api(:post, "/api/cards/#{child}/hold", on_hold: true, also: [grand])
+    assert_equal 200, last_response.status
+    refute_nil held["card"]["on_hold"]
+    view = api(:get, "/api/projects/g/r/board?on_hold=1")
+    assert_equal [child, grand], view["columns"].flat_map { |c| c["cards"] }.map { |x| x["id"] }.sort
+    api(:post, "/api/cards/#{child}/hold", on_hold: false, also: [grand])
+    assert_equal 0, api(:get, "/api/projects/g/r/board")["on_hold_count"]
+  end
+
   # the project's board gets a split column: the template has none, a board gets one in the board editor
   def add_split_column
     shape = JSON.parse(JSON.generate(kb.board_of("g/r").to_h))
