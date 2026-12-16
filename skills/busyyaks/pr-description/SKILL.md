@@ -16,7 +16,7 @@ picture is a defect).
 | # | Heading (exact) | Holds |
 |---|---|---|
 | 1 | first line | card, head sha, base branch + sha |
-| 2 | `## In plain words: (headline)` | for a reader who is not technical: what went wrong; what is different now, the key change in **bold**; one everyday comparison; a table What happened / Before / After |
+| 2 | `## Summary` | for a reader who is not technical: what went wrong; what is different now, the key change in **bold**; one everyday comparison; a table What happened / Before / After |
 | 3 | `### What impact does this have on the app?` | when you notice it, when you do not, what breaks or gets less convenient |
 | 4 | `## Visual` | the table below |
 | 5 | `## What` | the change, short bullets |
@@ -39,6 +39,8 @@ Under the pictures: which builds were recorded, and what was added, shortened or
 
 ## Rules
 
+- A heading is exactly the one in the table, nothing added after it. No slogan in any heading or picture title: a
+  picture's title names its topic, e.g. "How a project's allowed_domains is applied".
 - Short, plain language; data in tables. Every number is measured, with the commit it was measured on.
 - Say what stays, not only what changes (a "the wrong line is gone" picture can read as "the warning is gone").
 - Answers to the operator's review questions go into the description too, not only on the card.

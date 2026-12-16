@@ -90,19 +90,18 @@ class SkillsTest < Minitest::Test
   end
 
   # the PR description standard — the headings, in order, in the skill and in the public template
-  PR_SECTIONS = ["## In plain words", "### What impact does this have on the app?", "## Visual", "## What", "## Why",
+  PR_SECTIONS = ["## Summary", "### What impact does this have on the app?", "## Visual", "## What", "## Why",
                  "## When it happens", "## Before / after", "## Code", "## Verified",].freeze
 
   # the headings of `text` that start with one of PR_SECTIONS, in the order they appear
   def pr_headings(text)
-    text.lines.map(&:chomp).filter_map { |l| PR_SECTIONS.find { |h| l == h || l.start_with?("#{h}: ") } }
+    text.lines.map(&:chomp).filter_map { |l| PR_SECTIONS.find { |h| l == h } }
   end
 
   def test_the_pr_description_skill_has_every_section_in_order
     skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md"))
     rows = skill.lines.grep(/\A\| \d+ \| `/).map { _1.split("|")[2].strip.delete("`") }
-    expected = PR_SECTIONS.map { |h| h == "## In plain words" ? "## In plain words: (headline)" : h }
-    assert_equal expected, rows, "the skill's section table: every heading, in order"
+    assert_equal PR_SECTIONS, rows, "the skill's section table: every heading, in order"
     %w[SVG GIF agg card/<id>-media].each { assert_includes skill, _1 }
     assert_match(/No GIF or video there/, skill, "public repos: the leak rules win, no video")
   end
@@ -156,6 +155,26 @@ class SkillsTest < Minitest::Test
     assert_empty svg.scan(/font-size="(\d+)"/).flatten.map(&:to_i).select { _1 < 14 }, "smallest text is 14"
   end
 
+  # a heading is exactly the section's name (an author invented a slogan after it), and so is no picture title
+  def test_pr_headings_carry_no_headline_or_slogan
+    template = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
+    headings = template.lines.map(&:chomp).grep(/\A\#{2,3} /)
+    assert_equal PR_SECTIONS, headings, "every heading of the template is exactly one section, in order"
+    skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md"))
+    rows = skill.lines.grep(/\A\| \d+ \| `/).map { _1.split("|")[2].strip.delete("`") }
+    (headings + rows).each do |h|
+      refute_match(/headline|:/i, h, "no heading asks for a headline or a slogan: #{h}")
+    end
+    flat = skill.gsub(/\s+/, " ")
+    assert_includes flat, "No slogan in any heading or picture title"
+    assert_includes flat, "How a project's allowed_domains is applied"
+    style = File.read(File.join(ROOT, "skills/busyyaks/pr-description/svg-style.md"))
+    svg = style[/```xml\n(.*?)\n```/m, 1] or flunk("svg-style.md has no example")
+    title = svg[%r{<title>([^<]*)</title>}, 1]
+    assert_equal title, svg[%r{<text x="40" y="52"[^>]*>([^<]*)</text>}, 1], "the picture's <title> is its 28 px title"
+    assert_includes style, "never a slogan"
+  end
+
   def test_the_pr_template_has_every_section_in_order
     template = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
     assert_equal PR_SECTIONS, pr_headings(template), "the template's headings: all of them, in order"
@@ -166,7 +185,7 @@ class SkillsTest < Minitest::Test
   def test_every_pr_rule_points_at_the_standard
     core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
     assert_includes core, "`pr-description` skill"
-    line = "first line · In plain words · What impact does this have on the app? · Visual · What · Why · When it happens · " \
+    line = "first line · Summary · What impact does this have on the app? · Visual · What · Why · When it happens · " \
            "Before / after · Code · Verified"
     assert_includes core.gsub(/\s+/, " "), line, "core names the sections in order"
     worker = File.read(File.join(ROOT, "skills/busyyaks/agents/worker.md")).gsub(/\s+/, " ")
@@ -181,7 +200,7 @@ class SkillsTest < Minitest::Test
     contributing = File.read(File.join(ROOT, "CONTRIBUTING.md"))
     bullet = contributing[/pull request fills in.*?(?=\n- |\n\n)/m]
     parts = bullet.gsub(/\s+/, " ").split(" · ").drop(1)
-    names = ["in plain words", "what impact this has on the app", "visual", "what", "why", "when it happens",
+    names = ["summary", "what impact this has on the app", "visual", "what", "why", "when it happens",
              "before / after", "code", "verified",]
     found = parts.map { |part| names.find { part.match?(/\A#{Regexp.escape(_1)}(\z| \(|,)/) } }
     assert_equal names, found, "CONTRIBUTING names the sections in order"
