@@ -15,8 +15,10 @@
 ## Visual
 
 <!-- Each part when it applies, otherwise one line saying so:
-     architecture before / after = one SVG infographic, never a mermaid diagram in its place (when the change alters
-     how parts work together or who decides what; kept on a `docs/<topic>-media` branch, linked by commit sha);
+     architecture = one SVG infographic drawn for this change (its layout from the change's shape, never a
+     relabelled template, showing this change's actual problem), never a mermaid diagram in its place (when the
+     change alters how parts work together or who decides what; kept on a `docs/<topic>-media` branch, linked by
+     commit sha);
      a still = before and after side by side, the changed area boxed (desktop and phone width, light and dark skin
      when colours change). Pictures come from a demo or test stack, never from a live deployment: they show its
      hosts, people and data. No video. Under the pictures: which builds were shown, what was added, shortened or cut. -->

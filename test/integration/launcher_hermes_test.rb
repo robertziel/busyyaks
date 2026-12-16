@@ -63,7 +63,7 @@ class LauncherHermesTest < Minitest::Test
     assert File.file?(File.join(stage, "busyyaks-skills/busyyaks-reviewer-#{token}/SKILL.md"))
     assert_includes File.read(entry), "## Agent type lead (busyyaks)"
     assert_equal %w[core agents/lead critic design github-reviewer] +
-                     %w[implement pr-description qa reviewer security session],
+                     %w[implement pr-description pr-picture qa reviewer security session],
                  r["skills"].map { |k| k["name"] }, "lead: core + its part + the on-demand briefs + the entry skill"
     refute_match(/--remote-control/, started)
     refute_match(/send-keys/, tmux_calls, "no trust prompt answered for hermes")

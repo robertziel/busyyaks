@@ -20,7 +20,7 @@ class LauncherSkillsTest < Minitest::Test
     assert argv[i + 2].start_with?("/busyyaks:session Test lead session for fresh"), argv.inspect
     assert_equal ["--remote-control", "by_fresh_s"], argv.last(2)
     assert_equal %w[core agents/lead critic design github-reviewer] +
-                     %w[implement pr-description qa reviewer security session],
+                     %w[implement pr-description pr-picture qa reviewer security session],
                  r["skills"].map { |k| k["name"] }
     assert_equal "none", r["project_skills"]
     assert_equal 0o700, File.stat(stage).mode & 0o777

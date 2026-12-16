@@ -74,7 +74,8 @@ class SkillsTest < Minitest::Test
     assert_equal "core", own.core.name
     # + the preset types' briefs (config/agent_presets.yml), staged once a deployment adds the type
     assert_equal %w[copywriter lead researcher team worker], own.agents.keys.sort
-    assert_equal %w[critic design github-reviewer implement pr-description qa reviewer security], own.skills.map(&:name)
+    assert_equal %w[critic design github-reviewer implement pr-description pr-picture qa reviewer security],
+                 own.skills.map(&:name)
     TYPES.each { |t| S.check_selection!(S.select(layers, t), SET) }
     assert_empty S.select(layers, "plain").parts, "plain = core alone"
   end
@@ -102,7 +103,7 @@ class SkillsTest < Minitest::Test
     skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md"))
     rows = skill.lines.grep(/\A\| \d+ \| `/).map { _1.split("|")[2].strip.delete("`") }
     assert_equal PR_SECTIONS, rows, "the skill's section table: every heading, in order"
-    %w[SVG GIF agg card/<id>-media].each { assert_includes skill, _1 }
+    assert_includes skill, "SVG"
     assert_match(/No GIF or video there/, skill, "public repos: the leak rules win, no video")
   end
 
@@ -128,11 +129,14 @@ class SkillsTest < Minitest::Test
   end
 
   def test_the_pr_description_skill_ships_the_svg_style_and_the_media_rules
-    dir = File.join(ROOT, "skills/busyyaks/pr-description")
+    dir = File.join(ROOT, "skills/busyyaks/pr-picture")
+    description = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md")).gsub(/\s+/, " ")
     skill = File.read(File.join(dir, "SKILL.md")).gsub(/\s+/, " ")
     style = File.read(File.join(dir, "svg-style.md"))
     assert_includes skill, "`svg-style.md`"
-    assert_includes skill, "A mermaid or text diagram does not replace it"
+    assert_includes description, "A mermaid or text diagram does not replace it"
+    assert_includes description, "No GIF or video there"
+    %w[SVG GIF agg card/<id>-media].each { assert_includes skill, _1 }
     assert_includes skill, "`docs/<topic>-media`"
     assert_includes skill, "no card number in its name"
     assert_match(/raw\.githubusercontent\.com\/<owner>\/<repo>\/<sha>\/<file>\.svg/, skill)
@@ -145,14 +149,42 @@ class SkillsTest < Minitest::Test
     assert_includes root, 'role="img"'
     assert_match(/aria-label="[^"]{20,}"/, root)
     assert_match(%r{<title>[^<]{3,}</title>}, svg)
-    assert_includes svg, "HOW IT WORKED"
-    assert_includes svg, "HOW IT WORKS NOW"
-    assert_includes svg, "WHY IT MATTERS"
+    ["HOW IT WORKED", "HOW IT WORKS NOW", "WHY IT MATTERS"].each { refute_includes svg, _1, "the sheet is no layout" }
     refute_match(/<script|<image|<foreignObject|href=|https?:\/\/(?!www\.w3\.org\/2000\/svg")/, svg, "self-contained")
     colours = svg.scan(/#\h{3,6}\b/).uniq
     assert_empty colours - SVG_STYLE_COLOURS, "every colour of the example is one the style table lists"
-    SVG_STYLE_COLOURS.each { assert_includes style.split("## Example").first, _1, "the style table lists #{_1}" }
+    SVG_STYLE_COLOURS.each { assert_includes style.split("## Parts").first, _1, "the style table lists #{_1}" }
     assert_empty svg.scan(/font-size="(\d+)"/).flatten.map(&:to_i).select { _1 < 14 }, "smallest text is 14"
+  end
+
+  # each picture is drawn for its change, never a relabelled template
+  def test_the_svg_style_asks_for_a_picture_drawn_for_the_change
+    dir = File.join(ROOT, "skills/busyyaks/pr-picture")
+    picture = File.read(File.join(dir, "SKILL.md")).gsub(/\s+/, " ")
+    style = File.read(File.join(dir, "svg-style.md")).gsub(/\s+/, " ")
+    description = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md")).gsub(/\s+/, " ")
+    refute_includes style, "Copy the example"
+    refute_includes description, "copy its example"
+    refute File.exist?(File.join(ROOT, "skills/busyyaks/pr-description/svg-style.md")), "the look lives with pr-picture"
+    assert_includes picture, "If this picture, with only its words changed, would fit another PR, it is a template"
+    ["lanes", "state diagram", "decision tree", "bars", "## The shape comes from the change"].each do
+      assert_includes picture, _1
+    end
+    assert_includes picture, "**The actual case.**"
+    assert_includes picture, "Generic placeholders are refused"
+    assert_match(/^dispatch: the worker, /, File.read(File.join(dir, "SKILL.md")))
+    assert_includes style, "never copy this sheet's arrangement"
+    sheet = File.read(File.join(dir, "svg-style.md"))[/```xml\n(.*?)\n```/m, 1].downcase
+    refused = ["outside input", "the reader", "first benefit", "the problem", "the new path", "a step"]
+    refused.each { refute_includes sheet, _1, "the parts sheet carries no placeholder step 1 of pr-picture refuses" }
+    refused.each { assert_includes picture.downcase, _1, "#{_1} is one of the refused placeholders" }
+    assert_includes description, "Load the `pr-picture` skill before making any picture"
+    assert_includes description, "derived from this change's own Why and When it happens (the actual case)"
+    assert_includes description, "a section text or a picture that would read the same on another PR is a defect"
+    reviewer = File.read(File.join(ROOT, "skills/busyyaks/reviewer/SKILL.md")).gsub(/^> ?/, "").gsub(/\s+/, " ")
+    assert_includes reviewer, "`pr-picture` skill"
+    assert_includes reviewer, "does not show the actual problem of this change is a major finding"
+    assert_includes reviewer, "fails the swap test"
   end
 
   # a heading is exactly the section's name (an author invented a slogan after it), and so is no picture title
@@ -168,7 +200,7 @@ class SkillsTest < Minitest::Test
     flat = skill.gsub(/\s+/, " ")
     assert_includes flat, "No slogan in any heading or picture title"
     assert_includes flat, "How a project's allowed_domains is applied"
-    style = File.read(File.join(ROOT, "skills/busyyaks/pr-description/svg-style.md"))
+    style = File.read(File.join(ROOT, "skills/busyyaks/pr-picture/svg-style.md"))
     svg = style[/```xml\n(.*?)\n```/m, 1] or flunk("svg-style.md has no example")
     title = svg[%r{<title>([^<]*)</title>}, 1]
     assert_equal title, svg[%r{<text x="40" y="52"[^>]*>([^<]*)</text>}, 1], "the picture's <title> is its 28 px title"

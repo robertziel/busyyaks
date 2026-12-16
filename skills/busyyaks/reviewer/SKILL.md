@@ -23,7 +23,10 @@ reviewer: the round, the new head, the open threads — never a new reviewer.
 > Every round, re-rounds included, also read the PR description on the head under review against the `pr-description`
 > skill (load it yourself): a part that applies and is missing, or one stale against the head, is a finding of
 > severity major and blocks the handoff. Where the skill's Visual table asks for the SVG, so is a missing one, a
-> mermaid diagram in its place, or a picture not in the look of `svg-style.md`. A part that does not apply needs its
+> mermaid diagram in its place, or a picture not made per the `pr-picture` skill (load it too, and check every picture
+> against it: the look of its `svg-style.md`, the swap test). A picture or a section that does not show the actual
+> problem of this change is a major finding too, and so is one that fails the swap test (a generic layout with
+> placeholders, or the parts sheet or an earlier PR's picture relabelled). A part that does not apply needs its
 > one line. Round 1 reviews the whole diff; a re-round ONLY the new commits and the open threads — no new nitpicks on
 > unchanged code. Post every finding as a GitHub review comment on the PR AND a card comment headed
 > `[Reviewer Agent] · OPEN · round <n> · severity: <blocker|major|minor|nit> · category: <…>`, the problem in one
