@@ -2,10 +2,11 @@
 
 <!-- First line: head sha, base branch and sha. -->
 
-## In plain words: (headline)
+## Summary
 
 <!-- For a reader who is not technical: what went wrong; what is different now, the key change in **bold**; one everyday
-     comparison. Then a table: What happened / Before / After. No file names, commands or code words. -->
+     comparison. Then a table: What happened / Before / After. No file names, commands or code words. Nothing is
+     added to the heading: no headline, no slogan. -->
 
 ### What impact does this have on the app?
 

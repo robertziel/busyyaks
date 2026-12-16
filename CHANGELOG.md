@@ -12,7 +12,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Every PR description follows one standard: in plain words, impact, an SVG architecture picture and GIFs where they apply, what / why / when / before-after / code / verified. It is the new on-demand `pr-description` skill, named in the core rules, required by the worker's handoff and checked by the reviewer on every head; the PR template, `CONTRIBUTING.md` and the sample workflow carry it. The architecture picture has one SVG look with an example to copy (`svg-style.md`; a mermaid diagram does not replace it), kept on a `card/<id>-media` branch of a private repo or a `docs/<topic>-media` branch of a public one. Public PRs keep their leak rules: no GIF, no video.
+- Every PR description follows one standard: a summary for a reader who is not technical (the heading is just "Summary": no slogan in any heading or picture title), impact, an SVG architecture picture and GIFs where they apply, what / why / when / before-after / code / verified. It is the new on-demand `pr-description` skill, named in the core rules, required by the worker's handoff and checked by the reviewer on every head; the PR template, `CONTRIBUTING.md` and the sample workflow carry it. The architecture picture has one SVG look with an example to copy (`svg-style.md`; a mermaid diagram does not replace it), kept on a `card/<id>-media` branch of a private repo or a `docs/<topic>-media` branch of a public one. Public PRs keep their leak rules: no GIF, no video.
 
 ### Security
 
