@@ -44,7 +44,7 @@ entry.index("## Agent type lead (project)\n\nRun make deploy.")
     r = launch("fresh")
     assert r["ok"], r.inspect
     assert_equal %w[core agents/lead agents/lead critic design github-reviewer] +
-                     %w[implement pr-description qa reviewer security session],
+                     %w[implement pr-description pr-picture qa reviewer security session],
                  r["skills"].map { |k| k["name"] }
     assert_equal "project", r["skills"][2]["source"]
     stage = File.join(@base, "state/skills/by_fresh_s")
@@ -121,7 +121,7 @@ entry.index("## Agent type lead (project)\n\nRun make deploy.")
     assert r["ok"], r.inspect
     assert_equal %w[skills/busyyaks/core/SKILL.md skills/busyyaks/agents/lead.md], r.dig("types", "lead", "start")
     assert_equal %w[critic design github-reviewer implement] +
-                     %w[pr-description qa reviewer security], r.dig("types", "lead", "on_demand")
+                     %w[pr-description pr-picture qa reviewer security], r.dig("types", "lead", "on_demand")
     lead = r["files"].find { _1["path"] == "skills/busyyaks/agents/lead.md" }
     assert_equal [File.read(File.join(@co, "skills/busyyaks/agents/lead.md")), "busyyaks", "agent", "start"],
                  lead.values_at("text", "source", "kind", "load")

@@ -23,7 +23,7 @@ a worker once the operator prioritises it: never `kanban_claim` it, never start 
    the code, tests and docs, runs the checks in Docker and commits; you read its diff and exit codes, push and run the
    board. Every later fix goes to the same implementer (its brief). Follow the repo's CLAUDE.md / AGENTS.md; never
    skip or exclude a check, no fallbacks.
-3. Open the PR with a description that follows the on-demand `pr-description` skill, then at once
+3. Open the PR with a description that follows the on-demand `pr-description` skill (its pictures: the on-demand `pr-picture` skill), then at once
    `kanban_pr_assign(id, pr_url, role, author)` — the board knows a card's PRs only from these assignments (roles
    `local` / `public` on a project with a publish stage, `pr` elsewhere).
 4. **QA agent**: dispatch the on-demand `qa` skill's QA agent (its brief: a fresh subagent, given the card, the PR
