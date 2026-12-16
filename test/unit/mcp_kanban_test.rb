@@ -351,9 +351,14 @@ err("kanban_move", id: c["id"], column: "qa", author: "lead"))
 
   # ── the session rules through busyyaks's server: owned creation, kanban_register, the instructions ───────
   def test_a_terminal_session_never_becomes_the_lead_only_busyyaks_launch_does
-    assert_match(/owned by its session: pass tmux_session/,
-                 err("kanban_create", project: "g/r", title: "orphan", author: "someone"))
     k = Busyyaks::Kanban.default
+    # a session the host did not launch (no tmux_session, no registered author) files the card ownerless
+    orphan = ok("kanban_create", project: "g/r", title: "orphan", author: "someone")
+    assert_nil orphan["owner_session"]
+    assert_equal "someone", k.card(orphan["id"])[:created_by]
+    # a named tmux_session must be live, and the refusal says the way forward
+    assert_match(/not in this list: kanban_create without tmux_session files the card ownerless/,
+                 err("kanban_create", project: "g/r", title: "ghost", author: "someone", tmux_session: "ghost"))
     a = k.create(slug: "g/r", title: "A", by: "op", column: "human_check")
     # The operator (2026-11-24): "Only sessions started from busyyaks create leads, not a session started from the
     # terminal." A session started by hand calls kanban_register as the lead — with or without naming its launcher —
