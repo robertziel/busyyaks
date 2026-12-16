@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="Before, every PR picture was the style guide's one example with new words, so three different changes got the same two-panel layout. Now the author lists what the change touches and picks a form that fits it, so three changes get three different shapes; colours, type and arrows stay shared." font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif">
+  <title>How a PR's picture gets its shape</title>
+  <defs>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b42318"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#12703a"/></marker>
+    <marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5a6478"/></marker>
+  </defs>
+  <rect width="1200" height="640" fill="#fff"/>
+  <text x="40" y="52" font-size="28" fill="#1b2230" font-weight="700">How a PR's picture gets its shape</text>
+  <text x="40" y="82" font-size="17" fill="#5a6478">The author draws the picture; the reviewer and the operator read it on the PR.</text>
+
+  <!-- BEFORE row -->
+  <text x="40" y="128" font-size="15" fill="#b42318" font-weight="700">BEFORE</text>
+  <rect x="40" y="144" width="220" height="120" rx="10" fill="#fff5e0" stroke="#c98a12" stroke-width="1.8"/>
+  <text x="150" y="196" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">The style guide's</text>
+  <text x="150" y="217" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">one example</text>
+  <text x="150" y="240" font-size="14" fill="#1b2230" text-anchor="middle">"copy it, change the texts"</text>
+  <line x1="260" y1="204" x2="306" y2="204" stroke="#b42318" stroke-width="2.5" marker-end="url(#r)"/>
+  <rect x="310" y="144" width="200" height="120" rx="10" fill="#fdecea" stroke="#b42318" stroke-width="1.8"/>
+  <text x="410" y="196" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">Author swaps</text>
+  <text x="410" y="217" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">the words</text>
+  <text x="410" y="240" font-size="14" fill="#b42318" text-anchor="middle">layout kept as is</text>
+  <line x1="510" y1="204" x2="556" y2="204" stroke="#b42318" stroke-width="2.5" marker-end="url(#r)"/>
+  <!-- three identical thumbnails -->
+  <g stroke="#b42318" stroke-width="1.5">
+    <rect x="560" y="144" width="190" height="120" rx="8" fill="#fff"/>
+    <rect x="770" y="144" width="190" height="120" rx="8" fill="#fff"/>
+    <rect x="980" y="144" width="190" height="120" rx="8" fill="#fff"/>
+  </g>
+  <g fill="#fdecea" stroke="#cfd5e0" stroke-width="1">
+    <rect x="572" y="156" width="78" height="62" rx="4"/><rect x="660" y="156" width="78" height="62" rx="4"/>
+    <rect x="782" y="156" width="78" height="62" rx="4"/><rect x="870" y="156" width="78" height="62" rx="4"/>
+    <rect x="992" y="156" width="78" height="62" rx="4"/><rect x="1080" y="156" width="78" height="62" rx="4"/>
+  </g>
+  <g fill="#e9f0fd">
+    <rect x="572" y="226" width="166" height="26" rx="4"/>
+    <rect x="782" y="226" width="166" height="26" rx="4"/>
+    <rect x="992" y="226" width="166" height="26" rx="4"/>
+  </g>
+  <text x="655" y="290" font-size="14" fill="#1b2230" text-anchor="middle">PR about a gate</text>
+  <text x="865" y="290" font-size="14" fill="#1b2230" text-anchor="middle">PR about a speed-up</text>
+  <text x="1075" y="290" font-size="14" fill="#1b2230" text-anchor="middle">PR about a retry</text>
+  <text x="865" y="316" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">three changes, one layout: the picture explains none of them</text>
+
+  <line x1="40" y1="344" x2="1160" y2="344" stroke="#cfd5e0" stroke-width="1.5"/>
+
+  <!-- NOW row -->
+  <text x="40" y="384" font-size="15" fill="#12703a" font-weight="700">NOW</text>
+  <rect x="40" y="400" width="220" height="120" rx="10" fill="#e9f0fd" stroke="#2456b8" stroke-width="1.8"/>
+  <text x="150" y="444" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">The actual case</text>
+  <text x="150" y="465" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">of this change</text>
+  <text x="150" y="490" font-size="14" fill="#1b2230" text-anchor="middle">real parts, real input,</text>
+  <text x="150" y="508" font-size="14" fill="#1b2230" text-anchor="middle">what the user saw</text>
+  <line x1="260" y1="460" x2="306" y2="460" stroke="#12703a" stroke-width="2.5" marker-end="url(#g)"/>
+  <rect x="310" y="400" width="200" height="120" rx="10" fill="#e6f5ec" stroke="#12703a" stroke-width="1.8"/>
+  <text x="410" y="444" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">Pick the form</text>
+  <text x="410" y="465" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">that fits, draw it</text>
+  <text x="410" y="490" font-size="14" fill="#12703a" text-anchor="middle">then the swap test:</text>
+  <text x="410" y="508" font-size="14" fill="#12703a" text-anchor="middle">fits another PR? redraw</text>
+  <line x1="510" y1="460" x2="556" y2="460" stroke="#12703a" stroke-width="2.5" marker-end="url(#g)"/>
+  <g stroke="#12703a" stroke-width="1.5" fill="#fff">
+    <rect x="560" y="400" width="190" height="120" rx="8"/>
+    <rect x="770" y="400" width="190" height="120" rx="8"/>
+    <rect x="980" y="400" width="190" height="120" rx="8"/>
+  </g>
+  <!-- thumbnail 1: states of a card through a gate -->
+  <g stroke="#2456b8" stroke-width="1.5" fill="#e9f0fd">
+    <circle cx="595" cy="460" r="16"/><circle cx="655" cy="430" r="16"/><circle cx="655" cy="490" r="16"/><circle cx="715" cy="460" r="16"/>
+  </g>
+  <g stroke="#5a6478" stroke-width="1.5">
+    <line x1="610" y1="452" x2="637" y2="438" marker-end="url(#k)"/>
+    <line x1="610" y1="468" x2="637" y2="482" marker-end="url(#k)"/>
+    <line x1="671" y1="438" x2="698" y2="452" marker-end="url(#k)"/>
+  </g>
+  <!-- thumbnail 2: bars before / after -->
+  <rect x="800" y="420" width="40" height="88" fill="#fdecea" stroke="#b42318" stroke-width="1.5"/>
+  <rect x="880" y="474" width="40" height="34" fill="#e6f5ec" stroke="#12703a" stroke-width="1.5"/>
+  <line x1="790" y1="508" x2="940" y2="508" stroke="#5a6478" stroke-width="1.5"/>
+  <!-- thumbnail 3: lanes, time downward -->
+  <g stroke="#cfd5e0" stroke-width="1.5">
+    <line x1="1020" y1="412" x2="1020" y2="510"/><line x1="1075" y1="412" x2="1075" y2="510"/><line x1="1130" y1="412" x2="1130" y2="510"/>
+  </g>
+  <g stroke-width="1.5">
+    <line x1="1020" y1="428" x2="1072" y2="428" stroke="#5a6478" marker-end="url(#k)"/>
+    <line x1="1075" y1="450" x2="1127" y2="450" stroke="#b42318" marker-end="url(#r)"/>
+    <line x1="1075" y1="472" x2="1127" y2="472" stroke="#12703a" marker-end="url(#g)"/>
+    <line x1="1130" y1="494" x2="1023" y2="494" stroke="#12703a" marker-end="url(#g)"/>
+  </g>
+  <text x="655" y="546" font-size="14" fill="#1b2230" text-anchor="middle">a gate: the states</text>
+  <text x="865" y="546" font-size="14" fill="#1b2230" text-anchor="middle">a speed-up: the numbers</text>
+  <text x="1075" y="546" font-size="14" fill="#1b2230" text-anchor="middle">a retry: who calls whom</text>
+  <text x="865" y="572" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">three changes, three shapes: each picture answers its own question</text>
+
+  <rect x="40" y="592" width="1120" height="36" rx="8" fill="#e9f0fd"/>
+  <text x="600" y="616" font-size="16" fill="#2456b8" text-anchor="middle" font-weight="700">Stays the same for every picture: the colours and what they mean, the type, the arrows, the accessible title</text>
+</svg>
