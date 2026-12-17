@@ -132,7 +132,10 @@ CREATE TABLE `cards`(
   `worker_wait_told_at` integer,
   `split_from` varchar(255),
   `ack_at` integer,
-  `ack_by` varchar(255)
+  `ack_by` varchar(255),
+  `approve_when_green_at` integer,
+  `approve_when_green_by` varchar(255),
+  `approve_when_green_head` varchar(255)
 );
 CREATE INDEX `cards_project_slug_column_position_index` ON `cards`(
   `project_slug`,
@@ -717,4 +720,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231830000_sub_boards.rb'),
 ('20261231907000_acknowledge_wait.rb'),
 ('20261231908000_agents_kanban_ci_required.rb'),
-('20261231929000_agent_usage.rb');
+('20261231929000_agent_usage.rb'),
+('20261231937000_approve_when_green.rb');

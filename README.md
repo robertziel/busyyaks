@@ -744,7 +744,7 @@ board has one; a new project gets a copy of the template. Gates are configured h
 | Gates and approvals | |
 |---|---|
 | enter | only `kanban_handoff` (QA steps, PR URL, CI URL; screenshots for a UI change) |
-| green CI first | off by default; a gate column with `requires_green_ci: true` (Workflow editor: **Requires green CI**, or the repo's `.busyyaks/workflow.yml`) refuses every explicit approval (the **Approve** button, the step's named transition) until the step's PR checks are read and green, and a handoff into it while they are unread, red or stuck (a CI queued or still running on the head handed over is taken: the card waits there held "waiting for CI"); the operator's drag is never refused by it — docs/DEPLOY.md § A gate that waits for green CI |
+| green CI first | off by default; a gate column with `requires_green_ci: true` (Workflow editor: **Requires green CI**, or the repo's `.busyyaks/workflow.yml`) holds every explicit approval (the **Approve** button, the step's named transition) until the step's PR checks are read and green — while CI is still running the button reads **Approve once CI passes** and stores the approval, which goes through by itself on green CI at the same commit (Cancel withdraws it; a new commit clears it) — and a handoff into it while they are unread, red or stuck (a CI queued or still running on the head handed over is taken: the card waits there held "waiting for CI"); the operator's drag is never refused by it — docs/DEPLOY.md § A gate that waits for green CI |
 | approve | the gate's **Approve** button (card dialog) records who approved and pings the owner, who then takes the next named transition |
 
 | Edit · read | |
@@ -789,7 +789,7 @@ and what only the skills ask:
 | agents move a card only along the workflow's named `agent` / `any` transitions | the board refuses any other move |
 | a gate is entered only with `kanban_handoff`, left by an agent only after your approval | the board |
 | a flagged card (`kanban_ask`, `kanban_block`) is not moved by agents | the board |
-| the Approve waits for green CI; a handoff waits only while CI is unread, red or stuck (a queued or running CI is taken, the card waits held) | the board, only on a gate with `requires_green_ci: true` (off by default); your drag and the **Force** approval are never refused by it |
+| the Approve waits for green CI (a running CI stores it: it goes through once CI is green); a handoff waits only while CI is unread, red or stuck (a queued or running CI is taken, the card waits held) | the board, only on a gate with `requires_green_ci: true` (off by default); your drag and the **Force** approval are never refused by it |
 | hand off as soon as review ends (CI green or still running), run the review loop, QA, a reviewer | the skills |
 | never merge (`gh pr merge`, a push to the default branch) before your approval | the skills: the board does not see `git` / `gh`; outside busyyaks, only a protected branch that requires a PR review on your git host stops a merge |
 

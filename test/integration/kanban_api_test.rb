@@ -840,6 +840,7 @@ ans.values_at("body", "author")
     c = api(:post, "/api/cards/#{id}/approve", { approved: false })["card"]
     assert_equal ["local_human_review", nil], c.values_at("column", "approved_by")
     assert_force_approves_without_ci(id)
+    assert_when_green_stores_a_running_ci(id)
     api(:post, "/api/cards/#{id}/move", { column: "public_human_review" })
     c = api(:post, "/api/cards/#{id}/approve", {})["card"]
     assert_equal %w[awaiting_merge owner@example.com], c.values_at("column", "approved_by")
@@ -867,6 +868,28 @@ ans.values_at("body", "author")
     assert_match(/\(forced: CI not asked\)\z/, kb.activity(id).reverse.find { |a| a[:kind] == "approve" }[:body])
     api(:post, "/api/cards/#{id}/approve", { approved: false })
     checks.where(ref: "pr:9").update(state: "success")
+  end
+
+  # when_green stores the approval while the PR's CI runs; the engine's pass carries it out once CI is green at
+  # the same head (the host's ci port names the head of a running PR); the body is strict (422), never with Force
+  def assert_when_green_stores_a_running_ci(id)
+    checks = Hanami.app["db.gateway"].connection[:gh_pr_checks]
+    checks.where(ref: "pr:9").update(state: "pending", finished_at: nil, head: "a1a1a1a1a1")
+    api(:post, "/api/cards/#{id}/approve", { approved: true })
+    assert_match(/CI is still running/, api(:post, "/api/cards/#{id}/approve", { approved: true })["error"])
+    assert_equal 422, last_response.status
+    api(:post, "/api/cards/#{id}/approve", { approved: true, when_green: "yes" })
+    assert_equal 422, last_response.status
+    api(:post, "/api/cards/#{id}/approve", { approved: true, when_green: true, force: true })
+    assert_equal 422, last_response.status
+    c = api(:post, "/api/cards/#{id}/approve", { approved: true, when_green: true })["card"]
+    assert_equal [200, "local_human_review", "owner@example.com", "a1a1a1a1a1"],
+                 [last_response.status, c["column"], c["approve_when_green"]["by"], c["approve_when_green"]["head"]]
+    checks.where(ref: "pr:9").update(state: "success", finished_at: Busyyaks::Clock.epoch)
+    kb.approval_prefetch_pass
+    c = api(:get, "/api/cards/#{id}")["card"]
+    assert_equal ["local_merged_pr", "owner@example.com", nil], c.values_at("column", "approved_by", "approve_when_green")
+    api(:post, "/api/cards/#{id}/approve", { approved: false })
   end
 
   def assert_only_a_gate_card_is_approved
