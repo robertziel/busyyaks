@@ -443,6 +443,18 @@ class MigrationsTest < Minitest::Test
     refute_includes @db.schema(:boards).map(&:first), :ci_required
   end
 
+  # engine v24 — cards.approve_when_green_at / _by / _head (the operator's stored approval); no data step; the
+  # rollback drops the three columns
+  def test_v24_adds_the_stored_approval_columns_and_the_rollback_drops_them
+    stored = %i[approve_when_green_at approve_when_green_by approve_when_green_head]
+    migrate(20_261_231_929_000)
+    assert_empty @db.schema(:cards).map(&:first) & stored
+    migrate
+    assert_equal stored, @db.schema(:cards).map(&:first) & stored
+    migrate(20_261_231_929_000)
+    assert_empty @db.schema(:cards).map(&:first) & stored
+  end
+
   # an existing install's newest revision gets each launcher's `models` and the subagents as a NEW revision —
   # the lists empty and every subagent's model null (a deployment's ids are not knowable here: its launches are refused
   # per pair until the operator sets them); the overrides table is made; the rollback brings the old revision back

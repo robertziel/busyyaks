@@ -67,8 +67,13 @@ export function busyyaksKanbanApi(): KanbanApi {
     // card #907: the operator's Acknowledge of a gate wait (the card dialog's Acknowledge / Undo acknowledge)
     acknowledge: (id, acknowledged) => apiPost<CardData>(`/api/cards/${id}/acknowledge`, { acknowledged }),
     setOwner: (id, session) => apiPost<CardData>(`/api/cards/${id}/owner`, { session }),
-    approve: (id, approved, force) =>
-      apiPost<CardData>(`/api/cards/${id}/approve`, force ? { approved, force } : { approved }),
+    // when_green = "approve once CI is green" — sent only when set (the engine Api validates the field)
+    approve: (id, approved, force, whenGreen) =>
+      apiPost<CardData>(`/api/cards/${id}/approve`, {
+        approved,
+        ...(force ? { force } : {}),
+        ...(whenGreen ? { when_green: whenGreen } : {}),
+      }),
     // the operator takes an assigned PR off the card, with the reason (the rail row's ×)
     prUnassign: (id, prUrl, reason) => apiPost<CardData>(`/api/cards/${id}/pr-unassign`, { pr_url: prUrl, reason }),
     dialogAnswer: (id, key) => apiPost<CardData>(`/api/cards/${id}/dialog-answer`, { key }),

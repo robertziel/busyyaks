@@ -1136,7 +1136,7 @@ at boot, naming the move.
 | | without it (default) | `requires_green_ci: true` on the gate |
 |---|---|---|
 | `kanban_handoff` into the gate | moves the card | taken when the step's checks are green, queued or still running on the head handed over (the card waits held "waiting for CI" / "CI queued since …"); unread / red / stuck → refused ("hand off once CI is green"); from inside the gate, before the Approve, the agent hands off again in place |
-| **Approve** (or the step's own transition) | approves | refused 422 until green, naming the PR and its state |
+| **Approve** (or the step's own transition) | approves | CI running: the card dialog's Approve reads "Approve once CI passes" and STORES the approval (`when_green`) — the notifier pass approves it by itself on green CI at the same head (a new commit, Cancel, Force or a drag clears it); red, no checks, no PR, an unread CI: refused 422 naming the PR and its state |
 | a drag along the step | approves | approves, logged "(dragged: CI not asked)" |
 | Force | not shown | approves, logged "(forced: CI not asked)" |
 | "N waiting for you" | the card counts | counts only while its Approve would pass now, else "waiting for CI" (`gate_hold`) |
