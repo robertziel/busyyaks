@@ -847,6 +847,30 @@ ans.values_at("body", "author")
     assert_only_a_gate_card_is_approved
   end
 
+  # Local: Merged is the `to` of the Approve step and the `from` of the next one — an approval into it is never
+  # the next step's: the card JSON carries none, and Withdraw is refused (422) instead of stepping the card back
+  def test_a_chained_gate_holds_no_approval_for_the_next_step
+    board = GreenCi.fixture("local_v4", on: false)
+    board["columns"].find { |c| c["key"] == "local_merged_pr" }["type"] = "gate"
+    exit_step = board["transitions"].find { |t| t["from"] == "local_merged_pr" }
+    exit_step["name"] = "Open public draft"
+    exit_step["by"] = "operator"
+    api(:post, "/api/projects/g/r/workflow", board)
+    assert_equal 200, last_response.status
+    id = api(:post, "/api/projects/g/r/board", { title: "chained", column: "local_human_review" })["card"]["id"]
+    c = api(:post, "/api/cards/#{id}/approve", { approved: true })["card"]
+    assert_equal [200, "local_merged_pr", nil, nil], [last_response.status, c["column"], c["approved"], c["approved_by"]]
+    api(:post, "/api/cards/#{id}/approve", { approved: true })["card"]
+    assert_equal [200, "deploy_check"], [last_response.status, kb.card(id)[:column]], "the next step is approved on its own"
+    api(:post, "/api/cards/#{id}/move", { column: "local_merged_pr" })
+    stale = Hanami.app["db.gateway"].connection[:cards].where(id: id)
+    stale.update(approved_at: 1_700_000_000, approved_by: "op") # a row stored before the fix
+    j = api(:post, "/api/cards/#{id}/approve", { approved: false })
+    assert_equal 422, last_response.status
+    assert_match(/its step already ran — nothing to withdraw; the next step is Open public draft/, j["error"])
+    assert_equal ["local_merged_pr", nil], api(:get, "/api/cards/#{id}")["card"].values_at("column", "approved")
+  end
+
   def assert_approved_without_ci
     plain = api(:post, "/api/projects/g/r/board", { title: "no ci", column: "local_human_review" })["card"]["id"]
     c = api(:post, "/api/cards/#{plain}/approve", { approved: true })["card"]

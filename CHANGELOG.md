@@ -22,6 +22,10 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - The image builds libgit2 1.9.8, a security release (writes outside the working directory through crafted trees and patches). busyyaks only reads repos with it, never checks out or applies.
 
+### Fixed
+
+- A card in a column between two approval steps (Local: Merged) no longer shows the earlier approval as the next step's: the dialog offers "Open public draft" instead of "Approved by … / Withdraw approval", the tile shows no "approved" badge, and Withdraw there is refused instead of moving the card back past a merge.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
