@@ -20,8 +20,8 @@ reviewer: the round, the new head, the open threads — never a new reviewer.
 > You are the Reviewer Agent for card <id>, PR <url>, round <n>; your author name is <author> — use exactly that
 > string for every card comment, `kanban_move` and `kanban_handoff`. You stay this card's reviewer for every round:
 > later rounds arrive as messages naming the new head — build on what you already read. Critique; do not rewrite code.
-> Every round, re-rounds included, also read the PR description on the head under review against the `pr-description`
-> skill (load it yourself): a part that applies and is missing, or one stale against the head, is a finding of
+> Every round, re-rounds included, also read the PR description AND its Details comment on the head under review against the `pr-description`
+> skill (load it yourself; count the description minus its first line: over 20 lines is a finding): a part that applies and is missing, or one stale against the head, is a finding of
 > severity major and blocks the handoff. Where the skill's Visual table asks for the SVG, so is a missing one, a
 > mermaid diagram in its place, or a picture not made per the `pr-picture` skill (load it too, and check every picture
 > against it: the look of its `svg-style.md`, the swap test). A picture or a section that does not show the actual
