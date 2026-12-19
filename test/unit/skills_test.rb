@@ -91,8 +91,11 @@ class SkillsTest < Minitest::Test
   end
 
   # the PR description standard — the headings, in order, in the skill and in the public template
-  PR_SECTIONS = ["## Summary", "### What impact does this have on the app?", "## Visual", "## What", "## Why",
-                 "## When it happens", "## Before / after", "## Code", "## Verified",].freeze
+  # the description is Why, What, Verified (the squash body); everything else is the Details comment
+  PR_DESCRIPTION_SECTIONS = ["## Why", "## What", "## Verified"].freeze
+  PR_DETAILS_SECTIONS = ["## Summary", "### What impact does this have on the app?", "## Visual", "## When it happens",
+                         "## Before / after", "## Code",].freeze
+  PR_SECTIONS = (PR_DESCRIPTION_SECTIONS + PR_DETAILS_SECTIONS).freeze
 
   # the headings of `text` that start with one of PR_SECTIONS, in the order they appear
   def pr_headings(text)
@@ -189,9 +192,8 @@ class SkillsTest < Minitest::Test
 
   # a heading is exactly the section's name (an author invented a slogan after it), and so is no picture title
   def test_pr_headings_carry_no_headline_or_slogan
-    template = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
-    headings = template.lines.map(&:chomp).grep(/\A\#{2,3} /)
-    assert_equal PR_SECTIONS, headings, "every heading of the template is exactly one section, in order"
+    headings = pr_templates.lines.map(&:chomp).grep(/\A\#{2,3} /)
+    assert_equal PR_SECTIONS, headings, "every heading of the templates is exactly one section, in order"
     skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md"))
     rows = skill.lines.grep(/\A\| \d+ \| `/).map { _1.split("|")[2].strip.delete("`") }
     (headings + rows).each do |h|
@@ -207,33 +209,64 @@ class SkillsTest < Minitest::Test
     assert_includes style, "never a slogan"
   end
 
+  # the description (Why, What, Verified) is short; the other sections are ONE comment (PR_DETAILS_TEMPLATE)
+  def pr_templates
+    %w[PULL_REQUEST_TEMPLATE PR_DETAILS_TEMPLATE].sum("") { File.read(File.join(ROOT, ".github/#{_1}.md")) }
+  end
+
   def test_the_pr_template_has_every_section_in_order
-    template = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
-    assert_equal PR_SECTIONS, pr_headings(template), "the template's headings: all of them, in order"
-    assert_includes template, "Not verified"
-    refute_match(/card #?\d/i, template, "the template is for everyone: no board reference")
+    description = File.read(File.join(ROOT, ".github/PULL_REQUEST_TEMPLATE.md"))
+    details = File.read(File.join(ROOT, ".github/PR_DETAILS_TEMPLATE.md"))
+    assert_equal PR_DESCRIPTION_SECTIONS, pr_headings(description), "the description's headings: Why, What, Verified"
+    assert_equal PR_DETAILS_SECTIONS, pr_headings(details), "the Details comment's headings: the rest, in order"
+    assert_equal "<!-- pr-details -->", details.lines.first.chomp, "the marker the tools find the comment by"
+    assert_includes description, "Not verified"
+    assert_includes details, "- [ ] `scripts/ci/test.sh all`"
+    [description, details].each do |t|
+      refute_match(/card #?\d|local-repo|mirror/i, t, "the templates are public: nothing of the private flow")
+    end
+  end
+
+  def test_the_pr_description_is_short_and_the_details_are_one_comment
+    skill = File.read(File.join(ROOT, "skills/busyyaks/pr-description/SKILL.md")).gsub(/\s+/, " ")
+    assert_includes skill, "## The Details comment"
+    assert_includes skill, "<!-- pr-details -->"
+    assert_includes skill, "the PR description minus its first line"
+    assert_includes skill, "Never the concatenated branch commits"
+    assert_includes skill, "--message \"$(cat <f>)\""
+    assert_includes skill, "at most **20 lines**"
+    assert_includes skill, "is rebase-merged"
+    assert_includes skill, "gh pr merge <n> --squash"
   end
 
   def test_every_pr_rule_points_at_the_standard
     core = File.read(File.join(ROOT, "skills/busyyaks/core/SKILL.md"))
     assert_includes core, "`pr-description` skill"
-    line = "first line · Summary · What impact does this have on the app? · Visual · What · Why · When it happens · " \
-           "Before / after · Code · Verified"
-    assert_includes core.gsub(/\s+/, " "), line, "core names the sections in order"
+    flat_core = core.gsub(/\s+/, " ")
+    assert_includes flat_core, "first line · Why · What · Verified", "core names the description"
+    assert_includes flat_core, "Summary · What impact does this have on the app? · Visual · When it happens · " \
+                               "Before / after · Code", "core names the Details sections in order"
+    assert_includes flat_core, "<!-- pr-details -->"
+    assert_includes flat_core, "--style squash --title \"…\" --message \"$(cat <f>)\""
     worker = File.read(File.join(ROOT, "skills/busyyaks/agents/worker.md")).gsub(/\s+/, " ")
-    assert_match(/description must be complete on the head handed over/, worker)
-    assert_match(/Open the PR with a description that follows the on-demand `pr-description` skill/, worker)
+    assert_match(/description and its Details comment must be complete on the head handed over/, worker)
+    assert_match(/Open the PR with the short description of the on-demand `pr-description` skill/, worker)
     reviewer = File.read(File.join(ROOT, "skills/busyyaks/reviewer/SKILL.md"))
     brief = reviewer.gsub(/^> ?/, "").gsub(/\s+/, " ")
-    assert_includes brief, "read the PR description on the head under review against the `pr-description` skill"
+    assert_includes brief, "read the PR description AND its Details comment on the head under review against the " \
+                           "`pr-description` skill"
     assert_includes brief, "severity major and blocks the handoff"
     assert_includes brief, "a mermaid diagram in its place"
     assert_match(/`pr-description` skill/, File.read(File.join(ROOT, "config/kanban.example.yml")))
+    assert_the_pr_rule_in_contributing_and_local
+  end
+
+  def assert_the_pr_rule_in_contributing_and_local
     contributing = File.read(File.join(ROOT, "CONTRIBUTING.md"))
     bullet = contributing[/pull request fills in.*?(?=\n- |\n\n)/m]
     parts = bullet.gsub(/\s+/, " ").split(" · ").drop(1)
-    names = ["summary", "what impact this has on the app", "visual", "what", "why", "when it happens",
-             "before / after", "code", "verified",]
+    names = ["why", "what", "verified", "summary", "what impact this has on the app", "visual", "when it happens",
+             "before / after", "code",]
     found = parts.map { |part| names.find { part.match?(/\A#{Regexp.escape(_1)}(\z| \(|,)/) } }
     assert_equal names, found, "CONTRIBUTING names the sections in order"
   end

@@ -23,7 +23,7 @@ a worker once the operator prioritises it: never `kanban_claim` it, never start 
    the code, tests and docs, runs the checks in Docker and commits; you read its diff and exit codes, push and run the
    board. Every later fix goes to the same implementer (its brief). Follow the repo's CLAUDE.md / AGENTS.md; never
    skip or exclude a check, no fallbacks.
-3. Open the PR with a description that follows the on-demand `pr-description` skill (its pictures: the on-demand `pr-picture` skill), then at once
+3. Open the PR with the short description of the on-demand `pr-description` skill (first line, Why, What, Verified; its pictures: the on-demand `pr-picture` skill), post its Details comment right after, then at once
    `kanban_pr_assign(id, pr_url, role, author)` — the board knows a card's PRs only from these assignments (roles
    `local` / `public` on a project with a publish stage, `pr` elsewhere).
 4. **QA agent**: dispatch the on-demand `qa` skill's QA agent (its brief: a fresh subagent, given the card, the PR
@@ -49,7 +49,7 @@ a worker once the operator prioritises it: never `kanban_claim` it, never start 
    same way: the `security` skill's auditor when the change touches auth, sessions, secrets, input parsing, file paths,
    shell / process spawning, network or a dependency; the `design` skill's critic when it changes anything visible.
 6. **Handoff** (a board without an agent review column — only after the reviewer's SUMMARY on the PR's CURRENT head;
-   with one, the reviewer hands off). The PR description must be complete on the head handed over (`pr-description`
+   with one, the reviewer hands off). The PR description and its Details comment must be complete on the head handed over (`pr-description`
    skill: every section that applies, current numbers and pictures). `kanban_handoff` — `qa`
    = how to check it without asking (steps, URLs, what to look for, accounts) and a line `Not verified: <what, and
    why>` (or `Not verified: nothing`), `pr_url`, `ci_url` (the CI build of

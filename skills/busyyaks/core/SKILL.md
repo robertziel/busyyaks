@@ -61,7 +61,7 @@ release when the operator agrees, move on.
   for your card's work on any repo; never ask the operator for a token, never look for or create another login, never
   print or copy the token.
 - `tea pr create --head <branch> --base <base> --title … --description-file <file>`; `tea pr edit <n>
-  --description-file <file>`; `tea pr merge <n> --style squash --title "…"` (its default style is a merge commit); CI of
+  --description-file <file>`; `tea pr merge <n> --style squash --title "…" --message "$(cat <f>)"` (`<f>` = the squash body per `pr-description` § Merge commit; its default style is a merge commit); CI of
   a commit: `tea api /repos/<owner>/<name>/commits/<sha>/status`; anything else `tea api`. Outside the repo: `--repo
   <owner>/<name>`.
 - The approval rule is the same on both hosts (§ Approval and merging).
@@ -75,8 +75,11 @@ release when the operator agrees, move on.
   the card changes (it adds). The board knows a card's PRs only from these assignments. A PR that is not the card's →
   `kanban_pr_unassign(id, pr_url, author, reason)`.
 - Every PR description, on every repo, follows the on-demand `pr-description` skill — load it before writing one, and the `pr-picture` skill before making any picture.
-  Sections in order: first line · Summary · What impact does this have on the app? · Visual · What · Why · When it
-  happens · Before / after · Code · Verified. Complete before the handoff; updated with every new head.
+  The description is SHORT: first line · Why · What · Verified (it is the squash commit's
+  body). One Details comment below it (first line `<!-- pr-details -->`): Summary · What impact does this have on the app? · Visual · When it happens ·
+  Before / after · Code · the checklist, posted right after the PR opens, edited in place per head (`tea api` / `gh api`:
+  `-X POST repos/<o>/<r>/issues/<n>/comments -F body=@<file>`, then `-X PATCH repos/<o>/<r>/issues/comments/<id> -F
+  body=@<file>`; find <id> by the marker in `GET …/issues/<n>/comments`). Both complete before the handoff; updated with every new head.
 - Work done → `kanban_handoff` (how to check it, PR, CI; a UI change's proof images (§ Proof images) attached first
   with `kanban_attach`: they show in Attachments, never in the qa): the only way into a gate. A gate
   that waits for green CI takes the handoff while CI still runs (the card waits there held; the Approve waits for green)
