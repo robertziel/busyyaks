@@ -1,45 +1,13 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "rack/test"
 
 # GET /api/usage (the activity entries) and GET /api/usage/summary (the window in figures, grouped by type, column,
 # project, card or model): every filter, every group, a count nobody could read is null in every sum, a card on hold is
 # not named, the sessions whose CLI writes no usage are listed apart. On both databases.
 class AgentUsageApiTest < Minitest::Test
   include DBReset
-  include Rack::Test::Methods
-  include HanamiApp
-  include SignIn
-
-  NOW = 1_800_000_000
-
-  def setup
-    super
-    @db = Hanami.app["db.gateway"].connection
-    sign_in
-    store.upsert_project(slug: "o/r", path: "/nonexistent/o/r", remote: nil, branch: "main", own: true, last_commit_at: 1,
-                         commits_window: 0, mine_window: 0, dirty: 0, unpushed: nil, scanned_at: 1)
-    @card = Busyyaks::Kanban.store(@db).create(slug: "o/r", title: "a card", by: "op")
-  end
-
-  # age_h hours before NOW (+ a minute offset)
-  def usage(age_h, session: "s1", agent: "", model: "m-big", type: "worker", project: "o/r", card: nil, column: "Doing",
-            role: nil, input: 10, output: 100, cache_read: 1000, cache_write: 5, messages: 2, tools: 1)
-    at = NOW - (age_h * 3600) + 60
-    @db[:agent_usage].insert(session_id: session, agent_id: agent, model: model, at: at, last_at: at + 30, role: role,
-                             session: "by_#{session}", socket: "default", project_slug: project, type_key: type, card_id: card,
-                             column_label: column, input_tokens: input, output_tokens: output, cache_read_tokens: cache_read,
-                             cache_write_tokens: cache_write, messages: messages, tool_calls: tools)
-  end
-
-  def get_json(path)
-    Busyyaks::Clock.stub(:epoch, NOW) { get path, {}, "HTTP_ACCEPT" => "application/json" }
-    [last_response.status, JSON.parse(last_response.body)]
-  end
-
-  def summary(query = "") = get_json("/api/usage/summary#{query}")
-  def list(query = "") = get_json("/api/usage#{query}")
+  include AgentUsageCase
 
   def seed
     usage(1, session: "s1", card: @card, column: "Doing")
@@ -55,7 +23,8 @@ class AgentUsageApiTest < Minitest::Test
     assert_equal 200, status
     assert_equal [24, "type", 30, [], 0], body.values_at("hours", "group_by", "retention_days", "groups", "more")
     assert_equal [nil, nil, 0], body["totals"].values_at("input", "output", "sessions")
-    assert_equal({ "types" => [], "projects" => [], "columns" => [], "models" => [] }, body["filters"])
+    assert_equal({ "types" => [], "projects" => [], "columns" => [], "models" => [], "cards" => [], "none" => [] },
+                 body["filters"])
     assert_equal [200, { "entries" => [], "total" => 0 }], list
   end
 
@@ -68,7 +37,8 @@ class AgentUsageApiTest < Minitest::Test
                    "subagent" => [10, 1, 0.0208], }, got)
     assert_equal %w[lead worker subagent:qa subagent], body["groups"].map { |g| g["key"] }, "most output first"
     assert_equal({ "types" => %w[lead subagent subagent:qa worker], "projects" => %w[o/r o/x],
-                   "columns" => %w[Backlog Doing], "models" => %w[m-big m-small], }, body["filters"])
+                   "columns" => %w[Backlog Doing], "models" => %w[m-big m-small],
+                   "cards" => [{ "id" => @card, "title" => "a card" }], "none" => %w[card], }, body["filters"])
   end
 
   def test_every_group_by
@@ -281,12 +251,17 @@ type_key: "worker", }
     _, body = summary
     assert_equal [{ "launcher" => "hermes_l", "sessions" => 1 }], body["unmeasured"]
     assert_nil summary("?model=m")[1]["unmeasured"], "a model filter cannot be applied to a session with no usage"
+    assert_nil summary("?none=card")[1]["unmeasured"], "nor can `none`"
     assert_equal [], summary("?type=subagent:qa")[1]["unmeasured"]
     @db[:agent_sessions].insert(base.merge(session: "by_h3", launched_at: NOW - 3600, project_slug: "o/x", type_key: "lead"))
     @db[:agent_sessions].insert(base.merge(session: "by_h4", launched_at: NOW - 3600))
     count = ->(q) { summary(q)[1]["unmeasured"]&.sum { |u| u["sessions"] } }
     assert_equal [3, 1, 2], [count.call(""), count.call("?type=lead"), count.call("?type=worker")], "the type filter narrows it"
     assert_equal [2, 1], [count.call("?project=o/r"), count.call("?project=o/x")], "the project filter narrows it"
+    # NOW - 100 h is by_h2's launch: a range that ends before every other launch holds that session alone
+    day = ->(at) { Time.at(at).utc.strftime("%Y-%m-%d") }
+    past = "?from=#{day.call(NOW - (100 * 3600))}&to=#{day.call(NOW - (99 * 3600))}"
+    assert_equal 1, count.call(past), "a session launched after the range is not listed"
   end
 
   def test_the_activity_is_one_entry_per_session_card_column_and_model_newest_first_and_pages

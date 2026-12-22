@@ -29,6 +29,7 @@ module Busyyaks
     get "/api/mcp_calls/summary", to: "api.mcp_calls.summary" # its window in figures (card 823)
     get "/api/usage", to: "api.usage.index"                   # the agents' activity and tokens
     get "/api/usage/summary", to: "api.usage.summary"         # the same in figures, grouped
+    get "/api/usage/export", to: "api.usage.export"           # either, or the series, as a file
     get "/api/projects", to: "api.projects.index"
     get "/api/projects/*slug/board/rev", to: "api.board.rev"   # live updates: poll, refetch on change
     get "/api/projects/*slug/board/live", to: "api.board.live" # the working glow: what its agent sessions do

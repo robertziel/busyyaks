@@ -62,6 +62,13 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   );
 }
 
+// a file: the answer as a blob with its headers; a refusal is the same ApiError as a JSON call's, never saved
+export async function apiFile(path: string): Promise<{ blob: Blob; headers: Headers }> {
+  const r = await fetch(path, { credentials: "same-origin" });
+  if (!r.ok) await parse<never>(r);
+  return { blob: await r.blob(), headers: r.headers };
+}
+
 // a multipart form (the mic's WAV window) with the CSRF token, no progress; same errors as the JSON calls
 export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
   return parse<T>(

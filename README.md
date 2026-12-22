@@ -854,25 +854,48 @@ the column the card was in. A count is the sum of the minutes that had it (`null
 is always apart from input. Sessions of Hermes, Pi, OpenCode and Codex write no such transcript: they are listed as
 `unmeasured`, never as 0 tokens.
 
-`GET /api/usage/summary` (signed-in session) answers a window in figures. Query: `hours` (1..2160, 24 when absent),
-`group_by` (`type` · `column` · `project` · `card` · `model`, `type` when absent) and the filters `type` (an agent type key,
-`subagent:<role>` for a subagent that loaded a busyyaks brief, `subagent` for one that loaded none), `project`, `column` (a
-column name), `card`, `model`. Answer `{hours, since, group_by, retention_days, totals {input, output, cache_read,
-cache_write, messages, tool_calls, unread, sessions}, groups [{key, ...the same counts, unread..., share}] (the 50 with the most output; `more` =
-the rest; `share` = the group's part of all output), series {bucket_seconds (3600 up to 48 h, else 86400), buckets,
-groups [{key, input, output, cache_read, cache_write, unread: one value per bucket}], rest {the same per bucket, summed over the groups NOT listed — null when every group is listed — so groups + rest add up to the totals}}, filters {types, projects, columns, models}
-(what the window holds), unmeasured [{launcher, sessions}] | null}`. `GET /api/usage` lists the activity newest first (one
-entry per session or subagent, card, column and model: `{first_at, last_at, session, session_id, agent_id, type, project,
-card, column, model, input, output, cache_read, cache_write, messages, tool_calls, unread}`) with the same filters plus `limit`
-(1..500, 50 when absent: the newest `limit` entries in one answer — "Older" on the page is the same request with a longer limit, so nothing is listed twice or skipped), answer `{entries, total}` (`total` = the entries matching the filters). A card on hold is not named (`card` null). `400
-{error}` a bad value, `503 {error}` the database is unreadable.
+Three endpoints (signed-in session) share one **window** and one set of **filters**. Window: `hours` (1..2160), or
+`from` + `to` (YYYY-MM-DD, UTC days, both inclusive, at most 90). Filters: `type` (an agent type key, `subagent:<role>`
+for a subagent that loaded a busyyaks brief, `subagent` for one that loaded none), `project`, `column` (a column name),
+`card`, `model`, `session` (a session id: the session and its subagents), `none` (a comma list of `type`, `project`,
+`column`, `card`: the rows where it is not known). `400 {error}` a bad value, `503 {error}` the database is unreadable.
+A card on hold is never named (`card` and `card_title` null), exports included.
 
-**Agent usage** (`/usage`, linked from the settings menu and Search) shows both: five tiles (output, input, cache read, cache
-write tokens, sessions), a stacked bar chart over time by group (an hour per bar up to 48 h, else a day; choose which
-tokens it shows; a bar is reachable by pointer, touch and keyboard and read out beneath the chart), the table by group (a
-click on a row filters to it) and the activity newest first (25 entries, "Older" adds 25 more, at most 500 — the page says so at 500, never cuts silently). The window (24 h · 7 d · 30 d), the grouping (type first),
-the metric and the filters (type, project, column, model, card) are in the URL; it reads again every 30 s while the tab is
-visible. The summary also returns `read` (`{last_at, ok_at, generated_at, error}`, null before the first pass): the notifier's last pass at reading the collector — a failed pass (launcher down, 503, a rolled-back write, a collector file older than 5 minutes, rows refused) is recorded there with its reason, without a path, and the page shows it beside the figures with the time of the last good read. A value in the address that the page does not know (a bad `group`, `hours`, `metric`, `type`, `card`, …) is refused in words naming the parameter and the value, with a reset button and no figures — never shown as the default view. Sessions of CLIs that write no token usage are listed above the tiles as not reported. A figure summed over minutes some of which could not be read is the sum of the rest and is marked `≥` (its title says how many minutes were not read); a share is then marked `~`. The chart opens on the latest bucket anything ran in; the activity is one two-line row an entry (its four token counts under one header each), and the stacked layout starts where the page column — not the viewport — gets too narrow for the table.
+`GET /api/usage/summary`: the window in figures (`hours` = 24 when no window is given), with `group_by` (`type` ·
+`column` · `project` · `card` · `model` · `session`) and `metric` (`input` · `output` · `cache_read` · `cache_write` ·
+`messages` · `tool_calls`; `output` when absent: it ranks the groups and is what `share` is of). Answer `{hours, from, to,
+since, until, group_by, metric, retention_days, first_at, totals, previous {since, until, totals} | null, groups, more,
+series, filters, unmeasured, read}`:
+
+- `totals` = the six counts, `unread`, `sessions`, `active_minutes` (distinct session, subagent, minute);
+- `previous` = the same figures for the equally long window before; null when the history does not reach back to its
+  start, or when a `from`/`to` range has not ended yet (it includes today);
+- `groups` = the top 50 (`more` = the rest); by card with `label` (title) and `project`, by session with `label` (tmux name);
+- `series` = `{bucket_seconds` (3600 up to 48 h, else 86400)`, buckets, groups, rest}`: the six counts and `unread` per
+  bucket, `rest` summed over the groups not listed;
+- `filters` = `{types, projects, columns, models, cards, none}`: each with every filter but its own applied;
+- `read` = `{last_at, ok_at, generated_at, error}` | null: the notifier's last pass at reading the collector.
+
+`GET /api/usage`: the activity, one entry per session or subagent, card, column and model: `{first_at, last_at, session,
+session_id, agent_id, type, project, card, card_title, column, model, input, output, cache_read, cache_write, messages,
+tool_calls, unread}`, answered as `{entries, total}`. Without a window it covers all kept history. `order` = `recent`
+(default) or `top` (by `metric`, unknown last); `limit` 1..500, 50 when absent ("Older" on the page is the same request
+with a longer limit, so nothing is listed twice or skipped).
+
+`GET /api/usage/export?what=groups|activity|series&format=csv|xlsx|json` (+ window, filters, `group_by`, `metric`,
+`order`): the same figures as a file, every row (no top 50, no limit, no Other); more than 50,000 rows is 422. snake_case
+columns, ISO 8601 UTC times, unknown = an empty cell (`null` in JSON). CSV is RFC 4180 with a UTF-8 BOM, and a text cell
+that a spreadsheet would run as a formula starts with `'`.
+
+**Agent usage** (`/usage`, linked from the settings menu and Search) shows them: the window (24 h · 3 d · 7 d · 14 d ·
+30 d, or two UTC days), Export, nine figures with the change against the window before, a stacked bar chart (a day can be
+zoomed into; Back returns), the table by group (a count's header ranks by it, a row filters; filtering on the grouped
+dimension moves to the next one; "not attributed" rows filter too) and the activity, newest or biggest first (25 entries,
+"Older" adds 25, at most 500 — said, never cut silently). Window, grouping, metric, order and filters are in the URL; it
+reads again every 30 s while visible. A value in the address that the page does not know is refused in words with a reset
+button, never shown as the default view. Sessions of CLIs that write no token usage are listed as not reported. A figure
+over minutes some of which could not be read is the sum of the rest, marked `≥` (a share then `~`). A failed read of the
+collector is shown beside the figures with the time of the last good one.
 
 ---
 

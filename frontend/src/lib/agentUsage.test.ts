@@ -5,6 +5,24 @@ import {
   bars,
   bucketLabel,
   cardHref,
+  cardText,
+  cleared,
+  clearKey,
+  dayOf,
+  delta,
+  drill,
+  durationParts,
+  exportUrl,
+  filenameOf,
+  gridStep,
+  hitRate,
+  keyChosen,
+  NONE,
+  rangeFault,
+  regroupChoices,
+  selectChange,
+  selectValue,
+  signed,
   CHART_GROUPS,
   compact,
   feedKey,
@@ -33,6 +51,10 @@ import {
   summaryKey,
   swatchColour,
   type SeriesGroup,
+  type Totals,
+  scrollToShow,
+  tellApart,
+  type Summary,
 } from "./agentUsage";
 
 const q = (s: string) => new URLSearchParams(s);
@@ -42,6 +64,8 @@ const group = (key: string | null, output: (number | null)[], input = output.map
   input,
   cache_read: output.map(() => 0),
   cache_write: output.map(() => 0),
+  messages: output.map(() => 0),
+  tool_calls: output.map(() => 0),
   unread: output.map(() => 0),
 });
 
@@ -52,6 +76,7 @@ describe("filters ↔ URL", () => {
   });
   it("round-trips every filter", () => {
     const f = {
+      ...NO_FILTERS,
       hours: 168,
       group: "column" as const,
       metric: "cache_read" as const,
@@ -63,7 +88,7 @@ describe("filters ↔ URL", () => {
     };
     expect(parseFilters(filtersQuery(f))).toEqual(f);
     expect(filtered(f)).toBe(true);
-    expect(filtered({ ...f, type: "", project: "", column: "", model: "", card: "" })).toBe(false);
+    expect(filtered(cleared(f))).toBe(false);
   });
   it("drops what is not the page's own: a typed URL cannot reach the API", () => {
     expect(parseFilters(q("hours=5&group=nope&metric=x&type=a%20b&card=0&project=" + "p".repeat(300)))).toEqual({
@@ -118,10 +143,11 @@ describe("group keys", () => {
     expect(keyLabel("card", 7)).toEqual({ kind: "text", text: "#7" });
     expect(keyLabel("project", null)).toEqual({ kind: "none" });
   });
-  it("a row filters to its key; a group with no key cannot be filtered to", () => {
-    expect(filterOfKey("type", "lead")).toEqual({ type: "lead" });
-    expect(filterOfKey("card", 7)).toEqual({ card: "7" });
-    expect(filterOfKey("column", null)).toBeNull();
+  it("a row filters to its key; a model or a session without one cannot be filtered to", () => {
+    expect(filterOfKey(NO_FILTERS, "type", "lead")).toEqual({ type: "lead", none: [] });
+    expect(filterOfKey(NO_FILTERS, "card", 7)).toEqual({ card: "7", none: [] });
+    expect(filterOfKey(NO_FILTERS, "model", null)).toBeNull();
+    expect(filterOfKey(NO_FILTERS, "session", null)).toBeNull();
   });
   it("a card leads to its board only when the project is known", () => {
     expect(cardHref({ card: 7, project: "o/r" })).toBe("/projects/o/r?tab=board&card=7");
@@ -150,7 +176,16 @@ describe("the chart", () => {
     expect(s.find((x) => x.key === "z0")!.unread).toEqual([0, 0]);
   });
   it("folds the groups the server did not list into Other, also with fewer than 7 listed groups", () => {
-    const rest = { input: [0, 0], output: [4, null], cache_read: [0, 0], cache_write: [0, 0], unread: [0, 2] };
+    const zero = [0, 0];
+    const rest = {
+      input: zero,
+      output: [4, null],
+      cache_read: zero,
+      cache_write: zero,
+      messages: zero,
+      tool_calls: zero,
+      unread: [0, 2],
+    };
     const s = stacks([group("a", [10, 5])], "output", rest);
     expect(s.map((x) => x.key)).toEqual(["a", OTHER]);
     expect(s[1]!.values).toEqual([4, null]);
@@ -310,6 +345,9 @@ describe("an address the page does not know", () => {
     const bad: [string, string][] = [
       ["group", "nothing"],
       ["hours", "13"],
+      ["order", "size"],
+      ["session", ""],
+      ["none", "model"],
       ["hours", ""],
       ["metric", "cash"],
       ["card", "0"],
@@ -326,5 +364,199 @@ describe("an address the page does not know", () => {
     }
     expect(badParams(q("group=x&hours=1&card=2")).map((b) => b.name)).toEqual(["hours", "group"]);
     expect(badParams(q("unrelated=1"))).toEqual([]);
+  });
+});
+
+describe("the new address parameters", () => {
+  const f = {
+    ...NO_FILTERS,
+    from: "2026-12-01",
+    to: "2026-12-07",
+    group: "session" as const,
+    metric: "tool_calls" as const,
+    order: "top" as const,
+    session: "abc",
+    none: ["type" as const, "card" as const],
+  };
+  it("round-trips a range, the order, a session and none", () => {
+    expect(filtersQuery(f).toString()).toBe(
+      "from=2026-12-01&to=2026-12-07&group=session&metric=tool_calls&order=top&session=abc&none=type%2Ccard",
+    );
+    expect(parseFilters(filtersQuery(f))).toEqual(f);
+    expect(badParams(filtersQuery(f))).toEqual([]);
+    expect(parseFilters(q("hours=72")).hours).toBe(72);
+    expect(filtersQuery({ ...NO_FILTERS, hours: 336 }).toString()).toBe("hours=336");
+  });
+  it("names the parameter of a range that is not one", () => {
+    const names = (s: string) => badParams(q(s)).map((b) => b.name);
+    expect(names("from=2026-12-01")).toEqual(["to"]);
+    expect(names("to=2026-12-01")).toEqual(["from"]);
+    expect(names("from=2026-02-30&to=2026-03-01")).toEqual(["from"]);
+    expect(names("from=2026-12-02&to=2026-12-01")).toEqual(["from"]);
+    expect(names("from=2026-01-01&to=2026-12-01")).toEqual(["from"]);
+    expect(names("from=2026-12-01&to=2026-12-02&hours=24")).toEqual(["hours"]);
+    expect(names("none=type&type=lead")).toEqual(["none"]);
+    expect([rangeFault("2026-09-03", "2026-12-01"), rangeFault("2026-09-02", "2026-12-01")]).toEqual([null, "from"]);
+    expect(parseFilters(q("from=2026-12-02&to=2026-12-01")).from).toBe("");
+  });
+  it("asks the API for the same window, filters, metric and order", () => {
+    expect(summaryKey(f)).toBe(
+      "/api/usage/summary?from=2026-12-01&to=2026-12-07&session=abc&none=type%2Ccard&group_by=session&metric=tool_calls",
+    );
+    expect(feedKey(f)).toContain("&order=top&metric=tool_calls&limit=25");
+    expect(exportUrl({ ...NO_FILTERS, project: "o/r" }, "series", "xlsx")).toBe(
+      "/api/usage/export?hours=24&project=o%2Fr&group_by=type&metric=output&order=recent&what=series&format=xlsx",
+    );
+  });
+  it("takes the file name the server gives, and never a path", () => {
+    expect(filenameOf('attachment; filename="agent-usage-groups-2026-12-01_2026-12-07.csv"')).toBe(
+      "agent-usage-groups-2026-12-01_2026-12-07.csv",
+    );
+    expect([filenameOf(null), filenameOf("attachment"), filenameOf('attachment; filename="../x"')]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+  it("moves over the export menu's grid with the arrows", () => {
+    expect([gridStep(0, "ArrowRight", 3, 9), gridStep(1, "ArrowDown", 3, 9), gridStep(7, "ArrowUp", 3, 9)]).toEqual([
+      1, 4, 4,
+    ]);
+    expect([gridStep(8, "ArrowDown", 3, 9), gridStep(0, "ArrowLeft", 3, 9), gridStep(0, "Tab", 3, 9)]).toEqual([
+      8,
+      0,
+      null,
+    ]);
+  });
+});
+
+describe("drill", () => {
+  it("a filter on the grouped dimension moves the grouping to the next one not filtered", () => {
+    const byProject = { ...NO_FILTERS, group: "project" as const };
+    expect(drill(byProject, { project: "o/r" }).group).toBe("card");
+    expect(drill({ ...byProject, card: "3" }, { project: "o/r" }).group).toBe("type");
+    expect(drill(NO_FILTERS, { type: "lead" }).group).toBe("model");
+    expect(drill(NO_FILTERS, { none: ["type"] }).group).toBe("model");
+    expect(drill({ ...NO_FILTERS, group: "session" }, { session: "s" }).group).toBe("project");
+    expect(drill({ ...NO_FILTERS, group: "column", model: "m" }, { column: "Doing" }).group).toBe("session");
+  });
+  it("leaves the grouping when another dimension is filtered, the filter is cleared or a group is named", () => {
+    const held = { ...NO_FILTERS, group: "project" as const, project: "o/r" };
+    expect(drill(NO_FILTERS, { project: "o/r" }).group).toBe("type");
+    expect(drill(held, { project: "" }).group).toBe("project");
+    expect(drill(held, { type: "lead" }).group).toBe("project");
+    expect(drill(held, { metric: "input" }).group).toBe("project");
+    expect(drill(NO_FILTERS, { group: "type", type: "lead" }).group).toBe("type");
+    expect(drill(held, { project: "o/x" }).group).toBe("card");
+  });
+});
+
+describe("the way on from a one-row table", () => {
+  const at = (query: string) => regroupChoices(parseFilters(q(query)));
+  it("offers the dimensions not filtered, in drill order, to an address grouped by the filtered one", () => {
+    expect(at("hours=720&group=project&project=o%2Fr")).toEqual(["card", "type", "model", "column", "session"]);
+    expect(at("group=card&card=3&project=o%2Fr")).toEqual(["type", "model", "column", "session"]);
+    expect(at("group=type&none=type")).toEqual(["model", "column", "session", "project", "card"]);
+  });
+  it("offers nothing while the grouped dimension is not filtered", () => {
+    expect(at("group=project")).toEqual([]);
+    expect(at("group=project&type=lead")).toEqual([]);
+  });
+});
+
+describe("not attributed", () => {
+  it("a row without a key filters by none, and a second click clears it", () => {
+    const next = filterOfKey({ ...NO_FILTERS, type: "lead" }, "type", null)!;
+    expect(next).toEqual({ type: "", none: ["type"] });
+    const on = { ...NO_FILTERS, ...next };
+    expect(keyChosen(on, "type", null)).toBe(true);
+    expect(clearKey(on, "type")).toEqual({ type: "", none: [] });
+  });
+  it("a dropdown holds it as its own value", () => {
+    const on = { ...NO_FILTERS, ...selectChange(NO_FILTERS, "project", NONE) };
+    expect([on.none, selectValue(on, "project")]).toEqual([["project"], NONE]);
+    expect(selectChange(on, "project", "o/r")).toEqual({ project: "o/r", none: [] });
+  });
+});
+
+describe("the figures", () => {
+  const totals = (over: Partial<Totals> = {}): Totals => ({
+    input: 100,
+    output: 112,
+    cache_read: 700,
+    cache_write: 200,
+    messages: 5,
+    tool_calls: 0,
+    unread: 0,
+    sessions: 2,
+    active_minutes: 90,
+    ...over,
+  });
+  it("the hit rate is the cached part of the prompt, unknown when a part is or there is none", () => {
+    expect(hitRate(totals())).toBe(0.7);
+    expect(hitRate(totals({ input: null }))).toBeNull();
+    expect(hitRate(totals({ input: 0, cache_read: 0, cache_write: 0 }))).toBeNull();
+  });
+  it("a change is a ratio, the rate's in points", () => {
+    expect(delta(totals(), totals({ output: 100 }), "output")).toBeCloseTo(0.12);
+    expect(delta(totals(), totals({ cache_read: 100, input: 700 }), "hit_rate")).toBeCloseTo(60);
+    expect(signed(0.12, "en")).toBe("+12%");
+    expect(signed(-0.5, "en")).toBe("-50%");
+  });
+  it("with unread minutes says nothing of the counts, and still of the sessions and the active time", () => {
+    const now = totals({ unread: 1 });
+    const before = totals({ sessions: 1, active_minutes: 1 });
+    expect([delta(now, before, "output"), delta(now, before, "hit_rate")]).toEqual([null, null]);
+    expect(delta(now, before, "sessions")).not.toBeNull();
+    expect(delta(now, before, "active_minutes")).not.toBeNull();
+  });
+  it("a hit rate that was 0 has changed by points", () => {
+    expect(delta(totals(), totals({ cache_read: 0 }), "hit_rate")).toBeCloseTo(70);
+  });
+  it("says nothing without a window before, over 0, over an unknown or with unread minutes", () => {
+    expect(delta(totals(), null, "output")).toBeNull();
+    expect(delta(totals(), totals({ tool_calls: 0 }), "tool_calls")).toBeNull();
+    expect(delta(totals(), totals({ output: null }), "output")).toBeNull();
+    expect(delta(totals({ output: null }), totals(), "output")).toBeNull();
+    expect(delta(totals({ unread: 1 }), totals(), "output")).toBeNull();
+    expect(delta(totals(), totals({ unread: 1 }), "output")).toBeNull();
+  });
+  it("splits a duration, names a card and a session, and a bucket's day", () => {
+    expect(durationParts(750)).toEqual({ h: 12, m: 30 });
+    expect([cardText(829, "Fix it"), cardText(829, null)]).toEqual(["#829 Fix it", "#829"]);
+    expect(keyLabel("session", "0123456789ab", null)).toEqual({ kind: "text", text: "01234567" });
+    expect(keyLabel("session", "0123456789ab", "by_x")).toEqual({ kind: "text", text: "by_x" });
+    expect(dayOf(Date.UTC(2026, 11, 14) / 1000)).toBe("2026-12-14");
+  });
+});
+
+describe("a segmented control's scroll", () => {
+  const box = { scrollLeft: 100, clientWidth: 200 };
+  it("stays when the item is already whole in the box", () => {
+    expect(scrollToShow(box, { left: 150, width: 60 })).toBe(100);
+  });
+  it("moves just far enough to either side", () => {
+    expect(scrollToShow(box, { left: 320, width: 60 })).toBe(180);
+    expect(scrollToShow(box, { left: 40, width: 60 })).toBe(40);
+  });
+  it("starts an item wider than the box at its left edge", () => {
+    expect(scrollToShow(box, { left: 300, width: 250 })).toBe(300);
+  });
+});
+
+describe("sessions of one name", () => {
+  const groups = [
+    { key: "aaaaaaaa-1", label: "by_x" },
+    { key: "bbbbbbbb-2", label: "by_x" },
+    { key: "cccccccc-3", label: "by_y" },
+  ];
+  const labels = (group_by: string) => tellApart({ group_by, groups } as unknown as Summary).groups.map((g) => g.label);
+  it("take the start of their id, a name of one session does not", () => {
+    expect(labels("session")).toEqual(["by_x · aaaaaaaa", "by_x · bbbbbbbb", "by_y"]);
+    const told = tellApart({ group_by: "session", groups } as unknown as Summary).groups;
+    expect(told.map((g) => g.tag)).toEqual(["aaaaaaaa", "bbbbbbbb", undefined]);
+  });
+  it("is only a matter for the grouping by session", () => {
+    expect(labels("card")).toEqual(["by_x", "by_x", "by_y"]);
   });
 });
