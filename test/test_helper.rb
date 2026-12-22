@@ -11,6 +11,7 @@ require_relative "support/refusal"
 require_relative "support/env"
 require_relative "support/json_api"
 require_relative "support/ci_board"
+require_relative "support/agent_usage_case"
 require_relative "support/mcp_server_case"
 
 # config/busyyaks.yml `launch` for a test Config: no trusted paths, the one plain-claude invocation

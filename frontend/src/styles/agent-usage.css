@@ -1,5 +1,5 @@
-/* Agent usage (routes/AgentUsage.tsx). Skin tokens only (lib/agentUsageCss.test.ts): Light, Dark and any skin
-   file hold; nothing follows the system scheme. Figures first: five tiles, a stacked bar chart, the table by group, the
+/* Agent usage (routes/AgentUsage.tsx + components/usage). Skin tokens only (lib/agentUsageCss.test.ts): Light, Dark and any skin
+   file hold; nothing follows the system scheme. Figures first: nine tiles, a stacked bar chart, the table by group, the
    activity. Every grid track may shrink and, on a phone, each table row becomes a stacked block, so a 390 px screen
    never scrolls sideways; every control is at least 44 px tall there. */
 .us {
@@ -11,6 +11,17 @@
 .us > * {
   min-width: 0;
 }
+/* the heading with Export and Refresh on its line; a refused export takes a whole line under them */
+.us-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+}
+.us-head h1 {
+  margin: 0;
+}
 .us-meta {
   margin: -8px 0 14px;
   font-size: 13px;
@@ -21,12 +32,57 @@
 .us-bar-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px 12px;
   margin: 0 0 14px;
 }
-.us-bar-row .btn {
+.us-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-left: auto;
+}
+.us-export {
+  position: relative;
+}
+.us-export-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-ctl);
+  background: var(--panel);
+  border: 0.5px solid var(--line-strong);
+  box-shadow: var(--shadow-thumb);
+  white-space: nowrap;
+}
+.us-export-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) repeat(3, auto);
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.us-export-error {
+  flex: 0 0 100%;
+  margin: 0;
+  text-align: right;
+}
+.us-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 10px;
+}
+.us-date {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint);
 }
 /* a small label over each segmented control, tied to it for a screen reader (aria-labelledby) */
 .us-ctl {
@@ -95,6 +151,7 @@
   color: var(--ink-faint);
 }
 /* the same fill and edge as the dropdowns beside it (.sel-btn) */
+.us-date input,
 .us-filters input {
   min-width: 0;
   max-width: 100%;
@@ -115,12 +172,29 @@
   min-width: 8rem;
 }
 
-/* ── the five tiles ── */
+.us-filters .us-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+/* a small label reads as a sentence: its first letter upper-cased, the catalogue's word stays */
+.us-tile dt::first-letter,
+.us-field > span::first-letter,
+.us-filters label > span::first-letter,
+.us-table thead th::first-letter,
+.us-sortbtn::first-letter {
+  text-transform: uppercase;
+}
+
+/* ── the tiles: five figures, four smaller ── */
 .us-tiles {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  margin: 0 0 14px;
+  margin: 0 0 10px;
+}
+.us-tiles.us-minor {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 14px;
 }
 .us-tile {
   min-width: 0;
@@ -133,6 +207,18 @@
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ink-faint);
+}
+.us-tile dd.us-delta {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+.us-minor .us-tile {
+  padding: 8px 14px;
+}
+.us-minor .us-tile dd:not(.us-delta) {
+  font-size: 19px;
 }
 .us-tile dd {
   margin: 2px 0 0;
@@ -215,6 +301,11 @@
   right: 0;
   transform: none;
 }
+.us-grid {
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
 .us-chart {
   display: block;
   width: 100%;
@@ -234,13 +325,10 @@
   cursor: pointer;
   outline: none;
 }
-.us-peak {
-  margin: 4px 0 8px;
-  font-size: 12px;
-}
 /* the legend's and the readout's square: its size is its own, a chart bar (an SVG rect) never takes it */
 i.us-sw {
   display: inline-block;
+  flex: none;
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 2px;
@@ -300,6 +388,16 @@ i.sw-other {
   font-size: 13px;
   color: var(--ink-dim);
 }
+/* a swatch stays beside its name: the name wraps in its own box */
+.us-legend li,
+.us-readout-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .us-legend b,
 .us-readout b {
   font-variant-numeric: tabular-nums;
@@ -317,9 +415,10 @@ i.sw-other {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+/* a card's whole title is read out: it wraps */
 .us-readout-item {
   margin-left: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* ── the tables ── */
@@ -375,11 +474,12 @@ i.sw-other {
   font-weight: 600;
 }
 .us-sharecol {
-  width: 9rem;
+  width: 5.8rem;
+  white-space: nowrap;
 }
 .us-share {
   display: inline-block;
-  width: 4.5rem;
+  width: 2rem;
   height: 6px;
   margin-right: 6px;
   border-radius: var(--radius-pill);
@@ -403,19 +503,132 @@ i.sw-other {
   color: var(--bad);
   font-size: 12.5px;
 }
+/* the ways on from a one-row table, under its heading */
+.us-regroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+.us-sortbtn {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.us-sortbtn:hover,
+th[aria-sort="descending"] .us-sortbtn {
+  color: var(--ink);
+}
+.us-sortbtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* a card's row: its title on one line (the whole in the title attribute), the board link beside it */
+.us-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.us-groups .us-name .us-key {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the group table is as wide as its card, never wider: the figures' columns are fixed, the name takes the rest and is cut
+   (its button's title says it whole); the headers wrap */
+.us-groups {
+  table-layout: fixed;
+}
+.us-groups thead th {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  vertical-align: bottom;
+}
+.us-table.us-groups thead th.num {
+  width: 4.8rem;
+  white-space: normal;
+}
+/* messages and tool calls are short figures under long words: the column is as wide as the word needs, unbroken */
+.us-table.us-groups thead th[data-col="messages"],
+.us-table.us-groups thead th[data-col="tool_calls"] {
+  width: 5.2rem;
+}
+.us-table.us-groups thead th.us-c-sess {
+  width: 4.4rem;
+}
+.us-table.us-groups thead th.us-sharecol {
+  white-space: normal;
+}
+/* a session name shared by several sessions: the name is cut, the start of the id never (it wraps under the name) */
+.us-tagged {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  min-width: 0;
+}
+.us-tagged .us-clip {
+  max-width: 100%;
+}
+.us-tag {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ink-faint);
+}
+/* beside the figures a name takes up to two lines, then is cut; a figure too long for its column wraps */
+@container (min-width: 861px) {
+  .us-table.us-groups th,
+  .us-table.us-groups td {
+    padding-right: 6px;
+  }
+  .us-groups .us-clip {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .us-table.us-groups td.num {
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.us-open {
+  flex: none;
+}
 /* the activity: a fixed layout; the count columns are as narrow as their figures, so the names get the width. A session's
    name is one line, cut at its start (whole in the title; the button copies the id) */
 .us-feed {
   table-layout: fixed;
 }
 .us-feed .us-c-time {
-  width: 4.8rem;
+  width: 4.4rem;
+}
+.us-feed .us-type .us-chip {
+  padding: 0 0.35rem;
 }
 .us-feed .us-c-num {
-  width: 3.7rem;
+  width: 4rem;
+}
+/* a count is never cut: one too long for its column takes a second line */
+.us-feed td.num {
+  font-size: 12px;
+  padding-right: 4px;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 .us-feed .us-c-project {
-  width: 9.8rem;
+  width: clamp(9.8rem, calc(100cqw - 52rem), 14rem);
 }
 /* a model's whole name fits: two models of one family differ only at its end */
 .us-feed .us-c-model {
@@ -431,6 +644,7 @@ i.sw-other {
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
+  padding-right: 8px;
 }
 /* a header is read whole, on two lines when it must be */
 .us-feed thead th,
@@ -464,11 +678,25 @@ i.sw-other {
 }
 /* an agent type's, a project's and a board column's name are never cut: they take a second line */
 .us-feed .us-type .us-chip,
-.us-feed .us-project .us-l1,
-.us-feed .us-project .us-l2 {
+.us-feed .us-project .us-l1 {
   overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+/* the card (and its title) is one line, cut; the column sits under the model */
+.us-feed .us-project .us-cardline,
+.us-clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-clip {
+  display: block;
+  min-width: 0;
+}
+.us-export > .btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
 }
 .us-none {
   margin: 4px 0 14px;
@@ -529,13 +757,14 @@ i.sw-other {
    project · card · column, the model, then the six counts two a line, each with its unit. Chips keep their own width. No header row;
    every button and field is at least 44 px tall. ── */
 @container (max-width: 860px) {
+  .us-tiles.us-minor,
   .us-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .us-ctl {
     width: 100%;
   }
-  /* the five groups do not all fit a phone: the control scrolls sideways inside its own box, never the page */
+  /* the six groups do not all fit a phone: the control scrolls sideways inside its own box, never the page */
   .us-seg-ctl {
     width: 100%;
     flex-wrap: nowrap;
@@ -560,10 +789,80 @@ i.sw-other {
   .us-filters input {
     width: 100%;
   }
+  .us-regroup .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .us-bar-row .btn,
   .us-readout .btn,
   .us-older {
     min-height: 44px;
+  }
+  /* Export beside Refresh; the menu spans them both, under the pair: nothing hangs over the edge */
+  .us-actions {
+    position: relative;
+    width: 100%;
+    margin-left: 0;
+  }
+  .us-export {
+    position: static;
+    flex: 1 1 0;
+  }
+  .us-export > .btn {
+    width: 100%;
+  }
+  .us-actions > .btn {
+    flex: 1 1 0;
+  }
+  .us-export-error {
+    text-align: left;
+  }
+  .us-export-panel {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+  .us-export-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .us-export-row > span {
+    grid-column: 1 / -1;
+  }
+  .us-date {
+    flex: 1 1 calc(50% - 6px);
+  }
+  .us-date input {
+    width: 100%;
+    min-height: 44px;
+  }
+  .us-open {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -10px;
+  }
+  /* the nine tiles: two across with no hole, the fifth (sessions) takes its row */
+  .us-tiles:not(.us-minor) .us-tile:last-child {
+    grid-column: 1 / -1;
+  }
+  .us-tile,
+  .us-minor .us-tile {
+    padding: 8px 12px;
+  }
+  .us-tile dd {
+    font-size: 22px;
+  }
+  .us-table th,
+  .us-groups th[scope="row"] {
+    max-width: none;
+  }
+  /* the header row is hidden here: its sort buttons are not Tab stops (the metric switch sorts) */
+  .us-table thead .us-sortbtn {
+    visibility: hidden;
   }
   .us-filters input,
   .us-field .sel-btn {
@@ -572,20 +871,27 @@ i.sw-other {
   .us-filters .btn {
     min-height: 44px;
   }
+  /* a 44 px hit area that adds no height: the negative margin gives back what the text does not need */
   .us-key {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
     min-height: 44px;
+    max-width: 100%;
+    margin-block: -10px;
+    text-align: left;
   }
   .us-feed .us-project .us-l2 a,
   .us-feed .us-project .us-l2 > span:first-child,
   .us-copy {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: flex-start;
     min-width: 44px;
     min-height: 44px;
+    max-width: 100%;
+    margin-block: -12px;
   }
   .us-readout {
     flex-wrap: wrap;
@@ -628,34 +934,112 @@ i.sw-other {
     content: " " attr(data-unit);
     color: var(--ink-faint);
   }
-  /* a group is laid out as an activity entry is: the name, then the counts two across, each with its unit */
+  /* a group is its name and two lines: out · in · share, then cache read · cache write · sessions */
   .us-groups tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "name name name"
+      "out in share"
+      "cr cw ses";
     align-items: baseline;
-    gap: 3px 10px;
+    gap: 2px 8px;
   }
   .us-groups th {
-    grid-column: 1 / -1;
+    grid-area: name;
+    min-width: 0;
+  }
+  .us-table.us-groups td {
+    min-width: 0;
+    font-size: 12.5px;
+    text-align: left;
+    white-space: normal;
+  }
+  .us-groups [data-area="output"] {
+    grid-area: out;
+  }
+  .us-groups [data-area="input"] {
+    grid-area: in;
+  }
+  .us-groups [data-area="cache_read"] {
+    grid-area: cr;
+  }
+  .us-groups [data-area="cache_write"] {
+    grid-area: cw;
+  }
+  .us-groups [data-area="sessions"] {
+    grid-area: ses;
+  }
+  .us-table.us-groups td[data-area="messages"],
+  .us-table.us-groups td[data-area="tool_calls"],
+  .us-table.us-groups[data-alt] td[data-area="input"] {
+    display: none;
+  }
+  .us-table.us-groups[data-alt="messages"] td[data-area="messages"],
+  .us-table.us-groups[data-alt="tool_calls"] td[data-area="tool_calls"] {
+    display: block;
+    grid-area: in;
   }
   .us-groups .us-sharecol {
+    grid-area: share;
     width: auto;
+  }
+  .us-groups .us-share {
+    width: 2.5rem;
   }
   .us-feed {
     table-layout: auto;
   }
   .us-feed tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "time type"
-      "project project"
-      "model model"
-      "out in"
-      "cr cw"
-      "msg tc";
+      "time type type"
+      "project project project"
+      "model model model"
+      "out in cr"
+      "cw msg tc";
     align-items: center;
-    gap: 2px 10px;
+    gap: 1px 8px;
+  }
+  /* the hit areas reach out of their cells: nothing clips them (the texts cut themselves) */
+  .us-feed th.us-type,
+  .us-feed td.us-project,
+  .us-feed .us-project .us-cardline {
+    overflow: visible;
+  }
+  .us-feed .us-project .us-cardline {
+    display: flex;
+  }
+  /* the chip and the session on one line, the model and the column on one line */
+  .us-feed th.us-type,
+  .us-feed td.us-model {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* the chip keeps its words whole; the session stands beside it, or below when there is no room */
+  .us-feed th.us-type {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .us-feed .us-type .us-chip {
+    flex: none;
+    max-width: 100%;
+  }
+  .us-feed .us-type .us-sess {
+    flex: 1 1 7rem;
+    min-width: 0;
+  }
+  .us-feed .us-model .us-l1 {
+    flex: none;
+    max-width: 60%;
+  }
+  .us-feed .us-project .us-l1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .us-feed [data-area="time"] {
     grid-area: time;
@@ -692,6 +1076,14 @@ i.sw-other {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* three counts across; one that does not fit beside its unit wraps: a figure is never cut */
+  .us-feed td.num {
+    text-align: left;
+    font-size: 12.5px;
+    padding-right: 0;
+    white-space: normal;
+    overflow: visible;
   }
   .us-feed .us-older-row {
     display: block;
