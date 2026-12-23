@@ -21,6 +21,9 @@ const DAY = 86_400;
 const START = 1_700_000_000 - (1_700_000_000 % DAY);
 const series = Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, [v, v, v]]));
 
+// the notifier's last read of the collector, as the summary says it (null = none yet)
+let read: { last_at: number; ok_at: number | null; generated_at: number | null; error: string | null } | null = null;
+
 function summaryFor(url: URL) {
   return {
     hours: 720,
@@ -36,7 +39,7 @@ function summaryFor(url: URL) {
     previous: { since: START - 3 * DAY, until: START, totals: { ...totals, output: 100 } },
     groups: [{ key: "worker", share: 1, ...totals }],
     more: 0,
-    read: null,
+    read,
     series: { bucket_seconds: DAY, buckets: [START, START + DAY, START + 2 * DAY], rest: null, groups: [] as object[] },
     filters: { types: ["worker"], projects: ["o/r"], columns: [], models: [], cards: [], none: [] },
     unmeasured: null,
@@ -116,6 +119,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  read = null;
 });
 
 // every test opens its own window: the API cache is the module's, shared by the tests
@@ -152,6 +156,47 @@ describe("a change of the metric", () => {
 });
 
 describe("the page", () => {
+  it("draws nothing below the figures before them: the filters and the feed wait for the first answer", async () => {
+    const server = api((url) => url.pathname === "/api/usage/summary");
+    await open("/usage?hours=168&metric=messages");
+    // the feed is in, the figures are not: neither it nor the filters are drawn above where the tiles will be
+    expect([host.querySelector(".us-filters"), host.querySelector("#us-feed-h")]).toEqual([null, null]);
+    await server.release();
+    expect(all(".us-tile")).not.toHaveLength(0);
+    expect([!!host.querySelector(".us-filters"), !!host.querySelector("#us-feed-h")]).toEqual([true, true]);
+  });
+  it("keeps the room of the line under the title before its figures: a dash over its sentence, not drawn", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    read = { last_at: now - 60, ok_at: now - 60, generated_at: now - 60, error: null };
+    const server = api((url) => url.pathname === "/api/usage/summary");
+    await open("/usage?hours=336&metric=tool_calls");
+    const meta = host.querySelector(".us-meta")!;
+    const room = meta.querySelector(".us-meta-room")!;
+    // what is read is the dash; the sentence under it is hidden from a screen reader as from the eye (agent-usage.css)
+    expect(meta.querySelector(".us-meta-none")!.textContent).toBe("—");
+    expect(room.getAttribute("aria-hidden")).toBe("true");
+    const reserved = room.textContent ?? "";
+    expect(reserved).toMatch(/^last 14 d · 30 days of history kept · first record \d{4}-\d\d-\d\d · read 30s ago$/);
+    await server.release();
+    // the line itself: the same sentence over the real values — as long, so it wraps to as many lines
+    expect([meta.querySelector(".us-meta-none"), meta.querySelector(".us-meta-room")]).toEqual([null, null]);
+    const line = meta.textContent ?? "";
+    expect(line).toMatch(/^last 14 d · 30 days of history kept · first record 2023-11-1\d · read 1m ago$/);
+    expect(Math.abs(line.length - reserved.length)).toBeLessThanOrEqual(1);
+    // between two views it is the last answer's own values that keep the room
+    await click(button("7 d"));
+    expect(host.querySelector(".us-meta-room")!.textContent).toBe(line.replace("last 14 d", "last 7 d"));
+    await server.release();
+    expect(host.querySelector(".us-meta-room")).toBeNull();
+  });
+  it("keeps the filters while a change of them loads, and the feed back until its figures are in", async () => {
+    const server = api((url) => url.pathname === "/api/usage/summary" && url.searchParams.get("type") === "worker");
+    await open("/usage?hours=72&metric=messages");
+    await click(all(".us-groups .us-key")[0]!);
+    expect([!!host.querySelector(".us-filters"), host.querySelector("#us-feed-h")]).toEqual([true, null]);
+    await server.release();
+    expect(!!host.querySelector("#us-feed-h")).toBe(true);
+  });
   it("says each figure's change against the window before", async () => {
     api();
     await open("/usage?hours=168");

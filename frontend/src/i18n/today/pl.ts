@@ -16,6 +16,8 @@ export const pl: Translation<typeof en, "pl"> = {
   "today.tracked": "śledzone",
   "today.scan": "skan",
   "today.scanFailed": "skanowanie nie powiodło się: {error}",
+  "today.errorAll": "Pokaż wszystko",
+  "today.errorLess": "Pokaż mniej",
   "today.liveFailing": "aktualizacje na żywo nie działają: {error} · dane z ostatniego udanego odczytu {when}",
   "today.liveNever": "— nigdy",
   "today.head.today": "Dziś",

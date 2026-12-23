@@ -8,10 +8,10 @@ require_relative "kanban"
 module Busyyaks
   # Settings → Appearance and the cog's Skin switch (card #752): the read and write of the Appearance revisions, as
   # [status, body] (the actions are one line each; test/unit/appearance_settings_test.rb drives this directly).
-  #   show       → 200 {revision: {id, author, at}, doc, skins: [Skins.view], fonts, texts, skins_error, skins_css (the
-  #                <style> every page's head has: skin.js takes a skin added since the page loaded), styles (the
-  #                deployment's own CSS, Busyyaks::CustomStyles: {files: [{file, bytes}], error}), history (newest
-  #                20), revisions}
+  #   show       → 200 {revision: {id, author, at}, doc, skins: [Skins.view], fonts, texts, densities, skins_error,
+  #                skins_css (the <style> every page's head has: skin.js takes a skin added since the page loaded),
+  #                styles (the deployment's own CSS, Busyyaks::CustomStyles: {files: [{file, bytes}], error}), history
+  #                (newest 20), revisions}
   #   save(body) → 200 the same for the new revision · 409 base is not the newest · 422 refused (the reason, verbatim)
   module AppearanceSettingsAPI
     module_function
@@ -22,7 +22,7 @@ module Busyyaks
       skins = state[:skins]
       styles = CustomStyles.state
       [200, { revision: cur.slice(:id, :author, :at), doc: cur[:doc],
-              skins: skins.map { Skins.view(skins, _1) }, fonts: Skins::FONTS, texts: Skins::TEXTS,
+              skins: skins.map { Skins.view(skins, _1) }, fonts: Skins::FONTS, texts: Skins::TEXTS, densities: Skins::DENSITIES,
               skins_error: state[:error], skins_css: Skins.css(skins),
               styles: { files: styles[:files], error: styles[:error] }, history: AppearanceSettings.history(db),
               revisions: AppearanceSettings.revisions(db), },]

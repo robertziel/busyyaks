@@ -377,14 +377,17 @@ sub-boards; it refuses a new slug with the separator).
   database's `layout_settings` (revisions, the newest is current), carried in every page's head:
   `docker compose exec -T web bin/layout-settings show | import < file.yml`. A stored layout that lacks a widget a newer
   version added shows it after the stored ones; one naming a widget the running version does not know is refused.
-- Which skin shows, with the font / text size / wallpaper over it, is the database's `appearance_settings` (revisions,
-  the newest is current): Settings → Appearance, the cog's Skin switch, or
+- Which skin shows, with the font / text size / density / wallpaper over it, is the database's `appearance_settings`
+  (revisions, the newest is current): Settings → Appearance, the cog's Skin switch, or
   `docker compose exec -T web bin/appearance-settings show | import < file.yml`. Every browser and device shows it; a
   saved skin or wallpaper whose file is gone shows the dark base with a banner on every page naming it.
 - The default is **Aurora** (its first wallpaper, nothing over it): a new deployment starts there, and a deployment
   whose Appearance nobody ever saved (only the first, `dark` revision) gets an Aurora revision from the migration
   (`20261231763000`). One where anyone saved a choice keeps it. Each browser's old choice (localStorage
   `busyyaks.skin`) is dropped — pick the skin once on Settings → Appearance.
+- The density starts as **Comfortable** (every skin as it was): the migration (`20261232063000`) gives the newest
+  saved Appearance a successor with `density: comfortable`. Compact is a choice on Settings → Appearance; a document
+  for `bin/appearance-settings import` must name `density`.
 - Upgrading from a checkout that kept its skins in `./data/skins/`: move them — `mkdir -p custom && mv data/skins
   custom/skins` — before the restart. Nothing is moved for you, and `./data/skins/` is no longer read: a saved skin
   left there shows the dark base and the banner naming it. `./custom` must exist before `docker compose up` (a missing

@@ -15,6 +15,38 @@
   margin-bottom: 0;
 }
 
+/* a long error (components/LongError.tsx: the scan naming every repo it could not read): a bounded notice — two
+   lines, the rest behind its button. The clamp is on the paragraph, which has no padding of its own: a clamped box
+   paints its next line into its padding. */
+.long-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px 8px 14px;
+  background: var(--mat-card);
+  border-radius: var(--radius-ctl);
+  box-shadow:
+    var(--shadow-card),
+    inset 3px 0 0 var(--bad);
+}
+.long-err > .err {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.long-err.open > .err {
+  display: block;
+  overflow: visible;
+}
+.long-err > .btn {
+  flex: none;
+}
+
 /* a section's head: name · numbers · (right end) */
 .td-h {
   display: flex;
@@ -112,10 +144,13 @@
   gap: 4px 6px;
   min-width: 0;
 }
+/* a chip may be narrower than its name: alone on a line of a 360px phone a long one (169px in a 136px column) ran
+   33px past the card and scrolled the page sideways — its name is cut instead (the span below) */
 .td-chip {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
+  min-width: 0;
   max-width: 13rem;
   padding: 0 0.5rem;
   border-radius: var(--radius-chip);
@@ -218,24 +253,28 @@
 .td-log .c-actions {
   justify-self: end;
 }
-.td-log .sha-btn {
-  font-size: 11.5px;
-  padding: 0.05rem 0.4rem;
-}
-.td-log .copy {
-  width: 22px;
-}
-.td-log .copy::before {
-  left: 5px;
-  top: 3px;
-}
-.td-log .copy::after {
-  left: 8px;
-  top: 6px;
-}
-.td-log .copy.done::before {
-  left: 8px;
-  top: 2px;
+/* the log's sha chips are a size down — where the pointer is exact. On a touch screen they keep the full size
+   (reports.css: 24px tall), a finger's least */
+@media not all and (pointer: coarse) {
+  .td-log .sha-btn {
+    font-size: 11.5px;
+    padding: 0.05rem 0.4rem;
+  }
+  .td-log .copy {
+    width: 22px;
+  }
+  .td-log .copy::before {
+    left: 5px;
+    top: 3px;
+  }
+  .td-log .copy::after {
+    left: 8px;
+    top: 6px;
+  }
+  .td-log .copy.done::before {
+    left: 8px;
+    top: 2px;
+  }
 }
 .td-fold {
   display: block;
@@ -350,9 +389,6 @@
   margin-top: 7px;
 }
 @media (max-width: 600px) {
-  .today table.daily th:first-child {
-    width: 5.6rem;
-  }
   .today table.daily td.bar {
     background-position: 6px 11px;
     background-size: calc(100% - 12px) 6px;
@@ -369,17 +405,22 @@
 .contrib-body {
   min-width: 0;
 }
+/* the figures' column is as wide as its longest line and the graph, which scales, takes what is left: a column of a
+   set width let "ALL AUTHORS 244612 · 239 repos" out of the card by 26px beside the agents rail at 1181px, and a
+   longer language out of the page ("· 238 repozytoriów": 80px at 1024px) */
 .contrib.with-facts .contrib-body {
   display: grid;
-  grid-template-columns: minmax(0, 770px) minmax(11rem, 1fr);
+  grid-template-columns: minmax(0, 770px) minmax(max-content, 1fr);
   gap: 8px 24px;
   align-items: center;
 }
-/* label · figure, one line each */
+/* label · figure, one line each: where a line has no room (two columns of a narrow card, a phone) the label gives
+   way with an ellipsis and the figure stays whole */
 .td-facts {
   margin: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  min-width: 11rem;
 }
 .td-facts > div {
   display: flex;
@@ -394,14 +435,18 @@
   border-bottom: 0;
 }
 .td-facts dt {
+  min-width: 0;
   font-size: 11.5px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ink-faint);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .td-facts dd {
+  flex: none;
   margin: 0;
   font-size: 14px;
   font-weight: 600;

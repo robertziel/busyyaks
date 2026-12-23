@@ -34,6 +34,13 @@ export const CHART_GROUPS = 7;
 // skin tokens (--vivid-*): both base skins define them; the legend says what the colour is, colour is never the only cue
 export const SWATCHES = ["blue", "orange", "green", "purple", "pink", "teal", "yellow"] as const;
 
+// The line under the page's title before any figures are in: what it will say is not known, how long it will be
+// nearly is. These stand in for its values (a two-digit count of days, a date, a read half a minute ago — the
+// notifier reads every minute or so) in a copy of the line that is never drawn (routes/AgentUsage.tsx): it only keeps
+// the line as tall as it will be — two or three lines on a phone — so the controls under it do not move when the
+// figures land. Never shown, never a figure.
+export const META_ROOM = { retention_days: 30, first_at: 0, read_ago_s: 30 } as const;
+
 // the notifier's last pass at reading the collector (null = no pass yet): when, the last one that read, why it failed
 export type Read = { last_at: number; ok_at: number | null; generated_at: number | null; error: string | null };
 export type ReadView =

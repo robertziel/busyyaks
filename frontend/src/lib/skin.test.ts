@@ -26,9 +26,15 @@ const NIGHT = {
 };
 const FONTS = { system: "system-ui", mono: '"Fragment Mono", monospace' };
 const TEXTS = { small: "13px", medium: "14px" };
-const DOC: AppearanceDoc = { skin: "dark", font: null, text: null, backgrounds: {} };
+const DOC: AppearanceDoc = { skin: "dark", font: null, text: null, density: "comfortable", backgrounds: {} };
 const look = (doc: Partial<AppearanceDoc> = {}, revision = 1) =>
-  JSON.stringify({ revision, doc: { ...DOC, ...doc }, fonts: FONTS, texts: TEXTS });
+  JSON.stringify({
+    revision,
+    doc: { ...DOC, ...doc },
+    fonts: FONTS,
+    texts: TEXTS,
+    densities: ["comfortable", "compact"],
+  });
 
 function boot(opts: {
   doc?: Partial<AppearanceDoc>;
@@ -97,6 +103,20 @@ function boot(opts: {
 }
 
 describe("skin.js", () => {
+  it("puts the saved density on <html>, a newer revision's too, and refuses a name outside the page's set", () => {
+    const b = boot({});
+    expect(b.attr("data-density")).toBe("comfortable");
+    b.skin.show(2, { ...DOC, density: "compact" });
+    expect(b.attr("data-density")).toBe("compact");
+    expect(() => b.skin.show(3, { ...DOC, density: "tight" })).toThrow(
+      'density "tight" is not one of comfortable, compact',
+    );
+    // a page whose appearance lists no densities is broken: thrown, never a guessed density
+    expect(() => boot({ appearance: JSON.stringify({ revision: 1, doc: DOC, fonts: FONTS, texts: TEXTS }) })).toThrow(
+      "bad appearance",
+    );
+  });
+
   it("shows the saved skin: its base and its key", () => {
     const b = boot({ doc: { skin: "night" } });
     expect(b.attr("data-skin")).toBe("dark");

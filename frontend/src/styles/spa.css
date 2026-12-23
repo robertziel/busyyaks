@@ -519,19 +519,18 @@ table.daily tfoot td {
   align-items: baseline;
 }
 /* phones: the daily table fits 390 px (it was 401 px wide, the page zoomed out and pushed the fixed waiting bubbles off
-   the bottom) — the bar column gives way and the cells tighten */
+   the bottom) — every column is as wide as what it says, on one line, and the bar takes what is left. Columns of one
+   width each left the bar 54px and drew a longer language over its neighbour ("niedz. 20.12" over the bar, "リポジトリ"
+   19px into the next column) */
 @media (max-width: 600px) {
-  table.daily {
-    table-layout: fixed;
-    width: 100%;
-  }
   table.daily .bar {
-    width: 28%;
+    width: 100%;
   }
   table.daily th,
   table.daily td {
     padding-left: 6px;
     padding-right: 6px;
+    white-space: nowrap;
   }
 }
 

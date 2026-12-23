@@ -308,18 +308,20 @@ function Boards() {
                       {b.project}
                     </Link>
                     {b.columns.some((c) => !data.columns.find((tc) => tc.key === c.key)) && (
-                      <span
-                        className="tag"
-                        title={t("boards.ownColumnsTitle", {
-                          columns: b.columns
-                            .filter((c) => !data.columns.find((tc) => tc.key === c.key))
-                            .map((c) => c.label)
-                            .join(", "),
-                        })}
-                      >
+                      <>
                         {" "}
-                        {t("boards.ownColumns")}
-                      </span>
+                        <span
+                          className="tag"
+                          title={t("boards.ownColumnsTitle", {
+                            columns: b.columns
+                              .filter((c) => !data.columns.find((tc) => tc.key === c.key))
+                              .map((c) => c.label)
+                              .join(", "),
+                          })}
+                        >
+                          {t("boards.ownColumns")}
+                        </span>
+                      </>
                     )}
                     {b.backlog_md && (
                       <>

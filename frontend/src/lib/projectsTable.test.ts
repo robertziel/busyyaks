@@ -109,6 +109,12 @@ describe("projects.css", () => {
     expect(phone).not.toMatch(/td\.unknown/);
   });
 
+  it("fades a zero's figure, never its cell: the row's background and hairline run on under it", () => {
+    // opacity on the cell took both with it: two darker boxes in a folder's row, seen best over a dark skin
+    const zero = block("table.tree td.zero,\ntable.tree td.unknown {");
+    expect(zero).toMatch(/\{\s*color: color-mix\(in srgb, var\(--ink-faint\) 55%, transparent\);\s*\}$/);
+  });
+
   it("on a phone hides the header visually only (not display: none)", () => {
     const thead = phone.slice(phone.indexOf("table.tree thead {"));
     expect(thead.slice(0, thead.indexOf("}"))).toMatch(/clip-path: inset\(50%\)/);

@@ -16,6 +16,8 @@ export const fr: Translation<typeof en, "fr"> = {
   "today.tracked": "suivis",
   "today.scan": "analyse",
   "today.scanFailed": "échec de l’analyse : {error}",
+  "today.errorAll": "Tout afficher",
+  "today.errorLess": "Afficher moins",
   "today.liveFailing": "mises à jour en direct en échec : {error} · chiffres du dernier relevé réussi {when}",
   "today.liveNever": "— jamais",
   "today.head.today": "Aujourd’hui",

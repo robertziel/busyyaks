@@ -1,0 +1,322 @@
+/* The compact density (Settings → Appearance → Density; Busyyaks::Skins::DENSITIES): the same pages, set tighter, over
+   ANY skin — flat hairline panels, lower table rows, a shorter header, section heads in small caps — so more rows fit a
+   screen. Every rule here is under :root[data-density="compact"] (public/static/skin.js puts the saved density on
+   <html>): `comfortable` is each skin exactly as it is, so nothing of it lives in this file. Colours and radii come
+   from the skin tokens only (lib/densityCss.test.ts). A rule here wins over the page stylesheet's by its extra
+   :root[data-density="compact"] (two more selectors' weight, wherever main.tsx imports it) — no !important. */
+
+/* surfaces: one hairline, the skin's small radius ([data-skin] too: a skin sets these tokens on :root[data-skin…]).
+   Through the tokens alone: every surface (.card, table.data, .td-panel, the agents rail) already draws its radius
+   and its shadow from them. A rule on .card here would outweigh what a page draws on a card with a shadow — a failed
+   report's stripe, the ring of an unsaved card — and round the drawer's corner at the screen's edge. */
+:root[data-density="compact"][data-skin] {
+  --radius-card: var(--radius-ctl-sm);
+  --radius-band: var(--radius-ctl-sm);
+  --shadow-card: 0 0 0 1px var(--line);
+}
+:root[data-density="compact"] .chip,
+:root[data-density="compact"] .tag {
+  border-radius: var(--radius-chip);
+}
+
+/* page and section heads. A page's title has the weight of a bare h1 here (:where): a page's own rule for its title
+   wins as it does in the comfortable density — a head row's margins (Usage, Dictation, Agent rules), the project
+   band's, the report's headline and its size — and a heading in rendered markdown (.md) is text, not a title */
+:where(:root[data-density="compact"] main.wrap) h1:where(:not(.md h1)) {
+  font-size: 17px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+  letter-spacing: 0;
+}
+:root[data-density="compact"] .td-h h2 {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+}
+:root[data-density="compact"] .wg {
+  gap: 10px;
+}
+:root[data-density="compact"] .today {
+  gap: 10px;
+}
+:root[data-density="compact"] .toolbar.card {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+:root[data-density="compact"] .launchbar.card {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+:root[data-density="compact"] aside.agents {
+  padding: 8px;
+}
+/* the rail's filter row is a row of chips: "Clear idle", a button, has their corners there (both are pills in the
+   comfortable density) */
+:root[data-density="compact"] .ag-filter .reap-btn {
+  border-radius: var(--radius-chip);
+}
+/* the last rows clear the waiting dock: its clearance token, so the page's own sum (waiting.css .wrap: + the
+   widget's raise + the safe area) still holds — a fixed padding here left the last row under the raised widget */
+:root[data-density="compact"] {
+  --ww-clear: 76px;
+}
+
+/* Today's tiles: a smaller figure and a lower graph, and the band — the container — says how its tiles are set.
+   Four tiles in a band under 640px are 95–108px each: "COMMITS" beside a three-figure count and "yest 132 · 7d 2599"
+   on one line have no room there (the comfortable density cuts them: "COM…", "7d 25…"), so the label stands over the
+   figure and the note's two pairs under each other, each with the tile's whole width. What is still wider than its
+   tile — "PRS MERGED" in the fourth of a 352px band — is cut inside it, as tiles.css cuts a label: nothing is drawn
+   past a tile. Wider tiles — a wider band, a phone's two to a row — keep the label beside the figure and the note on
+   one line, as the comfortable density sets them. Either way a tile's height comes from how it is set, never from
+   what a figure says: nothing wraps when a count gains a digit */
+:root[data-density="compact"] .today .statband {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+:root[data-density="compact"] .tiles {
+  container: tiles / inline-size;
+}
+:root[data-density="compact"] .tiles .t-head {
+  height: 1.6rem;
+}
+:root[data-density="compact"] .tiles .t-val {
+  font-size: 1.35rem;
+}
+:root[data-density="compact"] .tiles .t-graph {
+  height: 34px;
+}
+/* (tiles.css: four to a row from 721px up) */
+@media (min-width: 721px) {
+  @container tiles (max-width: 639px) {
+    :root[data-density="compact"] .tiles .t-head {
+      flex-wrap: wrap;
+      height: auto;
+    }
+    :root[data-density="compact"] .tiles .t-label {
+      flex: 1 0 100%;
+      line-height: 1.2;
+    }
+    :root[data-density="compact"] .tiles .t-note {
+      height: 2.6em;
+      white-space: normal;
+    }
+    :root[data-density="compact"] .tiles .t-pair {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :root[data-density="compact"] .tiles .t-dot {
+      display: none;
+    }
+  }
+}
+:root[data-density="compact"] .td-log li,
+:root[data-density="compact"] .merged-prs li {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+/* tables are dense only where a table is a table. The Projects tree is one above 900px only (projects.css: cards
+   from 900px down) — a card given a table row's height draws over the next card — so its rules have a block of
+   their own, and the others leave it out */
+@media (min-width: 721px) {
+  :root[data-density="compact"] .top .in {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  :root[data-density="compact"] table.data:not(.tree) td,
+  :root[data-density="compact"] table.data:not(.tree) th {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  /* a head in small capitals — but for the boards table: its heads are its columns' chips, and in capitals its
+     fifteen columns were 43px wider than a 1440px page, so it scrolled sideways where the comfortable one fits */
+  :root[data-density="compact"] table.data:not(.kb-boards) thead th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-faint);
+  }
+  /* Today's daily table: a bar's track is a background set from the cell's top (today.css: 4px of padding + the
+     bar's 7px), so it follows the padding above */
+  :root[data-density="compact"] .today table.daily td.bar {
+    background-position-y: 10px;
+  }
+}
+@media (min-width: 901px) {
+  :root[data-density="compact"] table.data.tree td,
+  :root[data-density="compact"] table.data.tree th {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  :root[data-density="compact"] table.data.tree tr.repo {
+    height: 27px;
+  }
+}
+/* … and a row's launch controls shrink with it under a mouse only: a finger keeps the size they had (on a touch
+   screen this table's rows are then 31px; touch.css gives a small control more room, this file never less) */
+@media (min-width: 901px) and (pointer: fine) {
+  :root[data-density="compact"] table.tree .ak-launch .btn {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    font-size: 12px;
+  }
+}
+
+/* the Projects tree: a row's launch controls are outlines until the row is hovered or holds the focus */
+:root[data-density="compact"] table.tree tr:not(:hover):not(:focus-within) .ak-launch .btn {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-dim);
+}
+:root[data-density="compact"] table.tree tr:not(:hover):not(:focus-within) .ak-launch .btn.primary:not(:disabled) {
+  color: var(--accent);
+}
+:root[data-density="compact"] table.tree tr:not(:hover):not(:focus-within) .ak-launch .btn:disabled {
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-faint);
+}
+
+/* the fixed corners stay off the rows: the repo label is its mark at every width (its aria-label keeps the name), in
+   a box the label's own height — its padding on every side of the mark, so it reaches no higher than the label did
+   (a taller square stood on the first letter of a board's "add a card"). From 641px up: under that app.css draws the
+   mark by itself, at the page's end … */
+@media (min-width: 641px) {
+  :root[data-density="compact"] .repo-link {
+    padding: 5px;
+  }
+  :root[data-density="compact"] .repo-link span {
+    display: none;
+  }
+}
+/* … and beside the agents rail the waiting dock is the rail's width (agents.css: the rail is a 320px column from
+   1181px up; under that it is a drawer, and the dock keeps its own size), whatever it holds — so each kind has an
+   equal share of it, and a share shows what fits, in this order: the count, the word, then the projects' faces.
+   The dock only — the sheet that opens above it keeps its own 440px */
+@media (min-width: 1181px) {
+  :root[data-density="compact"] .waiting-widget .ww-bar {
+    width: 320px;
+  }
+  :root[data-density="compact"] .waiting-widget .ww-plate {
+    width: 100%;
+  }
+  :root[data-density="compact"] .waiting-widget .ww-seg {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  /* the word is whole, always (a share is 155px for two kinds: the longest word of the seven languages has 9px to
+     spare there); what gives way is the faces — the stack is the one thing in a share that may shrink */
+  :root[data-density="compact"] .waiting-widget .ww-lab {
+    flex: none;
+    font-size: 11px;
+  }
+  /* two faces at the most, and never half of one: a face with no room goes to a second line, which the stack does
+     not show (the ::before, as tall as a face and no wider than nothing, is the first line's own: with it the first
+     face can go too). The 2px around the faces is their ring's (waiting.css), taken back by the margin */
+  :root[data-density="compact"] .waiting-widget .ww-stack {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    height: 22px;
+    padding: 2px;
+    margin: -2px;
+    overflow: hidden;
+  }
+  :root[data-density="compact"] .waiting-widget .ww-stack::before {
+    content: "";
+    height: 18px;
+  }
+  :root[data-density="compact"] .waiting-widget .ww-more,
+  :root[data-density="compact"] .waiting-widget .ww-stack .ww-av:nth-child(n + 3) {
+    display: none;
+  }
+  /* three kinds at once are 103px a share: the count and the faces — the word is in each one's title, and on its
+     tab once the sheet is open */
+  :root[data-density="compact"] .waiting-widget .ww-plate:has(> .ww-seg ~ .ww-seg ~ .ww-seg) .ww-lab {
+    display: none;
+  }
+}
+
+/* a phone's header in two rows instead of four: the brand and the controls, then the nav with search as its glass */
+@media (max-width: 600px) {
+  :root[data-density="compact"] .top .in {
+    display: grid;
+    /* the free column sits before the Agents button: its counts arrive after the page, and it grows into that
+       space — the brand and Customize before it, the cog after it, stay where they were drawn */
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  :root[data-density="compact"] .top .spacer {
+    display: none;
+  }
+  :root[data-density="compact"] .top .brand {
+    grid-area: 1 / 1;
+  }
+  :root[data-density="compact"] .top .cz-switch {
+    grid-area: 1 / 2;
+  }
+  :root[data-density="compact"] .top .agents-toggle {
+    grid-area: 1 / 4;
+  }
+  :root[data-density="compact"] .top .settings {
+    grid-area: 1 / 5;
+  }
+  /* what is not always there keeps the two rows as they are: an auth provider's launcher has the free column, and
+     the connection badge (a remote host's name, "reconnecting") a row of its own under the tabs — it has no room
+     beside the controls, and placed by the grid it took the launcher's cell and sent that to a third, empty row */
+  :root[data-density="compact"] .top [data-auth-launcher] {
+    grid-area: 1 / 3;
+  }
+  :root[data-density="compact"] .top .conn {
+    grid-area: 3 / 1 / 4 / 6;
+    justify-self: start;
+  }
+  :root[data-density="compact"] .top nav {
+    grid-area: 2 / 1 / 3 / 5;
+    min-width: 0;
+  }
+  /* the five tabs whole beside the search glass on a 390px screen (at the page's size the last one was cut) */
+  :root[data-density="compact"] .top nav a {
+    padding: 0.3rem;
+    font-size: 12px;
+  }
+  :root[data-density="compact"] .top .search-trigger {
+    grid-area: 2 / 5;
+    justify-content: center;
+    width: 34px;
+    min-width: 0;
+    height: 32px;
+    padding: 0;
+    border-radius: var(--radius-pill);
+  }
+  :root[data-density="compact"] .top .search-trigger .search-ph,
+  :root[data-density="compact"] .top .search-trigger kbd {
+    display: none;
+  }
+}
+
+/* a 360px phone: the first row (brand, Customize, Agents with its counts, the cog) is 20px wider than the screen at
+   the gaps above — tighter gaps and a Customize switch without its left padding fit it */
+@media (max-width: 380px) {
+  :root[data-density="compact"] .top .in {
+    column-gap: 4px;
+  }
+  :root[data-density="compact"] .top .cz-switch {
+    gap: 4px;
+    padding-left: 0.4rem;
+  }
+}
+
+/* the header keeps its size from page to page: the current tab is told by its thumb, not by a heavier weight (600
+   against 500 made the nav 1–2px wider or narrower per page, and moved the search field with it) */
+:root[data-density="compact"] .top nav a[aria-current] {
+  font-weight: 500;
+}

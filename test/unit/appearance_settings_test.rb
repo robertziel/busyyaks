@@ -13,7 +13,10 @@ class AppearanceSettingsTest < Minitest::Test
   API = Busyyaks::AppearanceSettingsAPI
 
   def db = Hanami.app["db.gateway"].connection
-  def doc(**over) = { "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} }.merge(over.transform_keys(&:to_s))
+  def doc(**over)
+    { "skin" => "dark", "font" => nil, "text" => nil, "density" => "comfortable", "backgrounds" => {} }
+      .merge(over.transform_keys(&:to_s))
+  end
   def skins = [{ "key" => "light", "backgrounds" => [] }, { "key" => "dark", "backgrounds" => [] },
                { "key" => "night", "backgrounds" => %w[a.png b.jpg] },]
 
@@ -21,12 +24,14 @@ class AppearanceSettingsTest < Minitest::Test
   def test_the_migrations_leave_aurora_with_nothing_over_it
     got = A.get(db)
     assert_equal A::DEFAULT, got[:doc]
-    assert_equal({ "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }, got[:doc])
+    assert_equal({ "skin" => "aurora", "font" => nil, "text" => nil, "density" => "comfortable", "backgrounds" => {} },
+                 got[:doc])
     status, body = API.show(db: db)
     assert_equal 200, status
     assert_equal %w[light dark], body[:skins].first(2).map { _1["key"] }
     assert_equal %w[system inter mono serif], body[:fonts].keys
     assert_equal({ "small" => "13px", "medium" => "14px", "large" => "15px" }, body[:texts])
+    assert_equal %w[comfortable compact], body[:densities]
     assert_nil body[:skins_error]
     assert_equal Busyyaks::Skins.css(Busyyaks::Skins.all), body[:skins_css] # what skin.js load()s: a skin added since
     assert_equal({ files: [], error: nil }, body[:styles]) # no custom/styles in the suite: no extra CSS
@@ -34,10 +39,10 @@ class AppearanceSettingsTest < Minitest::Test
 
   def test_a_save_is_a_new_revision_and_a_stale_base_is_refused
     base = A.current_id(db)
-    id = A.save!(db, doc: doc(skin: "night", font: "mono", text: "large", backgrounds: { "night" => "b.jpg" }),
-                     base: base, author: "op", skins: skins)
-    assert_equal({ "skin" => "night", "font" => "mono", "text" => "large", "backgrounds" => { "night" => "b.jpg" } },
-                 A.get(db)[:doc])
+    saved = doc(skin: "night", font: "mono", text: "large", density: "compact", backgrounds: { "night" => "b.jpg" })
+    id = A.save!(db, doc: saved, base: base, author: "op", skins: skins)
+    assert_equal({ "skin" => "night", "font" => "mono", "text" => "large", "density" => "compact",
+                   "backgrounds" => { "night" => "b.jpg" }, }, A.get(db)[:doc])
     assert_operator id, :>, base
     assert_raises(A::Conflict) { A.save!(db, doc: doc, base: base, author: "op", skins: skins) }
     status, body = API.save({ "base" => base, "doc" => doc }, by: "op", db: db)
@@ -51,6 +56,9 @@ class AppearanceSettingsTest < Minitest::Test
       doc(skin: "sepia") => /skin "sepia" is not one of auto, light, dark, night/,
       doc(font: "comic") => /font must be null .* or one of system, inter, mono, serif/,
       doc(text: 12) => /text must be null/,
+      doc(density: "tight") => /density must be one of comfortable, compact \(got "tight"\)/,
+      doc(density: nil) => /density must be one of comfortable, compact \(got nil\)/,
+      doc.except("density") => /missing density/,
       doc(backgrounds: { "night" => "c.png" }) => /night has no background c\.png \(it has: none, a\.png, b\.jpg\)/,
       doc(backgrounds: { "gone" => "none" }) => /gone is no skin/,
       doc(backgrounds: { "night" => "../x.png" }) => /backgrounds must map/,
@@ -77,8 +85,7 @@ class AppearanceSettingsTest < Minitest::Test
     gone = skins.first(2) # night's folder removed since
     base = A.save!(db, doc: doc(skin: "dark", backgrounds: { "night" => "a.png", "dark" => "none" }), base: base,
                        author: "op", skins: gone)
-    assert_equal({ "skin" => "dark", "font" => nil, "text" => nil,
-                   "backgrounds" => { "night" => "a.png", "dark" => "none" }, }, A.get(db)[:doc])
+    assert_equal doc(backgrounds: { "night" => "a.png", "dark" => "none" }), A.get(db)[:doc]
     assert_match(/backgrounds: night is no skin/, assert_raises(A::Refused) do
       A.save!(db, doc: doc(backgrounds: { "night" => "none", "dark" => "none" }), base: base, author: "op", skins: gone)
     end.message)
@@ -89,8 +96,7 @@ class AppearanceSettingsTest < Minitest::Test
                        skins: skins)
     A.save!(db, doc: doc(skin: "night", font: "mono", backgrounds: { "night" => "b.jpg" }), base: base, author: "op",
                 skins: [*gone, { "key" => "night", "backgrounds" => %w[a.png] }])
-    assert_equal({ "skin" => "night", "font" => "mono", "text" => nil, "backgrounds" => { "night" => "b.jpg" } },
-                 A.get(db)[:doc])
+    assert_equal doc(skin: "night", font: "mono", backgrounds: { "night" => "b.jpg" }), A.get(db)[:doc]
     assert_match(/skin "sepia" is not one of/, assert_raises(A::Refused) do
       A.save!(db, doc: doc(skin: "sepia"), base: A.current_id(db), author: "op", skins: gone)
     end.message)

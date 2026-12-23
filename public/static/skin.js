@@ -2,10 +2,12 @@
    checkout or the deployment's own (SKINS_LOCAL_DIR) — listed by the page in <meta name="skins"> ({key, label, base,
    backgrounds}), their colours and style in the page's <style id="skins-css">: a base skin's on
    :root[data-skin="<base>"], any other's on :root[data-skin-key="<key>"] (Busyyaks::Skins). The skin shown is the
-   deployment's Appearance — <meta name="appearance"> {revision, doc: {skin, font, text, backgrounds}, fonts, texts}:
+   deployment's Appearance — <meta name="appearance"> {revision, doc: {skin, font, text, density, backgrounds}, fonts,
+   texts, densities}:
    a database revision every browser and device shares (it replaced each browser's localStorage choice).
    A skin is shown as data-skin=<its base> + data-skin-key=<key>, so every rule for its base applies too; the font and
-   text-size overrides and the wallpaper go on <html>'s own style (--sans, --text-size, --wallpaper).
+   text-size overrides and the wallpaper go on <html>'s own style (--sans, --text-size, --wallpaper); the density is
+   <html data-density> (comfortable = each skin as it is; compact = frontend/src/styles/density.css, over any skin).
    Loaded render-blocking in <head> of every page so the look is on <html> before first paint. Every name the saved
    Appearance holds that no loaded skin has (the skin, any skin's wallpaper entry — shown or not — a font or text size:
    a file removed since) is a PROBLEM: reported in the console, on <html data-appearance-error> and in the event (the
@@ -67,7 +69,14 @@
   // the page's skins and Appearance: a page without them, or a malformed one, is broken — thrown
   var skins = checked(meta("skins"));
   var look = meta("appearance");
-  if (!look || typeof look.revision !== "number" || !look.doc || !look.fonts || !look.texts)
+  if (
+    !look ||
+    typeof look.revision !== "number" ||
+    !look.doc ||
+    !look.fonts ||
+    !look.texts ||
+    !Array.isArray(look.densities)
+  )
     throw new Error("busyyaks: bad appearance " + JSON.stringify(look));
 
   function hasFile(s, file) {
@@ -120,6 +129,12 @@
   function apply() {
     var doc = look.doc;
     var root = document.documentElement;
+    // a closed set the server checks on every read and save: a name outside it is a broken page, never another density
+    if (look.densities.indexOf(doc.density) < 0)
+      throw new Error(
+        "busyyaks: density " + JSON.stringify(doc.density) + " is not one of " + look.densities.join(", "),
+      );
+    root.setAttribute("data-density", doc.density);
     var problems = problemsOf(doc);
     var errors = problems.map(said);
     var key = doc.skin === AUTO ? (mq.matches ? "dark" : "light") : doc.skin;
@@ -200,7 +215,7 @@
     show: function (revision, doc) {
       if (typeof revision !== "number" || !doc) throw new Error("busyyaks: show(revision, doc)");
       if (revision < look.revision) return;
-      look = { revision: revision, doc: doc, fonts: look.fonts, texts: look.texts };
+      look = { revision: revision, doc: doc, fonts: look.fonts, texts: look.texts, densities: look.densities };
       apply();
     },
   };

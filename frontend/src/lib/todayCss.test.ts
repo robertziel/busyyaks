@@ -43,12 +43,51 @@ describe("today.css colours", () => {
 });
 
 describe("today.css layout", () => {
+  it("a long error is two lines at rest and whole when opened: the clamp is on the paragraph, not on the box", () => {
+    // a scan's error names every repo it could not read: unclamped it was 207px of text above the page on a phone
+    const clamp = rules(".long-err > .err");
+    expect(clamp).toMatch(/-webkit-line-clamp: 2;/);
+    expect(clamp).toMatch(/display: -webkit-box;/);
+    expect(clamp).toMatch(/overflow: hidden;/);
+    expect(clamp).toMatch(/overflow-wrap: anywhere;/); // a path with no space in it wraps
+    expect(clamp).toMatch(/min-width: 0;/);
+    expect(clamp).not.toMatch(/padding/); // a clamped box paints its next line into its own padding
+    expect(rules(".long-err.open > .err")).toMatch(/display: block;\s*overflow: visible;/);
+    expect(rules(".long-err > .btn")).toMatch(/flex: none;/); // the button is never squeezed by the text
+  });
+  it("a pending chip may be narrower than its name: a long one is cut in its column, never past the card", () => {
+    // alone on a line, a chip with an automatic minimum keeps its name's width: 169px in a 360px phone's 136px column
+    const chip = rules(".td-chip");
+    expect(chip).toMatch(/min-width: 0;/);
+    expect(chip).toMatch(/white-space: nowrap;/);
+    expect(rules(".td-chip span")).toMatch(/overflow: hidden;\s*text-overflow: ellipsis;/);
+    expect(rules(".td-chips")).toMatch(/flex-wrap: wrap;[^}]*min-width: 0;/);
+  });
   it("every grid child may shrink: the page never scrolls sideways", () => {
     expect(rules(".today > *")).toMatch(/min-width:\s*0;/);
     for (const m of css.matchAll(/grid-template-columns:\s*([^;]+);/g)) {
       // a bare `1fr` track has an automatic minimum (its content): only minmax(0, …) or fixed tracks
       expect(m[1]!.replace(/minmax\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ""), m[0]).not.toMatch(/\dfr/);
     }
+  });
+  it("the year's figures keep inside their card: their column is as wide as its longest line, the graph gives way", () => {
+    // a column of a set width (11rem) beside a graph that took the rest let "ALL AUTHORS 244612 · 239 repos" out of
+    // the card by 26px at 1181px, and a longer language's line out of the page: the graph scales, a line does not
+    const body = rules(".contrib.with-facts .contrib-body");
+    expect(body).toMatch(/grid-template-columns: minmax\(0, 770px\) minmax\(max-content, 1fr\);/);
+    // the width it had stays its least, for a language whose lines are shorter
+    expect(rules(".td-facts")).toMatch(/min-width: 11rem;/);
+    // and where the card is one column or two (no graph beside to give way) a line that has no room cuts its label,
+    // never its figure
+    const label = rules(".td-facts dt");
+    expect(label).toMatch(/min-width: 0;/);
+    expect(label).toMatch(/white-space: nowrap;/);
+    expect(label).toMatch(/overflow: hidden;\s*text-overflow: ellipsis;/);
+    const figure = rules(".td-facts dd");
+    expect(figure).toMatch(/flex: none;/);
+    expect(figure).toMatch(/white-space: nowrap;/);
+    expect(figure).not.toMatch(/overflow/);
+    expect(rules(".td-facts > div")).toMatch(/display: flex;[^}]*min-width: 0;/);
   });
   it("one line per commit, PR and 7-day repo: long text ends in an ellipsis", () => {
     for (const sel of [".td-log-s", ".td-log-repo", ".td-week a", ".td-chip span"]) {

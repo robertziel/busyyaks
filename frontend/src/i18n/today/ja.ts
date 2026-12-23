@@ -16,6 +16,8 @@ export const ja: Translation<typeof en, "ja"> = {
   "today.tracked": "追跡中",
   "today.scan": "スキャン",
   "today.scanFailed": "スキャンに失敗しました: {error}",
+  "today.errorAll": "すべて表示",
+  "today.errorLess": "折りたたむ",
   "today.liveFailing": "ライブ更新に失敗しています: {error} · 最後に成功した取得 {when} 時点の数値です",
   "today.liveNever": "— なし",
   "today.head.today": "今日",

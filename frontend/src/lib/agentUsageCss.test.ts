@@ -8,7 +8,18 @@ import { SWATCHES } from "./agentUsage";
 const raw = readFileSync(new URL("../styles/agent-usage.css", import.meta.url), "utf8");
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, "");
 const skin = (name: string) => readFileSync(new URL(`../../../skins/${name}.yml`, import.meta.url), "utf8");
-const phone = css.match(/@container \(max-width: 860px\) \{([\s\S]*)\n\}/)?.[1] ?? "";
+// what the block a line opens holds, cut at its own closing brace (rules stand under it: they are not a phone's)
+function blockOf(sheet: string, head: string): string {
+  const open = sheet.indexOf(`${head} {`);
+  if (open < 0) throw new Error(`no ${head}`);
+  let depth = 0;
+  for (let i = open; i < sheet.length; i++) {
+    if (sheet[i] === "{") depth++;
+    if (sheet[i] === "}" && --depth === 0) return sheet.slice(open + head.length + 2, i);
+  }
+  throw new Error(`${head} is never closed`);
+}
+const phone = blockOf(css, "@container (max-width: 860px)");
 
 describe("agent-usage.css colours", () => {
   it("has no colour literal: no hex, no rgb()/hsl() of plain numbers, no named colour", () => {
@@ -50,6 +61,12 @@ describe("agent-usage.css layout", () => {
       expect(m[1]!.replace(/minmax\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ""), m[0]).not.toMatch(/\dfr/);
     }
   });
+  it("the line under the title keeps its room before its figures: its sentence is laid out, not drawn", () => {
+    // the dash takes no room of its own, the sentence under it all of its own — so the line is as tall as it will be
+    expect(css).toMatch(/\.us-meta-none \{\s*position: absolute;\s*\}/);
+    expect(css).toMatch(/\.us-meta-room \{\s*visibility: hidden;\s*\}/);
+    expect(css).not.toMatch(/\.us-meta-room \{[^}]*display:/); // display: none would give the room back
+  });
   it("the stacked layout follows the page column's width (a container query), not the viewport's", () => {
     expect(css).toMatch(/\.us \{[^}]*container-type: inline-size;/);
     expect(css).not.toMatch(/@media \(max-width/);
@@ -85,6 +102,42 @@ describe("agent-usage.css layout", () => {
       /\.us-feed \.us-project \.us-l2 a,[^{]*\.us-copy \{[^}]*min-width: 44px;[^}]*min-height: 44px;/,
     );
     expect(phone).toMatch(/\.us-feed \.us-project \.us-l2 a,[^{]*\{[^}]*justify-content: flex-start;/);
+  });
+  it("a phone: nothing clips a 44 px hit area: not its cell, not its line", () => {
+    // the session's line cut its copy button's box to the line's own 20 px: a touch was answered on 48 x 20.5 px
+    const around = [
+      ".us-feed th.us-type",
+      ".us-feed td.us-project",
+      ".us-feed .us-project .us-cardline",
+      ".us-feed .us-type .us-sess",
+    ];
+    const CLOSES = /(?<![\w-])overflow(?:-[xy])?:(?!\s*visible\b)/;
+    const every = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+      at: m.index,
+      selectors: m[1]!.split(",").map((s) => s.trim()),
+      body: m[2]!.trim(),
+    }));
+    const start = css.indexOf(phone);
+    const open = every.filter(
+      (r) =>
+        r.at >= start &&
+        r.at < start + phone.length &&
+        r.body === "overflow: visible;" &&
+        around.every((s) => r.selectors.includes(s)),
+    );
+    expect(open).toHaveLength(1);
+    // … and no rule after that one closes any of them again, in the phone's block or under it
+    const closed = every.filter(
+      (r) => r.at > open[0]!.at && r.selectors.some((s) => around.includes(s)) && CLOSES.test(r.body),
+    );
+    expect(closed.map((r) => r.selectors.join())).toEqual([]);
+    // (a rule that says visible again closes nothing; any other value does)
+    expect(["overflow: visible;", "overflow-x:visible", "text-overflow: clip"].filter((d) => CLOSES.test(d))).toEqual(
+      [],
+    );
+    expect(["overflow: hidden;", "overflow-y: auto", "overflow:clip"].filter((d) => !CLOSES.test(d))).toEqual([]);
+    // … and the session's name still cuts itself inside that line
+    expect(css).toMatch(/\.us-sess-name \{[^}]*overflow: hidden;\s*text-overflow: ellipsis;/);
   });
   it("a phone: tiles 2 across, a group two lines, an entry its counts three a line, the header row hidden", () => {
     expect(phone).toMatch(/\.us-tiles \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);

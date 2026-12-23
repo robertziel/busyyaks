@@ -4,7 +4,8 @@ require "test_helper"
 require "yaml"
 
 # the bottom-left label linking to busyyaks's public repo (card #505): one link, opened in a new tab without an opener,
-# muted text readable on the page background in both base skins, fixed bottom-left, hidden in print
+# muted text readable on the page background in both base skins, fixed bottom-left — on a phone the mark alone, at the
+# end of the page instead of over it — hidden in print
 class RepoLinkTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   CSS = File.read(File.join(ROOT, "public/static/app.css"))
@@ -40,19 +41,39 @@ class RepoLinkTest < Minitest::Test
     waiting = File.read(File.join(ROOT, "frontend/src/styles/waiting.css"))[/\.waiting-widget \{.*?z-index: (\d+);/m, 1]
     assert_operator rule[/z-index: (\d+);/, 1].to_i, :<, waiting.to_i
     refute_match(/#\h{3,8}\b/, rule)
-    narrow = CSS[/@media \(max-width: 640px\) \{\s*\.repo-link \{.*?^\}/m] # the mark alone on a phone
-    refute_nil narrow
-    assert_includes narrow, "width: var(--repo-link-box);"
-    assert_match(/\.repo-link span \{\s*display: none;/, narrow)
     assert_match(/\.repo-link:focus-visible \{\s*outline: 2px solid var\(--ink\);/, CSS)
     assert_match(/@media print \{\s*\.repo-link \{\s*display: none;/, CSS)
   end
 
-  # below 760px the widest plate can reach the label: the widget rises by --repo-link-clear and the page clears it
-  def test_the_waiting_widget_rises_above_the_label_below_760px
+  # a phone: the mark alone, in the bottom-left corner of the PAGE (a body at least one screen tall), so it scrolls
+  # with the page and never sits over a row; nothing else of the label changes there
+  def test_on_a_phone_it_is_the_mark_alone_at_the_end_of_the_page
+    narrow = CSS[/^@media \(max-width: 640px\) \{\n  body \{.*?^\}/m]
+    refute_nil narrow
+    assert_match(/^  body \{\s*position: relative;\s*min-height: 100svh;\s*\}/, narrow)
+    mark = narrow[/^  \.repo-link \{(.*?)^  \}/m, 1]
+    assert_includes mark, "position: absolute;"
+    assert_includes mark, "width: var(--repo-link-box);"
+    assert_includes mark, "height: var(--repo-link-box);"
+    refute_match(/\b(?:left|bottom|z-index):/, mark) # the same corner and layer, of the page now
+    assert_match(/\.repo-link span \{\s*display: none;/, narrow)
+    # the room it stands in: the mark's box + its gutter fit the clearance every page keeps at its end
+    box, gutter = %w[--repo-link-box --repo-link-gutter].map { CSS[/^  #{_1}: (\d+)px;$/, 1].to_i }
+    waiting = File.read(File.join(ROOT, "frontend/src/styles/waiting.css"))
+    assert_operator box + gutter, :<=, waiting[/--ww-clear: (\d+)px;/, 1].to_i
+    assert_operator box + gutter, :<=, CSS[/^\.wrap \{.*?padding: \d+px \d+px (\d+)px;/m, 1].to_i
+  end
+
+  # from 641px to 760px the label is fixed and the widest plate can reach it: the widget rises by --repo-link-clear and
+  # the page clears it. On a phone the mark is not over the page, so nothing rises
+  def test_the_waiting_widget_rises_above_the_fixed_label_up_to_760px
     waiting = File.read(File.join(ROOT, "frontend/src/styles/waiting.css"))
     assert_match(/:root \{\s*--ww-clear: 72px;\s*--ww-raise: 0px;\s*\}/, waiting)
-    assert_match(/@media \(max-width: 760px\) \{\s*:root \{\s*--ww-raise: var\(--repo-link-clear\);\s*\}\s*\}/, waiting)
+    assert_match(
+      /@media \(min-width: 641px\) and \(max-width: 760px\) \{\s*:root \{\s*--ww-raise: var\(--repo-link-clear\);\s*\}\s*\}/,
+      waiting
+    )
+    assert_equal 1, waiting.scan("--ww-raise: var(").size
     widget = waiting[/^\.waiting-widget \{(.*?)^\}/m, 1]
     assert_includes widget, "bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--ww-raise));"
     wrap = waiting[/^\.wrap \{(.*?)^\}/m, 1]

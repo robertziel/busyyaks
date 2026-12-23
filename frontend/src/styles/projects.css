@@ -887,10 +887,11 @@ table.tree td.tmux {
 table.tree td.n {
   color: var(--ink-dim);
 }
+/* the figure is faded, never its cell: opacity took the cell's background and its hairline with it — two darker boxes
+   in a folder's row */
 table.tree td.zero,
 table.tree td.unknown {
-  color: var(--ink-faint);
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--ink-faint) 55%, transparent);
 }
 table.tree td.when.old {
   color: var(--ink-faint);
@@ -1037,6 +1038,13 @@ table.tree tr.empty td {
   padding: 18px;
 }
 
+/* ── the boards table ─────────────────────────────────────────────────────────────────────────────── */
+/* a board's tag ("own columns", "Backlog.md") goes to the next line whole: cut between its two words it drew as two
+   halves of a chip, the first one open-ended (Projects.tsx keeps the space before it outside the tag) */
+table.kb-boards .tag {
+  white-space: nowrap;
+}
+
 /* ── new project ──────────────────────────────────────────────────────────────────────────────── */
 form.create {
   display: flex;
@@ -1157,6 +1165,13 @@ table.jobs td.log {
   }
   table.tree td.branch {
     max-width: 50%;
+  }
+  /* the session badge keeps its own width: a cell narrower than its badge pushed the page 27px past a 390px phone
+     (the row wraps it to the next line instead) */
+  table.tree tr.repo td.tmux {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
   }
   table.tree td[data-label]::before {
     content: attr(data-label) " ";

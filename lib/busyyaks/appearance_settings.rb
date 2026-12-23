@@ -5,15 +5,16 @@ require_relative "clock"
 require_relative "skins"
 
 module Busyyaks
-  # The deployment's Appearance (card #752): which skin shows, and the font / text-size / wallpaper chosen over it —
+  # The deployment's Appearance (card #752): which skin shows, and the font / text-size / density / wallpaper chosen over it —
   # revisions in the DATABASE (table appearance_settings: the newest row is the current one, every earlier one stays
   # as history), edited from the settings cog's Skin switch, Settings → Appearance or bin/appearance-settings. Every
   # page's head carries the current one (skin.js applies it before first paint), so every browser and device shows the
   # same — it replaced the per-browser localStorage choice.
   #
-  # A revision = {skin, font, text, backgrounds}:
+  # A revision = {skin, font, text, density, backgrounds}:
   #   skin         "auto" (the system's light or dark) or a skin's key (Busyyaks::Skins)
   #   font, text   null (the skin's own) or a name of Skins::FONTS / Skins::TEXTS
+  #   density      a name of Skins::DENSITIES: comfortable (each skin as it is) or compact (more rows a screen)
   #   backgrounds  {skin key => one of that skin's backgrounds/ files, or "none"}; a skin not named shows its first
   #                file (the skin's own default, sorted by name) — a skin without backgrounds shows none
   # The shape is checked on every read; on every save, what the save CHANGES (the skin, a backgrounds entry added or
@@ -24,13 +25,13 @@ module Busyyaks
   # silently.
   module AppearanceSettings
     TABLE = :appearance_settings
-    KEYS = %w[skin font text backgrounds].freeze
+    KEYS = %w[skin font text density backgrounds].freeze
     AUTO = "auto"
     NONE = "none"
     # what a new deployment shows (card #763: the Aurora skin, its first wallpaper, nothing over it) — written by the
-    # migrations as literals (20261231752000 seeds dark, 20261231763000 moves an untouched seed to this), never read
-    # from here by them
-    DEFAULT = { "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }.freeze
+    # migrations as literals (20261231752000 seeds dark, 20261231763000 moves an untouched seed to Aurora,
+    # 20261232063000 gives the newest revision a successor with density: comfortable), never read from here by them
+    DEFAULT = { "skin" => "aurora", "font" => nil, "text" => nil, "density" => "comfortable", "backgrounds" => {} }.freeze
 
     class Error < StandardError; end
     # a save based on a revision that is no longer the newest (someone saved in between): the page shows the newest
@@ -42,7 +43,7 @@ module Busyyaks
 
     module_function
 
-    # the document's shape (every read): {skin, font, text, backgrounds}, frozen
+    # the document's shape (every read): {skin, font, text, density, backgrounds}, frozen
     def shape!(doc)
       raise Refused, "appearance must be an object {#{KEYS.join(', ')}}" unless doc.is_a?(Hash)
 
@@ -56,6 +57,10 @@ module Busyyaks
 
       choice!(doc, "font", Skins::FONTS)
       choice!(doc, "text", Skins::TEXTS)
+      unless Skins::DENSITIES.include?(doc["density"])
+        raise Refused, "density must be one of #{Skins::DENSITIES.join(', ')} (got #{doc['density'].inspect})"
+      end
+
       bg = doc["backgrounds"]
       unless bg.is_a?(Hash) && bg.all? { |k, v| name?(k) && v.is_a?(String) && (v == NONE || v.match?(Skins::BACKGROUND)) }
         raise Refused, "backgrounds must map a skin's key to one of its backgrounds/ files or \"none\""

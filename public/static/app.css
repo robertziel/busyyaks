@@ -74,10 +74,19 @@
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
 }
-/* the scrollers the pointer or the focus is in (the page's own bar stays at rest); :where() = no weight, so a
-   scroller's own look (terminal.css) wins by its class, never by which file loads last */
-:where(:not(:root):hover, :not(:root):focus-within) {
+/* the scrollers the focus is in, and the ones the pointer is in (the page's own bar stays at rest); :where() = no
+   weight, so a scroller's own look (terminal.css) wins by its class, never by which file loads last.
+   The pointer's half is closed to every screen a finger can touch: a rule that tests :hover on every element makes
+   every element one that "responds to a tap" for Chromium (touch_adjustment.cc: a style affected by :hover), and a
+   tap that lands beside a control is then moved onto the nearest plain box instead of the control — it does nothing,
+   or presses the neighbour. No stylesheet may test :hover or :active on every element there (tapTargetCss.test.ts). */
+:where(:not(:root):focus-within) {
   scrollbar-color: var(--scroll-thumb-hover) transparent;
+}
+@media not all and (any-pointer: coarse) {
+  :where(:not(:root):hover) {
+    scrollbar-color: var(--scroll-thumb-hover) transparent;
+  }
 }
 [hidden] {
   display: none !important;
@@ -623,8 +632,9 @@ form.note textarea {
    header's glass (--mat-bar, half transparent, blurred), --ink-dim text: >= 4.5:1 with ANY skin colour behind the glass
    in both base skins, blur aside (test/unit/repo_link_test.rb measures it; --mat-fill and --ink-faint fall under). Under the
    waiting widget (15, bottom-right), the agents drawer (20), the search overlay (30) and every <dialog> (top layer).
-   Below 640px only the mark shows, in a --repo-link-box square, and below 760px the waiting widget rises above it (waiting.css);
-   hidden in print. */
+   Below 640px only the mark shows, in a --repo-link-box square, at the END OF THE PAGE instead of the screen's corner (it
+   scrolls with the page: fixed, it covered a figure or the start of a name wherever a phone's page was scrolled to);
+   from 641px to 760px the waiting widget rises above it (waiting.css); hidden in print. */
 .repo-link {
   position: fixed;
   left: max(var(--repo-link-gutter), env(safe-area-inset-left));
@@ -654,9 +664,17 @@ form.note textarea {
 .repo-link svg {
   flex: none;
 }
-/* narrow screens: the mark alone (its aria-label keeps the name), so it stays clear of the waiting widget's plate */
+/* a phone: the mark alone (its aria-label keeps the name), in the bottom-left corner of the PAGE — the body is at
+   least one screen tall, so on a short page that is the screen's corner, as it always was; on a long one it is the
+   page's end, inside the room every page keeps there (the SPA: waiting.css .wrap's clearance; a server page: .wrap's
+   bottom padding), never over a row */
 @media (max-width: 640px) {
+  body {
+    position: relative;
+    min-height: 100svh;
+  }
   .repo-link {
+    position: absolute;
     justify-content: center;
     width: var(--repo-link-box);
     height: var(--repo-link-box);
