@@ -16,6 +16,8 @@ export const ko: Translation<typeof en, "ko"> = {
   "today.tracked": "추적 중",
   "today.scan": "스캔",
   "today.scanFailed": "스캔 실패: {error}",
+  "today.errorAll": "모두 보기",
+  "today.errorLess": "접기",
   "today.liveFailing": "실시간 업데이트 실패: {error} · 마지막으로 성공한 조회 {when} 기준 수치입니다",
   "today.liveNever": "— 없음",
   "today.head.today": "오늘",

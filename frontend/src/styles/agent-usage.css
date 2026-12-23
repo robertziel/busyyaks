@@ -26,6 +26,14 @@
   margin: -8px 0 14px;
   font-size: 13px;
 }
+/* no figures yet: "—", over the line's own sentence kept out of sight (AgentUsage.tsx) — the line is as tall as it
+   will be (two or three lines on a phone), and the controls under it do not move when the figures land */
+.us-meta-none {
+  position: absolute;
+}
+.us-meta-room {
+  visibility: hidden;
+}
 .us .card h2 {
   margin: 0 0 10px;
 }
@@ -1002,10 +1010,12 @@ th[aria-sort="descending"] .us-sortbtn {
     align-items: center;
     gap: 1px 8px;
   }
-  /* the hit areas reach out of their cells: nothing clips them (the texts cut themselves) */
+  /* the hit areas reach out of their cells: nothing clips them (the texts cut themselves) — the session's line too:
+     it cut its copy button's 44px box to its own 20px, and its name cuts itself (.us-sess-name) */
   .us-feed th.us-type,
   .us-feed td.us-project,
-  .us-feed .us-project .us-cardline {
+  .us-feed .us-project .us-cardline,
+  .us-feed .us-type .us-sess {
     overflow: visible;
   }
   .us-feed .us-project .us-cardline {

@@ -32,6 +32,7 @@ Rules pinned by a test of their own (read the test before you argue with it):
 | no busyyaks rule in a file a CLI loads by itself; nothing registered user-wide | `test/unit/no_global_skill_test.rb` (+ `test/support/auto_loaded.rb`) |
 | the compose services, their mounts and users | `test/unit/compose_test.rb` |
 | a page stylesheet uses skin tokens only | `frontend/src/lib/*Css.test.ts` |
+| no stylesheet tests `:hover` / `:active` on every element where a finger can touch the screen | `frontend/src/lib/tapTargetCss.test.ts` |
 | no untranslated text in a `.tsx` | `frontend/src/i18n/catalogues.test.ts` (the scan: `frontend/src/vendor/agents_kanban/lib/i18nScan.ts`) |
 
 There are no design documents. The why lives in commit bodies, PR descriptions and `CHANGELOG.md`.

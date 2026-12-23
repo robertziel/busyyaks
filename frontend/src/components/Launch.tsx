@@ -90,10 +90,13 @@ export function Launch({ slug, launches, launcherError, compact = false }: Props
     [launches, launcherError],
   );
   const api = useMemo(() => busyyaksLaunchApi(data), [data]);
+  // the page holds the launches already: drawn in the first render, so a row never grows when the bar's data "arrives"
+  const initial = useMemo(() => launchesFor(data, slug), [data, slug]);
   return (
     <LaunchBar
       api={api}
       slug={slug}
+      initial={initial}
       refreshEvery={0}
       compact={compact}
       className="launchpair"

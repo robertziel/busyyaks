@@ -17,6 +17,8 @@ export const en = {
   "today.tracked": "tracked",
   "today.scan": "scan",
   "today.scanFailed": "scan failed: {error}",
+  "today.errorAll": "Show all",
+  "today.errorLess": "Show less",
   "today.liveFailing": "live updates failing: {error} · figures as of the last good poll {when}",
   "today.liveNever": "— never",
   "today.head.today": "Today",

@@ -721,4 +721,5 @@ INSERT INTO schema_migrations (filename) VALUES
 ('20261231907000_acknowledge_wait.rb'),
 ('20261231908000_agents_kanban_ci_required.rb'),
 ('20261231929000_agent_usage.rb'),
-('20261231937000_approve_when_green.rb');
+('20261231937000_approve_when_green.rb'),
+('20261232063000_appearance_density.rb');

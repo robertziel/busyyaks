@@ -6,6 +6,7 @@ import { GraphTile, StatRow, Tiles } from "../components/GraphTile";
 import { DailyTable, dayTiles, MergedPrs, PrStatusLine } from "../components/DailyStats";
 import { ProjectsTable, useTree } from "../components/ProjectsTable";
 import { ReportCard } from "../components/ReportCard";
+import { LongError } from "../components/LongError";
 import { ErrorState, Loading, RefreshError } from "../components/States";
 import { CommitLog, Head, PendingLine, WeekBars, YearFactList } from "../components/TodayParts";
 import { ago } from "../lib/format";
@@ -180,7 +181,13 @@ export function Today() {
   return (
     <div className="today">
       {error && <RefreshError error={error} retry={reload} />}
-      {scan?.error && <p className="err">{t("today.scanFailed", { error: scan.error })}</p>}
+      {scan?.error && (
+        <LongError
+          text={t("today.scanFailed", { error: scan.error })}
+          all={t("today.errorAll")}
+          less={t("today.errorLess")}
+        />
+      )}
       {live.error && (
         <p className="err">
           {t("today.liveFailing", {

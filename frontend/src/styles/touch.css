@@ -1,0 +1,341 @@
+/* busyyaks — a finger's target. Every rule here is under (pointer: coarse): a touch screen only; a mouse keeps each
+   control's exact box. A link or a chip drawn 15–23px tall is as tall as its text, and a finger does not land in that —
+   so each one answers a touch on more than it draws, by the cheapest of three ways that fits it:
+
+   · a box of its own — a control with a face (a fill, an outline) keeps the face and gets an ::after that paints
+     nothing, positioned around it;
+   · padding taken back — a bare link gets padding and the same negative margin: its box grows, nothing moves;
+   · real height — where controls are stacked with no room between them, the row itself grows.
+
+   A touch box takes the free room around its control and stops at the next control's face (the measured gaps are
+   beside each rule), so it never answers for a neighbour. It sets no colour, no border, no shadow: it is not drawn.
+   lib/touchCss.test.ts reads this file for each of these, and holds what every control here draws: a new rule
+   goes into its table with that figure. In both densities — imported after density.css.
+
+   What a tap reaches is the browser's call in the end: Chromium moves a touch onto the best tap target of a 20–32px
+   square around it. These boxes count there — as long as no stylesheet makes every element a target
+   (lib/tapTargetCss.test.ts), which is what once sent a tap beside a control to the plain box next to it. */
+
+@media (pointer: coarse) {
+  /* ── Today ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+  /* the week's repos: rows stacked with no gap, 22px each → 28px */
+  .td-week a {
+    padding-block: 3px;
+  }
+  /* the pending chips: 19px, 4px between their rows → 25px, 6px between rows, and the 3px on each side of one */
+  .td-chips {
+    row-gap: 6px;
+  }
+  .td-chip,
+  .td-more,
+  .td-rest {
+    position: relative;
+    padding-block: 3px;
+  }
+  .td-chip::after,
+  .td-more::after,
+  .td-rest::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  /* a section head's link and its Hide / Show: 18px in a head with 20px free under it and a section's gap above */
+  .td-h-r > a,
+  .td-toggle {
+    position: relative;
+  }
+  .td-h-r > a::after,
+  .td-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
+  }
+  /* a merged PR's number is as wide as its digits — "#12" 21px, "#1" 14px: 6 of the 8px on each side of it, in
+     both of the list's layouts (today.css: the row's columns are 8px apart on one line and on two) */
+  .today .merged-prs .mpr-n {
+    padding-inline: 6px;
+    margin-inline: -6px;
+  }
+
+  /* ── the agents panel ──────────────────────────────────────────────────────────────────────────────────────── */
+  /* the filter chips: 22px, 4px between their rows → 8px between rows, and the 4px on each side of one */
+  .ag-filter {
+    row-gap: 8px;
+  }
+  .ag-filter .chip {
+    position: relative;
+  }
+  .ag-filter .chip::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+  /* a group's project: 17px in a head 28px tall */
+  .ag-gl > .pname {
+    padding-block: 5px;
+    margin-block: -5px;
+  }
+  /* an open row's cards: stacked 2px apart, 23px each → 29px */
+  .ag-cardlinks .ag-card {
+    padding-block: 6px;
+  }
+  /* its review line: both links as tall as the line (6px of padding on each side of them) */
+  .ag-rev > a {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+  /* its attach command and its links: 17–21px → 26–29px. The line's own links only — the iTerm chip holds a pill of
+     that class too (Copy.tsx), and the chip's padding is that one's */
+  .ag-links .copychip {
+    padding-block: 4px;
+  }
+  .ag-links > .termlink {
+    padding-block: 5px;
+  }
+
+  /* ── a project's lanes ─────────────────────────────────────────────────────────────────────────────────────── */
+  /* a quiet session's pill is 28px tall: its name (18px) and its ⋯ (24 × 22px) answer for all of that height */
+  .lane-quiet .lane-main {
+    padding-block: 5px;
+    margin-block: -5px;
+  }
+  .lane-quiet .lane-kebab {
+    position: relative;
+  }
+  .lane-quiet .lane-kebab::after {
+    content: "";
+    position: absolute;
+    inset: -3px -2px;
+  }
+
+  /* ── tables and lists of links ─────────────────────────────────────────────────────────────────────────────── */
+  /* the boards table: a 16px link on rows 25px apart at the least (the compact density's, from 721px up) → 24px
+     (a link in a line: its padding moves nothing); a phone's rows are 34px apart — below. A name is as wide as it is
+     long, a two-letter one 15px: 5px on each side, of its cell's own padding and of the space after it */
+  table.kb-boards td > a {
+    padding-block: 4px;
+    padding-inline: 5px;
+    margin-inline: -5px;
+  }
+  /* the MCP activity table: a tool's name, 20px on rows 58px apart; a head's sort button, 18px in a head 33px tall */
+  .mc-tool {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+  .mc-sort {
+    padding-block: 4px;
+    margin-block: -4px;
+  }
+  /* the install page's rotate / clear boxes: the label is the target — a 13px box and its word, 20px → 26px */
+  .inst-secret label {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+  /* the usage table: a session's copy chip, 20px, cut by its line (overflow) — the line's own box grows with it.
+     Where the feed is a table only: in a column up to 860px wide the feed gives the chip a 44px box of its own
+     (agent-usage.css), and this rule's margins would undo that box's — every row 24px taller */
+  @container (min-width: 861px) {
+    .us-type > .us-l2,
+    .us-type > .us-l2 > .copychip {
+      padding-block: 4px;
+      margin-block: -4px;
+    }
+    /* … and the chip is its glyph, 13px wide: a box of its own, 6px on each side — of the gap to the name before
+       it, and of the 8px to the card's link after it (the cell's padding). Its line cuts that box too, so the line
+       grows sideways by the same */
+    .us-type > .us-l2 {
+      padding-inline: 6px;
+      margin-inline: -6px;
+    }
+    .us-type > .us-l2 > .copychip {
+      position: relative;
+    }
+    .us-type > .us-l2 > .copychip::after {
+      content: "";
+      position: absolute;
+      inset: 0 -6px;
+    }
+    /* a row's card, 18px, is cut twice — by its line and by the text box inside its link (Feed.tsx): both grow by
+       the same 3px, into the 7px around the cell's two lines, and the link is all of that (padding on the link
+       itself would be around nothing: its own box is its text box's). The project's name over it is a text */
+    .us-project > .us-cardline,
+    .us-project > .us-cardline .us-clip {
+      padding-block: 3px;
+      margin-block: -3px;
+    }
+    /* a group's name, 20px on rows 35px apart (it cuts itself: no box of its own), and a head's sort button, 18px */
+    .us-groups .us-key {
+      padding-block: 3px;
+      margin-block: -3px;
+    }
+    .us-sortbtn {
+      padding-block: 4px;
+      margin-block: -4px;
+    }
+  }
+  /* agent rules: the order's files, 15px on lines 18px apart → lines 28px apart */
+  .ar-order li {
+    padding-block: 5px;
+  }
+  .ar-order li > a {
+    padding-block: 6px;
+  }
+  /* and a file's fold, 20px on one line of a head 66px tall */
+  .rc-toggle {
+    padding-block: 4px;
+    margin-block: -4px;
+  }
+  /* a project's commits: the subject, 16px in a row 61px tall (a link in a line: its padding moves nothing, and
+     stays inside the 3px over the line under it) */
+  .c-subject > a {
+    padding-block: 4px;
+  }
+
+  /* ── single links ──────────────────────────────────────────────────────────────────────────────────────────── */
+  /* a report's way back: 19px beside buttons */
+  .report-bar .crumb {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+  /* Today's report: its title, 17px on a line of its own */
+  .report-head-main h3 > a {
+    padding-block: 4px;
+  }
+  /* dictation: the history's fold, 19px, 8px above what it opens */
+  .dic-history > summary {
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+}
+
+/* under the width density.css sets tables tighter from: every table row is 33px apart or more */
+@media (pointer: coarse) and (max-width: 720px) {
+  table.kb-boards td > a {
+    padding-block: 7px;
+  }
+}
+
+/* the Projects tree as cards (projects.css: from 900px down; as a table: the block after this one). A card is three
+   lines — the name, the figures, the launch controls — with 8px of padding around them */
+@media (pointer: coarse) and (max-width: 900px) {
+  /* the launch controls, drawn 24px → 40px: the 8px above them (the row's gap and their cell's padding) and the
+     card's 8px below */
+  table.tree .ak-launch .btn,
+  table.tree .ak-launch-menu-wrap > .btn {
+    position: relative;
+  }
+  table.tree .ak-launch .btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+  /* a launcher's menu arrow is 22px wide: the 4px between two launchers is its too */
+  table.tree .ak-launch-menu-wrap > .btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px -8px 0;
+  }
+  /* three launch controls or more take a second line, 4px under the first: 16px, so each line keeps its own 8px */
+  table.tree .ak-launchbar {
+    row-gap: 16px;
+  }
+  /* the name, 18px: the card's 8px above it and the 4px gap under it. Its cell cuts a long name (overflow), and it
+     would cut the link's box with it — so the cell's own box grows by the same padding, taken back the same way */
+  table.tree tr.repo td.name {
+    padding-block: 8px 4px;
+    margin-block: -8px -4px;
+  }
+  table.tree td.name .pname {
+    padding-block: 8px 4px;
+    margin-block: -8px -4px;
+  }
+  /* the sessions badge, 28 × 18px, a link to the terminal: 24px tall, and 4px around it */
+  table.tree td.tmux a.badge {
+    position: relative;
+    padding-block: 3px;
+  }
+  table.tree td.tmux a.badge::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/* the Projects tree as a table (above that width): rows 31–33px apart, a control 18–24px in them — each one's box
+   stays inside its own row, so two rows' boxes never meet */
+@media (pointer: coarse) and (min-width: 901px) {
+  /* the name, 18px → 26px */
+  table.tree td.name .pname {
+    padding-block: 4px;
+    margin-block: -4px;
+  }
+  /* the launch controls, drawn 23–24px → 29–30px; a launcher's menu arrow is 22px wide: the 4px between two
+     launchers is its too */
+  table.tree .ak-launch .btn,
+  table.tree .ak-launch-menu-wrap > .btn,
+  table.tree td.tmux a.badge {
+    position: relative;
+  }
+  table.tree .ak-launch .btn::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  table.tree .ak-launch-menu-wrap > .btn::after {
+    content: "";
+    position: absolute;
+    inset: -3px -4px -3px 0;
+  }
+  /* the sessions badge, 28 × 18px → 36 × 26px */
+  table.tree td.tmux a.badge::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/* Today's lists as one line a row (today.css: above 600px): rows 24–31px apart, a link 16–18px in them → 24px, so
+   two rows' links never meet */
+@media (pointer: coarse) and (min-width: 601px) {
+  .td-log .td-log-repo,
+  .today .merged-prs .mpr-repo,
+  .today .merged-prs .mpr-n {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+  /* the subject is cut by its own box (overflow), and its link with it: the box grows by what the link needs */
+  .td-log .td-log-s {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+  .td-log .td-log-s > a {
+    padding-block: 4px;
+  }
+}
+
+/* a phone's Today (today.css: its lists are two lines a row from 600px down). The commit log — age, repo and sha,
+   then the subject: the row keeps 2px of padding and its two lines carry the room. The sha chips are full size on a
+   touch screen (today.css), the repo takes its line's height, the subject's line is 28px and its link all of it */
+@media (pointer: coarse) and (max-width: 600px) {
+  .td-log li {
+    padding-block: 2px;
+  }
+  .td-log .td-log-repo {
+    padding-block: 5px 3px;
+    margin-block: -5px -3px;
+  }
+  .td-log .td-log-s {
+    padding-block: 4px;
+  }
+  .td-log .td-log-s > a {
+    padding-block: 6px;
+  }
+  /* merged PRs, two lines as well: the repo and the number, 18px on the first — up through the row's padding, down
+     into the title's line (a text, not a control; they are positioned, so they are above it) */
+  .today .merged-prs .mpr-repo,
+  .today .merged-prs .mpr-n {
+    position: relative;
+    padding-block: 2px 8px;
+    margin-block: -2px -8px;
+  }
+}

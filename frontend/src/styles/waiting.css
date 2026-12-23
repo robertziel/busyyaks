@@ -41,12 +41,13 @@
 .wrap {
   padding-bottom: calc(var(--ww-clear) + var(--ww-raise) + env(safe-area-inset-bottom));
 }
-/* the repo label (card #505, app.css .repo-link: fixed bottom-left, 90 px wide with its text at 12 px from the edge,
-   a 30 px mark below 640 px) and the plate at its widest (3 segments, 2-digit counts, full avatar stacks: 596 px
-   measured at 700 and 1280) meet when 12 + 90 + 12 + plate + 16 > the viewport: 726 px today; 760 px leaves 630 px
-   for it (3-digit counts). Below that the plate rises by the label's box + one gutter (--repo-link-clear) and the
-   page clears the extra height. */
-@media (max-width: 760px) {
+/* the repo label (card #505, app.css .repo-link: fixed bottom-left, 90 px wide with its text at 12 px from the edge)
+   and the plate at its widest (3 segments, 2-digit counts, full avatar stacks: 596 px measured at 700 and 1280) meet
+   when 12 + 90 + 12 + plate + 16 > the viewport: 726 px today; 760 px leaves 630 px for it (3-digit counts). Below
+   that the plate rises by the label's box + one gutter (--repo-link-clear) and the page clears the extra height —
+   down to 641 px: on a phone the label is no longer fixed (app.css: the mark at the page's end), so the widget
+   keeps its place and the page its plain clearance. */
+@media (min-width: 641px) and (max-width: 760px) {
   :root {
     --ww-raise: var(--repo-link-clear);
   }

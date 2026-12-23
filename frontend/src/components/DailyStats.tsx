@@ -39,8 +39,9 @@ export function DailyTable({ days, today }: { days: DayStats[]; today: string })
       <thead>
         <tr>
           <th>{t("daily.day")}</th>
-          <th>{t("daily.commits")}</th>
-          <th className="n" />
+          {/* over the bar and its count: a head of the bar's column alone gave that column the word's width, and
+              the table 16px more than half a row has at 820px */}
+          <th colSpan={2}>{t("daily.commits")}</th>
           <th className="n">{t("daily.mine")}</th>
           <th className="n">{t("daily.repos")}</th>
           <th className="n" title={t("daily.prsTitle")}>
@@ -158,10 +159,20 @@ export function dayTiles(days: DayStats[], today: string, stats: TodayData["stat
     value: value ?? null,
     series: asc.map((d) => d[k]),
     title: asc.map((d) => `${dayShort(d.day, today)} ${num(d[k])}`).join(" · "),
+    // two pairs, each in a box of its own: a narrow tile of the compact density sets them under each other
+    // (density.css), and the dot between them is then not drawn
     note: (
       <>
-        <span className="k">{t("daily.yest")}</span> {num(y?.[k])} <span className="k">· {sum}</span>{" "}
-        {k === "repos" ? stats.active7 : num(total(days, k))}
+        <span className="t-pair">
+          <span className="k">{t("daily.yest")}</span> {num(y?.[k])}
+        </span>{" "}
+        <span className="t-pair">
+          <span className="k">
+            <span className="t-dot">{"· "}</span>
+            {sum}
+          </span>{" "}
+          {k === "repos" ? stats.active7 : num(total(days, k))}
+        </span>
       </>
     ),
   });

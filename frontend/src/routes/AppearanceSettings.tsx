@@ -248,6 +248,21 @@ export function AppearanceSettings() {
             </button>
           ))}
         </div>
+        <h2 id="ap-density-h">{t("appearance.density")}</h2>
+        <div className="seg ap-seg" role="radiogroup" aria-labelledby="ap-density-h">
+          {data.densities.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={doc.density === d}
+              className={doc.density === d ? "on" : undefined}
+              onClick={() => void save("font", { density: d })}
+            >
+              {t(`appearance.density.${d}` as "appearance.density.comfortable")}
+            </button>
+          ))}
+        </div>
         {said("font")}
       </section>
 

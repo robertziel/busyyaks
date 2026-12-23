@@ -119,8 +119,10 @@ export function Layout() {
       <header className="top" ref={top}>
         <div className="in">
           <Link className="brand" to="/" aria-label={t("brand")}>
-            <img className="logo-light" src="/static/logo-light-animated.svg" alt="" />
-            <img className="logo-dark" src="/static/logo-dark-animated.svg" alt="" />
+            {/* width and height = the artwork's (test/unit/logo_test.rb): the header keeps the logo's room before
+                the image is in, so nothing beside it moves when it arrives */}
+            <img className="logo-light" src="/static/logo-light-animated.svg" alt="" width={791} height={230} />
+            <img className="logo-dark" src="/static/logo-dark-animated.svg" alt="" width={791} height={230} />
           </Link>
           <NavBar />
           <Search />

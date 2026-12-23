@@ -10,10 +10,11 @@ Every skin of the dashboard is a file — `<key>.yml`, or a folder `<key>/` hold
 | busyyaks | `skins/` of this checkout | `light`, `dark` (the bases), `matrix`, `aurora`; updated with the code |
 | deployment | `./custom/skins/` (git-ignored; compose mounts `./custom` read-only into web, `SKINS_LOCAL_DIR`) | your own; a skin there with a busyyaks key stands in for it; may be absent |
 
-Which skin every page shows — and the font, text size and wallpaper over it — is the deployment's **Appearance**
-(Settings → Appearance, the cog's Skin switch, `bin/appearance-settings`): one database revision every browser and
-device shares. A new or edited file in either place applies at the next page, no restart. A file that does not load
-keeps the last good skins and is shown on the Appearance page with its reason; at boot it stops the services.
+Which skin every page shows — and the font, text size, density and wallpaper over it — is the deployment's
+**Appearance** (Settings → Appearance, the cog's Skin switch, `bin/appearance-settings`): one database revision every
+browser and device shares; the density (Comfortable / Compact) is set there only, never by a skin file. A new or edited
+file in either place applies at the next page, no restart. A file that does not load keeps the last good skins and is
+shown on the Appearance page with its reason; at boot it stops the services.
 
 ```yaml
 label: Ocean          # shown in the cog and on Appearance, 1-40 characters

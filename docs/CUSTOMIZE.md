@@ -5,7 +5,7 @@ in full: [`skins/README.md`](../skins/README.md).
 
 | you want | where | applies to |
 |---|---|---|
-| another skin, font, text size, wallpaper | **Settings → Appearance** (the header's cog → Appearance), the cog's Skin switch, `⌘K` → "Skin: …", `Alt+Shift+T` / `Alt+Shift+W` | every browser and device (saved in the database) |
+| another skin, font, text size, density, wallpaper | **Settings → Appearance** (the header's cog → Appearance), the cog's Skin switch, `⌘K` → "Skin: …", `Alt+Shift+T` / `Alt+Shift+W` | every browser and device (saved in the database) |
 | a skin of your own | a file in `./custom/skins/` of the checkout | the deployment, no restart |
 | another order, width or fewer sections on Today | the header's **Customize** switch (`Alt+Shift+C`) | every browser and device (saved in the database) |
 | your own CSS | `./custom/styles/*.css` of the checkout | the deployment, every page, no restart |
@@ -17,6 +17,8 @@ A new deployment shows **Aurora** (dark, frosted glass, a wallpaper). Settings �
 preview card: click one and every page changes at once. Under it:
 
 - **Font** and **Text size**: the skin's own, or one of System · Inter · Mono · Serif and Small · Medium · Large.
+- **Density**: Comfortable (each skin as it is) or Compact — over any skin: flat hairline panels, lower table rows, a
+  shorter header (two rows instead of four on a phone), so more rows fit a screen. A skin file does not set it.
 - **Wallpaper**: a folder skin's images (Aurora ships two); **Next** steps through them, **None** turns it off.
 - **Saved, but gone** (only when there is one): a skin, wallpaper, font or text size the saved appearance names and no
   skin has any more (its file was removed). Each is said on every page in a red banner and kept as it is — every other
@@ -118,7 +120,7 @@ yours under `custom/skins/` too), each drawn small from its colours, corners and
 | **Done**, the switch, leaving the page | saves the skin as an Appearance revision (§ 1: every browser and device), beside the layout revision |
 | **Cancel**, `Esc` | puts the skin shown before back |
 
-**Reset** leaves the skin as it is. The font, text size and wallpapers stay on Settings → Appearance.
+**Reset** leaves the skin as it is. The font, text size, density and wallpapers stay on Settings → Appearance.
 
 On Today every section also becomes a tile:
 
@@ -176,6 +178,9 @@ Reload a page: it applies — no restart, no build (files are looked at once a s
 - Refused, with the file named on Settings → Appearance (the last good CSS stays; at boot a refused file stops web):
   a link, a folder, another extension, a file over the size, text holding `</style`.
 - The sign-in page carries it too. Class names are busyyaks's internals: an update may rename one.
+- Never test `:hover` or `:active` on every element (`*:hover`, `:not(.x):hover`, a bare `:hover`) where a finger can
+  touch the screen: a touch browser then takes every element for a tap target, and a tap beside a button lands on the
+  box next to it. Name the element (`.card:hover`), or keep the rule under `@media not all and (any-pointer: coarse)`.
 
 ## 5. From a shell
 
@@ -184,7 +189,7 @@ against the skins of the moment; an import equal to the current revision writes 
 
 ```bash
 docker compose exec -T web bin/appearance-settings show
-printf 'skin: ocean\nfont: null\ntext: large\nbackgrounds: { ocean: none }\n' \
+printf 'skin: ocean\nfont: null\ntext: large\ndensity: compact\nbackgrounds: { ocean: none }\n' \
   | docker compose exec -T web bin/appearance-settings import
 ```
 

@@ -29,6 +29,7 @@ import {
   METRICS,
   ORDERS,
   listState,
+  META_ROOM,
   nextLimit,
   heldFeed,
   heldSummary,
@@ -58,6 +59,7 @@ export function AgentUsage() {
   // the figures stay on screen while another metric's ranking loads (state adjusted while rendering)
   const figures = summaryScope(f);
   const [last, setLast] = useState<{ scope: string; summary: Summary } | null>(null);
+  const [drawn, setDrawn] = useState(false); // the first figures were in or refused once
   if (summary.data && last?.summary !== summary.data) setLast({ scope: figures, summary: summary.data });
   const answer = heldSummary(summary.data, !!summary.error, last, figures);
   const held = !!answer && !summary.data;
@@ -84,8 +86,31 @@ export function AgentUsage() {
   const read = readView(s?.read);
   const readOkAt = read.state === "never" ? null : read.okAt;
   const agoText = (ts: number) => t("common.ago", { ago: ago(ts, Math.max(Math.floor(nowMs / 1000), ts)) });
+  // the line under the title: the window, the history kept, the first record, the last read
+  const metaLine = (about: Pick<Summary, "retention_days" | "first_at">, okAt: number | null) =>
+    [
+      f.from
+        ? t("usage.metaRange", { from: f.from, to: f.to, n: about.retention_days })
+        : t("usage.meta", { window: windowLabel(f.hours), n: about.retention_days }),
+      about.first_at === null ? null : t("usage.firstRecord", { date: dayOf(about.first_at) }),
+      okAt === null ? t("usage.readNever") : t("usage.readAgo", { when: agoText(okAt) }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  // … and its room while no figures are in: the same sentence over the last answer's values (another window's or
+  // filter's — the same lengths), or over stand-ins before the first one. It is never drawn: it keeps the line as tall
+  // as it will be, so the controls under it stay where they are when the figures land.
+  const before = last && readView(last.summary.read);
+  const metaRoom = last
+    ? metaLine(last.summary, !before || before.state === "never" ? null : before.okAt)
+    : metaLine(META_ROOM, Math.floor(nowMs / 1000) - META_ROOM.read_ago_s);
   const more = feed ? listState(feed.entries.length, feed.total, limit) : "all";
   const none = s && s.groups.length === 0;
+  // The page is drawn top-down, never pushed down: the feed waits for the figures above it (in, or refused) — on the
+  // first load and after a change of the filters alike — and the filters, whose choices come with the figures, wait
+  // for the first ones only (they stay while later ones load).
+  const settled = !!s || !summary.loading;
+  if (settled && !drawn) setDrawn(true);
   const oneProject = f.project !== "";
   const sessionName =
     feed?.entries.find((e) => e.session_id === f.session)?.session ??
@@ -134,17 +159,16 @@ export function AgentUsage() {
         </ExportMenu>
       </div>
       <p className="muted us-meta mono">
-        {s
-          ? [
-              f.from
-                ? t("usage.metaRange", { from: f.from, to: f.to, n: s.retention_days })
-                : t("usage.meta", { window: windowLabel(f.hours), n: s.retention_days }),
-              s.first_at === null ? null : t("usage.firstRecord", { date: dayOf(s.first_at) }),
-              readOkAt === null ? t("usage.readNever") : t("usage.readAgo", { when: agoText(readOkAt) }),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : "—"}
+        {s ? (
+          metaLine(s, readOkAt)
+        ) : (
+          <>
+            <span className="us-meta-none">—</span>
+            <span className="us-meta-room" aria-hidden="true">
+              {metaRoom}
+            </span>
+          </>
+        )}
       </p>
       {read.state === "failed" && (
         <div className="flash bad us-readfail" role="alert">
@@ -176,7 +200,7 @@ export function AgentUsage() {
         <ErrorState error={down} what={t("usage.what")} retry={() => Promise.all([summary.reload(), list.reload()])} />
       ) : (
         <>
-          <FilterBar f={f} s={s} sessionName={sessionName} onChange={change} />
+          {(drawn || settled) && <FilterBar f={f} s={s} sessionName={sessionName} onChange={change} />}
           {summary.loading && !s && <Loading what={t("usage.what")} inline />}
           {!s && summary.error && <ErrorState error={summary.error} what={t("usage.what")} retry={summary.reload} />}
           {s && summary.error && <RefreshError error={summary.error} retry={summary.reload} />}
@@ -225,7 +249,7 @@ export function AgentUsage() {
             )
           )}
 
-          {!(none && feedEmpty) && (
+          {settled && !(none && feedEmpty) && (
             <section className="card us-card" aria-labelledby="us-feed-h">
               <h2 id="us-feed-h">{t("usage.feedHeading")}</h2>
               <Segmented value={f.order} label={t("usage.order")}>

@@ -17,8 +17,9 @@ class ScrollbarsTest < Minitest::Test
 
   def test_app_css_styles_every_scroller_from_the_skin
     assert_match(/^\* \{\s*scrollbar-width: thin;\s*scrollbar-color: var\(--scroll-thumb\) transparent;\s*\}/, CSS)
-    active = /^:where\(:not\(:root\):hover, :not\(:root\):focus-within\) \{\s*/
-    assert_match(/#{active}scrollbar-color: var\(--scroll-thumb-hover\) transparent;\s*\}/, CSS)
+    stronger = /scrollbar-color: var\(--scroll-thumb-hover\) transparent;\s*\}/
+    assert_match(/^:where\(:not\(:root\):focus-within\) \{\s*#{stronger}/, CSS)
+    assert_match(/^@media not all and \(any-pointer: coarse\) \{\s*:where\(:not\(:root\):hover\) \{\s*#{stronger}\s*\}/, CSS)
     root = CSS[/^:root \{\s*--scroll-thumb:.*?^\}/m]
     refute_nil root
     assert_includes root, "--scroll-thumb: color-mix(in srgb, var(--ink-faint) 70%, transparent);"
@@ -42,6 +43,14 @@ class ScrollbarsTest < Minitest::Test
         end
       end
     end
+  end
+
+  # the stronger thumb under the pointer tests :hover on every element; on a screen a finger can touch that would make
+  # every element a tap target for Chromium (the comment beside the rule) — so it exists only where no finger can
+  def test_the_pointers_thumb_never_reaches_a_touch_screen
+    outside = CSS.gsub(/^@media not all and \(any-pointer: coarse\) \{.*?^\}/m, "")
+    refute_match(/:not\(:root\):hover/, outside)
+    assert_equal 1, CSS.scan(":not(:root):hover").size
   end
 
   # one place per look: no page stylesheet colours or sizes its own bars, but the scrollers that keep their own

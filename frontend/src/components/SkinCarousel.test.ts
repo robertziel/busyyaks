@@ -28,7 +28,7 @@ const NAV: NavItem[] = ["today", "projects", "reports", "github", "session-board
   hidden: false,
 }));
 const WIRE = { today: [{ id: "stats", size: "full", hidden: false }], nav: NAV };
-const START: AppearanceDoc = { skin: "dark", font: null, text: null, backgrounds: {} };
+const START: AppearanceDoc = { skin: "dark", font: null, text: null, density: "comfortable", backgrounds: {} };
 const view = (key: string, label: string, base: "light" | "dark"): SkinView => ({
   key,
   label,
@@ -50,6 +50,7 @@ const appearance = (revision: number, doc: AppearanceDoc): AppearanceData => ({
   skins: SKINS,
   fonts: { inter: "Inter, sans-serif" },
   texts: { normal: "14px" },
+  densities: ["comfortable", "compact"],
   skins_error: null,
   skins_css: "",
   styles: { files: [], error: null },

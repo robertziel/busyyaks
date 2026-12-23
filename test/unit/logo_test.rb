@@ -38,4 +38,33 @@ class LogoTest < Minitest::Test
     login = File.read(File.join(root, "app/templates/login.html.erb"))
     %w[light dark].each { |s| assert_includes login, %(h.asset("/static/logo-#{s}.svg")) }
   end
+
+  # an <img> without a size has no width until its file is in: the header drew without the logo, then everything
+  # beside it moved (a phone's header grew from 149px to 185px). Each tag carries the artwork's own width and height,
+  # so the page keeps its room from the first paint (the CSS still sets the drawn height; the ratio gives the width)
+  def test_every_logo_tag_reserves_the_artworks_size
+    root = File.expand_path("../..", __dir__)
+    sizes = %w[logo-light.svg logo-dark.svg logo-light-animated.svg logo-dark-animated.svg].to_h do |f|
+      [f, svg(f).match(/\A<svg [^>]*\bwidth="(\d+)" height="(\d+)"/)&.captures]
+    end
+    refute_includes sizes.values, nil
+    erb = /<img class="logo-\w+" src="<%= h\.asset\("\/static\/([\w-]+\.svg)"\) %>"([^>]*)>/
+    jsx = /<img className="logo-\w+" src="\/static\/([\w-]+\.svg)"([^>]*)>/
+    pages = {
+      "app/templates/layout.html.erb" => erb,
+      "app/templates/login.html.erb" => erb,
+      "frontend/src/components/Layout.tsx" => jsx,
+    }
+    pages.each do |file, tag|
+      tags = File.read(File.join(root, file)).scan(tag)
+      assert_equal 2, tags.size, file
+      tags.each do |name, rest|
+        w, h = sizes.fetch(name)
+        assert_match(/\bwidth=(?:"#{w}"|\{#{w}\}) height=(?:"#{h}"|\{#{h}\})/, rest, "#{file}: #{name}")
+      end
+    end
+    css = File.read(File.join(STATIC, "app.css"))
+    assert_match(/^\.brand img \{\s*height: \d+px;\s*width: auto;/, css)
+    assert_match(/^\.signin-logo img \{\s*height: \d+px;\s*width: auto;/, css)
+  end
 end

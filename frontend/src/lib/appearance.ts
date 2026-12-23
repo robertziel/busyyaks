@@ -1,4 +1,4 @@
-// The deployment's Appearance (card #752): which skin every page shows and the font / text size / wallpaper over it — a
+// The deployment's Appearance (card #752): which skin every page shows and the font / text size / density / wallpaper over it — a
 // database revision (Busyyaks::AppearanceSettings) every browser and device shares. public/static/skin.js shows it
 // before first paint (window.busyyaksSkin); a save here posts a new revision based on the one the page shows, then
 // hands the saved one to skin.js. Someone saved in between (409): the newest is read and shown, the error is thrown.
@@ -10,6 +10,7 @@ export type AppearanceDoc = {
   skin: string; // "auto" or a skin's key
   font: string | null; // null = the skin's own
   text: string | null;
+  density: string; // comfortable (each skin as it is) | compact (more rows a screen), over any skin
   backgrounds: Record<string, string>; // skin key → a backgrounds/ file or "none"
 };
 export type SkinStyle = { font: string; radius: string; text: string; glass: boolean };
@@ -28,6 +29,7 @@ export type AppearanceData = {
   skins: SkinView[];
   fonts: Record<string, string>; // name → its CSS font stack
   texts: Record<string, string>; // name → its size (13px …)
+  densities: string[]; // the names a revision's density may be
   skins_error: string | null;
   skins_css: string; // the skins' CSS as every page's <style id="skins-css"> has it (skin.js load())
   // the deployment's own CSS (custom/styles/*.css): the files every page carries, and why the newest did not load

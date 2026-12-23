@@ -5,7 +5,7 @@
 #
 #   docker compose exec -T web bin/appearance-settings show                  # the current revision as YAML
 #   docker compose exec -T web bin/appearance-settings import < file.yml     # a new revision from a YAML mapping
-#                                                                            # {skin, font, text, backgrounds}
+#                                                                            # {skin, font, text, density, backgrounds}
 #
 # Each is checked like a save on the Settings page (what it changes against the skins loaded now). An import equal to
 # the current revision writes nothing and says so. Not YAML → exit 1 naming it (never a backtrace).

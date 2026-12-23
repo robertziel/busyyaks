@@ -26,6 +26,7 @@ class MigrationsTest < Minitest::Test
   BEFORE_PR_LISTS = 20_261_209_492_000 # the last migration before v14 (a card's PRs are a list)
   BEFORE_PR_FLAGS = 20_261_208_467_999 # just before the PR base / merge flags: whatever lands before it stays
   BEFORE_AURORA = 20_261_231_762_999 # just before Aurora became the default Appearance
+  BEFORE_DENSITY = 20_261_232_062_999 # just before an Appearance revision carries `density`
   BEFORE_DETACHED = 20_261_224_280_999 # just before projects.detached_sha
   BEFORE_PROGRESS = 20_261_209_491_999 # just before the progress watch (Schema v13 + projects.branch_tips)
   RUNTIME = 20_261_217_523_000 # the runtime settings (before writer_sync_seconds joined them)
@@ -390,7 +391,7 @@ class MigrationsTest < Minitest::Test
     # 20261231752000 still writes what it shipped: the dark seed, as a literal
     assert_equal({ "skin" => "dark", "font" => nil, "text" => nil, "backgrounds" => {} },
                  JSON.parse(@db[:appearance_settings].order(:id).first[:doc]))
-    migrate
+    migrate(BEFORE_DENSITY)
     rows = @db[:appearance_settings].order(:id).all
     assert_equal ["migration 20261231752000", "migration 20261231763000"], rows.map { _1[:author] }
     assert_equal({ "skin" => "aurora", "font" => nil, "text" => nil, "backgrounds" => {} }, JSON.parse(rows.last[:doc]))
@@ -403,8 +404,44 @@ class MigrationsTest < Minitest::Test
     # someone chose (light): up writes nothing
     @db[:appearance_settings].insert(doc: JSON.generate("skin" => "light", "font" => nil, "text" => nil,
                                                         "backgrounds" => {}), author: "op", created_at: 3)
-    migrate
+    migrate(BEFORE_DENSITY)
     assert_equal ["migration 20261231752000", "op"], @db[:appearance_settings].order(:id).select_map(:author)
+  end
+
+  # Appearance gains density: the newest revision of before gets a successor that is the same document with
+  # density: comfortable (what it showed); the rollback removes it, refused once someone saved after it
+  def test_the_newest_appearance_gets_a_comfortable_successor_and_the_rollback_removes_it
+    migrate(BEFORE_DENSITY)
+    @db[:appearance_settings].insert(doc: JSON.generate("skin" => "light", "font" => "mono", "text" => nil,
+                                                        "backgrounds" => { "aurora" => "none" }),
+                                     author: "op", created_at: 2)
+    before = @db[:appearance_settings].order(:id).select_map(:doc)
+    migrate
+    rows = @db[:appearance_settings].order(:id).all
+    assert_equal "migration 20261232063000", rows.last[:author]
+    assert_equal({ "skin" => "light", "font" => "mono", "text" => nil, "backgrounds" => { "aurora" => "none" },
+                   "density" => "comfortable", }, JSON.parse(rows.last[:doc]))
+    assert_equal before, rows[0..-2].map { _1[:doc] } # every earlier revision is as it was written
+    later = @db[:appearance_settings].insert(doc: rows.last[:doc], author: "op", created_at: 3)
+    e = assert_raises(StandardError) { migrate(BEFORE_DENSITY) }
+    assert_match(/rollback refused: 1 appearance revision\(s\) saved after migration 20261232063000/, e.message)
+    @db[:appearance_settings].where(id: later).delete
+    migrate(BEFORE_DENSITY)
+    assert_equal before, @db[:appearance_settings].order(:id).select_map(:doc)
+  end
+
+  # … and a newest revision that already names its density keeps it: no successor (it would put comfortable over a
+  # chosen compact), and the rollback finds nothing of the migration's to remove
+  def test_an_appearance_that_names_its_density_gets_no_successor
+    migrate(BEFORE_DENSITY)
+    @db[:appearance_settings].insert(doc: JSON.generate("skin" => "light", "font" => nil, "text" => nil,
+                                                        "density" => "compact", "backgrounds" => {}),
+                                     author: "op", created_at: 2)
+    before = @db[:appearance_settings].order(:id).select_map(%i[doc author])
+    migrate
+    assert_equal before, @db[:appearance_settings].order(:id).select_map(%i[doc author])
+    migrate(BEFORE_DENSITY)
+    assert_equal before, @db[:appearance_settings].order(:id).select_map(%i[doc author])
   end
 
   # engine v20 — a comment's run metrics; the rollback drops the column (re-read from the transcripts)

@@ -51,6 +51,10 @@ module Busyyaks
       "round" => [26, 18, 14, 12, 9],
     }.freeze
     TEXTS = { "small" => "13px", "medium" => "14px", "large" => "15px" }.freeze
+    # how tightly every page is set (the Appearance's `density`, over any skin: a skin file does not set it):
+    # comfortable = each skin as it is; compact = flat hairline panels, lower rows and a shorter header, so more rows
+    # fit a screen (skin.js puts it on <html data-density>, frontend/src/styles/density.css is its rules)
+    DENSITIES = %w[comfortable compact].freeze
     GLASS = { true => "blur(20px) saturate(180%)", false => "none" }.freeze
     STYLE = { "font" => FONTS.keys, "radius" => RADII.keys, "text" => TEXTS.keys, "glass" => GLASS.keys }.freeze
     BASES = %w[light dark].freeze
@@ -329,8 +333,9 @@ module Busyyaks
     # what skin.js reads from <meta name="skins">: [{key, label, base, backgrounds}] (the page escapes it)
     def meta(skins) = JSON.generate(skins.map { view(skins, _1).slice("key", "label", "base", "backgrounds") })
 
-    # the Appearance overrides' CSS values (skin.js sets them on <html>): {fonts: {name => stack}, texts: {name => px}}
-    def overrides = { "fonts" => FONTS, "texts" => TEXTS }
+    # the Appearance overrides' CSS values (skin.js sets them on <html>): {fonts: {name => stack}, texts: {name => px},
+    # densities: [name]}
+    def overrides = { "fonts" => FONTS, "texts" => TEXTS, "densities" => DENSITIES }
 
     # the file a background URL names, or nil: only a listed file of a loaded skin, and — checked again as it is served
     # (the files may have changed since they were listed) — still a regular file, no link on the way, within the cap

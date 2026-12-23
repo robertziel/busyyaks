@@ -19,13 +19,20 @@ const view = (key: string, label: string, source: SkinView["source"] = "busyyaks
   backgrounds: [],
 });
 const SKINS = [view("light", "Light"), view("dark", "Dark"), view("reef", "Reef", "deployment")];
-const DOC: AppearanceDoc = { skin: "light", font: null, text: null, backgrounds: { ocean: "2-dusk.png" } };
+const DOC: AppearanceDoc = {
+  skin: "light",
+  font: null,
+  text: null,
+  density: "comfortable",
+  backgrounds: { ocean: "2-dusk.png" },
+};
 const data = (doc: AppearanceDoc, id = 4): AppearanceData => ({
   revision: { id, author: "op", at: 1 },
   doc,
   skins: SKINS,
   fonts: { system: "system-ui" },
   texts: { medium: "14px" },
+  densities: ["comfortable", "compact"],
   skins_error: null,
   skins_css: ':root[data-skin-key="reef"] { --bg: #123; }',
   styles: { files: [], error: null },
@@ -116,6 +123,27 @@ describe("AppearanceSettings", () => {
     expect(posted).toEqual([{ base: 4, doc: after }]);
     expect(shown).toEqual({ revision: 5, doc: after });
     expect(stale.querySelector(".ap-status")?.textContent).toBe("Saved · revision 5");
+  });
+
+  it("Density lists the server's names, marks the saved one and saves the other as a revision", async () => {
+    await mount();
+    const group = host.querySelector<HTMLElement>('[role=radiogroup][aria-labelledby="ap-density-h"]')!;
+    const options = [...group.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    expect(options.map((o) => [o.textContent, o.getAttribute("aria-checked")])).toEqual([
+      ["Comfortable", "true"],
+      ["Compact", "false"],
+    ]);
+    const after = { ...DOC, density: "compact" };
+    answers.push({ status: 200, body: data(after, 5) });
+    await act(async () => {
+      options[1]!.click();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(posted).toEqual([{ base: 4, doc: after }]);
+    expect(shown).toEqual({ revision: 5, doc: after });
+    // said in the section the choice was made in (the shown choice follows skin.js's event: lib/skin.test.ts)
+    expect(group.parentElement!.querySelector(".ap-status")?.textContent).toBe("Saved · revision 5");
   });
 
   it("a skin of busyyaks without wallpapers points at custom/skins/, never at skins/", async () => {
