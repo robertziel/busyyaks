@@ -18,7 +18,7 @@ Read from the lockfiles after the dependency updates of 2026-12-03 (Ruby 4.0, Ha
 
 | Gem | License | Where it runs | Obligation |
 |---|---|---|---|
-| `rdoc` 8.1.0 (via `irb`, groups `cli` · `development` · `test`) | Ruby or GPL-2.0-only, at the user's choice | the app image | none beyond keeping its notices: used under the Ruby license |
+| `rdoc` 8.2.0 (via `irb`, groups `cli` · `development` · `test`) | Ruby or GPL-2.0-only, at the user's choice | the app image | none beyond keeping its notices: used under the Ruby license |
 | `bundler-audit` 0.9.3 (group `lint`) | GPL-3.0-or-later | only the lint and hooks images (`BUNDLE_WITHOUT=lint` keeps it out of the app image) | none: a development tool run as a separate program, not linked into or shipped with busyyaks; GPL obligations would apply only to someone who distributes that tool or an image containing it |
 
 ## npm packages (`frontend/package-lock.json`, 219 packages)
