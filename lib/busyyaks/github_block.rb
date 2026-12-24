@@ -285,7 +285,7 @@ module Busyyaks
 
     def gh_member_line(i, link, actor, network, at)
       m = gh_login!(req(i, "member"))
-      tail = %(<a class="ghn-actor" href="https://github.com/#{e(m)}" target="_blank" rel="noopener">#{e(m)}</a> to #{link})
+      tail = %(<a class="ghn-actor" href="#{e(gh_profile(m))}" target="_blank" rel="noopener">#{e(m)}</a> to #{link})
       gh_actor_line(actor, network, "added", GH_ICON[:person], tail: tail, at: at)
     end
 
@@ -325,7 +325,7 @@ module Busyyaks
       items = people.map do |p|
         login = gh_login!(req(p, "login"))
         by = gh_by!(p["followed_by"], network, "followed_by")
-        url = "https://github.com/#{login}"
+        url = gh_profile(login)
         av = if p["avatar"]
                %(<img src="#{e(gh_av(gh_avatar!(p["avatar"]), 96))}" alt="" loading="lazy" width="48" height="48">)
              else
@@ -361,10 +361,10 @@ module Busyyaks
                 else
                   %(<span class="ghn-noav">#{e(l[0].upcase)}</span>)
                 end
-        %(<a href="https://github.com/#{e(l)}" target="_blank" rel="noopener" title="@#{e(l)}">#{inner}</a>)
+        %(<a href="#{e(gh_profile(l))}" target="_blank" rel="noopener" title="@#{e(l)}">#{inner}</a>)
       end.join
       names = by.first(3).map do |l|
-        %(<a class="ghn-actor" href="https://github.com/#{e(l)}" target="_blank" rel="noopener">#{e(l)}</a>)
+        %(<a class="ghn-actor" href="#{e(gh_profile(l))}" target="_blank" rel="noopener">#{e(l)}</a>)
       end
       names = names.size > 1 ? "#{names[0..-2].join(', ')} and #{names[-1]}" : names.first
       names += %( and #{by.size - 3} more) if by.size > 3
@@ -383,9 +383,15 @@ module Busyyaks
 
     def gh_login!(l)
       l = l.to_s
-      raise Invalid, "#{l.inspect} is not a GitHub login" unless l.match?(GithubNetwork::LOGIN)
+      raise Invalid, "#{l.inspect} is not a GitHub login" unless l.match?(GithubNetwork::ACTOR)
 
       l
+    end
+
+    # a login's page; an App's (<slug>[bot]) is github.com/apps/<slug>
+    def gh_profile(login)
+      slug = login.delete_suffix("[bot]")
+      slug == login ? "https://github.com/#{login}" : "https://github.com/apps/#{slug}"
     end
 
     def gh_avatar!(u)

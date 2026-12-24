@@ -195,6 +195,32 @@ class GithubFeedTest < Minitest::Test
     assert_equal [], unverified(md)
   end
 
+  # an App acts as <slug>[bot]: its events are in the feed like a person's, and its page is github.com/apps/<slug>
+  # (github.com/<slug>[bot] is a 404)
+  def test_an_apps_events_are_drawn_and_link_to_its_page
+    app = "fleet-app[bot]"
+    collect!([ev(30, "ReleaseEvent", app, "o/tool", 1, { "action" => "published", "release" => { "tag_name" => "v2" } }),
+              ev(29, "PushEvent", app, "o/tool", 2, { "ref" => "refs/heads/main", "head" => "h" }),
+              ev(28, "MemberEvent", "alice", "o/tool", 3, { "action" => "added", "member" => { "login" => app } }),])
+    d = GN::Block.data(GN::Feed.call(@data, login: "me", hours: 24, now: @now), max: nil)
+    html = Busyyaks::ReportBlocks.b_github(d, nil)
+    assert_equal 5, html.scan('href="https://github.com/apps/fleet-app"').size,
+                 "avatar + name of the release and of the push, the member"
+    assert_includes html, ">fleet-app[bot]</a>"
+    refute_includes html, "github.com/fleet-app"
+    assert_includes html, 'href="https://github.com/alice"', "a person's page is unchanged"
+    md = block_md # … and in a daily report
+    refute_includes Busyyaks::Markdown.report(md, store), "tl-error"
+    assert_equal [], unverified(md)
+  end
+
+  def test_what_is_no_login_is_still_refused
+    ["", "a b", "x[bot]y", "[bot]", "x[BOT]", "-x", "x[bot][bot]", "a/b", "x\n[bot]", "\"><script>"].each do |l|
+      e = assert_raises(Busyyaks::ReportBlocks::Invalid, l.inspect) { Busyyaks::ReportBlocks.gh_network({ l => nil }) }
+      assert_includes e.message, "is not a GitHub login"
+    end
+  end
+
   def test_provenance_rejects_invented_or_edited_feed_items
     collect!
     md = block_md

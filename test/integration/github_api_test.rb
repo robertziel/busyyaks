@@ -40,6 +40,22 @@ class GithubApiTest < Minitest::Test
     assert_equal ["alice"], out["followees"].map { |f| f["login"] }
   end
 
+  # one App's event in the window failed the whole page (500)
+  def test_an_apps_event_in_the_feed_is_shown_in_every_window
+    sign_in
+    now = Busyyaks::Clock.epoch
+    login = GitHostFixture::LOGIN
+    db[:gh_runs].insert(login: login, started_at: now - 20, finished_at: now - 10, ok: true, baseline: true)
+    db[:gh_events].insert(login: login, id: "1", type: "PushEvent", actor: "fleet-app[bot]", repo: "o/tool", public: true,
+                          actor_avatar: "https://avatars.githubusercontent.com/in/9?", created_at: now - 60,
+                          first_seen_at: now, digest: JSON.generate({ "ref" => "refs/heads/main" }))
+    [24, 168, 720].each do |hours|
+      out = get_json("/api/github?hours=#{hours}")
+      assert_equal 200, last_response.status, out.inspect
+      assert_includes out.dig("html", "feed"), 'href="https://github.com/apps/fleet-app"'
+    end
+  end
+
   # an enrolled project's repo no workflow's ci_required lists is said on /github (its cards' CI gate is
   # refused) — the github service keeps polling every other project's PRs
   def test_repos_missing_from_ci_required_are_listed

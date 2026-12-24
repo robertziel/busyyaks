@@ -40,6 +40,8 @@ module Busyyaks
     LOOKBACK_DAYS = 30
     MAX_HOURS = LOOKBACK_DAYS * 24
     LOGIN = /\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\z/
+    # who acts in an event: a person, or a GitHub App as <slug>[bot]
+    ACTOR = /\A[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?\z/
     REPO = %r{\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z}
     AVATAR = %r{\Ahttps://avatars\.githubusercontent\.com/[A-Za-z0-9_./?=&%-]+\z}
 
