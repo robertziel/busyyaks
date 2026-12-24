@@ -3,7 +3,7 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-24
 
 ### Added
 
@@ -17,6 +17,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** `config/busyyaks.yml` needs the new key `usage: { retention_days: 30 }` (1..3650, how long the agent usage rows are kept): add it together with the update, before anything restarts — 0.6.0 refuses to boot without it, 0.5.0 with it — then run `deploy/install-collector.sh` and `deploy/install-launcher.sh` ([docs/DEPLOY.md § Agent usage](docs/DEPLOY.md#agent-usage)).
 - A session busyyaks did not launch (one the operator runs by hand) files a card through MCP instead of being refused: `kanban_create` with no `tmux_session` and no registered author creates it ownerless, `created_by` = the author, for the board's lead; the "no tmux session … is running" refusal says so.
 - "Withdraw approval" in the card dialog asks for a confirm: the button is small and apart from where Approve sits and only opens a modal (focus on "Keep approval"); its confirm sends the withdrawal. One click on it was the only sender of a withdrawal found for three unintended ones.
 - PR description pictures are drawn for each change, by the new on-demand `pr-picture` skill (the worker loads it before drawing, the reviewer to check): the picture shows this change's actual problem (real parts, the input that went wrong, what the user saw), its layout picked from the change's shape by a form table, never a copied two-panel example; a swap test (would it fit another PR with only its words changed?) applies to pictures and to sections, and a failure is a major reviewer finding. The SVG look (colours, type, arrows) stays in the skill's `svg-style.md`, now with a parts sheet instead of the example.
@@ -367,6 +368,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - Launcher socket private (umask); git `safe.directory` scoped to the mounted repos.
 - Credentials stripped from stored remote URLs; Markdown rendered with raw HTML dropped.
 
+[0.6.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.6.0
 [0.5.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.5.0
 [0.4.0]: https://github.com/robertziel/busyyaks/releases/tag/v0.4.0
 [0.3.1]: https://github.com/robertziel/busyyaks/releases/tag/v0.3.1
