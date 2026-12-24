@@ -25,6 +25,7 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - The image builds libgit2 1.9.8, a security release (writes outside the working directory through crafted trees and patches). busyyaks only reads repos with it, never checks out or applies.
+- `rdoc` 8.2.0, a security release (its preview server let other websites read what it serves; a path traversal in the `ri` server on Windows). It comes with the console (`irb`); busyyaks starts neither server.
 
 ### Fixed
 
