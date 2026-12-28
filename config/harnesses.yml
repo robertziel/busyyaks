@@ -45,3 +45,11 @@ opencode:
   install_url: https://opencode.ai/docs
   kind: opencode
   launch_args: []
+agy:
+  label: Antigravity CLI
+  command: agy
+  version_args: ["--version"]
+  version_pattern: '(\d+\.\d+\.\d+[\w.+-]*)'
+  install_url: https://antigravity.google/docs/install/
+  kind: agy
+  launch_args: []

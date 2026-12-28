@@ -181,6 +181,28 @@ module Busyyaks
       r("composer_idle", "idle", 100, "bottom_non_empty_lines(4)", line_regex: [/\A›\s/], contains: ["? for shortcuts"]),
     ].freeze
 
+    # Antigravity CLI (`agy`): read on real panes (agy 1.6.4):
+    # - trust prompt: "Accessing workspace: / <dir> / Do you trust the contents of this project? / > Yes, I trust this
+    #   folder /   No, exit /   ↑/↓ Navigate · enter Confirm";
+    # - permission prompt: numbered choices (`> 1. Yes, allow tool call`) over `↑/↓ Navigate · tab Amend` + `esc to
+    #   cancel` (parsed by AgentsKanban::SessionDialog; answered with digits or Esc);
+    # - working: Braille spinner line (`⣽ Generating...`) and `esc to cancel` footer (permission_prompt outranks it);
+    # - idle: `>` prompt box over `? for shortcuts`.
+    AGY = [
+      r("trust_workspace", "blocked", 950, "whole_recent",
+        contains: ["Yes, I trust this folder", "No, exit"],
+        any: [{ contains: ["Do you trust the contents of this project?"] }, { contains: ["enter Confirm"] }]),
+      r("permission_prompt", "blocked", 900, "bottom_non_empty_lines(14)",
+        contains: ["esc to cancel"],
+        any: [{ contains: ["↑/↓ Navigate"] }, { contains: ["tab Amend"] },
+              { contains: ["Allow calling this tool?"] }, { contains: ["Allow "] },],
+        all: [{ line_regex: [/\A\s*>?\s*1\.\s+/] }]),
+      r("turn_working", "working", 500, "bottom_non_empty_lines(6)",
+        any: [{ contains: ["esc to cancel"] }, { line_regex: [/\A\s*[⠀-⣿]\s+\S/] }]),
+      r("composer_idle", "idle", 100, "bottom_non_empty_lines(6)",
+        line_regex: [/\A\s*>\s*/], contains: ["? for shortcuts"]),
+    ].freeze
+
     module_function
 
     # rules: a family's manifest (Engines::Family#rules — which engine runs which family is config).

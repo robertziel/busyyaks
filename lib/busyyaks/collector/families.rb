@@ -212,9 +212,57 @@ module Busyyaks
       end
     end
 
+    # Antigravity CLI (`agy`): comm `agy`, its native binary (measured on 1.6.4). Utility / daemon subcommands
+    # (`remote-control`, `server`, `acp`, `mcp`, `plugin`, …) are not interactive agent sessions (`claims?`). `--model`
+    # and `--effort` are read from its argv by shape (anything else there — the `-i` prompt — never leaves).
+    class Agy < Family
+      NON_SESSION = %w[acp agent agents changelog conversations help install login logout mcp mic-serve models plugin
+                       plugins remote-control server update usage].freeze
+      VALUE_FLAGS = %w[--add-dir --agent --conversation -r --resume --effort --hub-port --input-format --json-schema
+                       --log-file --mode --model --output-format -p --print --prompt --print-timeout --project -i
+                       --prompt-interactive --settings].freeze
+
+      def name = "agy"
+      def comm = "agy"
+
+      def claims?(pid, procfs)
+        sub = subcommand(procfs.argv(pid))
+        sub.nil? || !NON_SESSION.include?(sub)
+      end
+
+      def facts(process, procfs)
+        argv = procfs.argv(process.pid)
+        known = { "model" => shaped(flag(argv, "--model"), MODEL), "effort" => shaped(flag(argv, "--effort"), EFFORT) }
+        record = "Antigravity CLI's session state is not read by busyyaks's collector"
+        complete(known,
+                 { "model" => "no --model in its argv", "effort" => "no --effort in its argv",
+                   "status" => "Antigravity CLI's state is read off its screen by bin/launcher",
+                   "waiting_for" => "a permission or trust prompt on its screen shows as blocked", "status_at" => record,
+                   "version" => record, "session_id" => record, "title" => record, "context" => record,
+                   "subagents_running" => record, })
+      end
+
+      private
+
+      def subcommand(argv)
+        i = 1
+        while i < argv.size
+          a = argv[i]
+          return nil if a == "--"
+
+          if a.start_with?("-")
+            i += VALUE_FLAGS.include?(a) ? 2 : 1
+          else
+            return a
+          end
+        end
+        nil
+      end
+    end
+
     # the families bin/collector walks for, in order (each family's comm is distinct)
     def self.families(claude_sessions_dir:)
-      [ClaudeCode.new(claude_sessions_dir), Hermes.new, Pi.new, OpenCode.new, Codex.new]
+      [ClaudeCode.new(claude_sessions_dir), Hermes.new, Pi.new, OpenCode.new, Codex.new, Agy.new]
     end
   end
 end

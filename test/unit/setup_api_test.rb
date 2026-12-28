@@ -174,7 +174,7 @@ API.harnesses(launcher: failed, commands: COMMANDS)
 
   def test_show_carries_the_kind_labels
     assert_equal({ "claude_code" => "Claude Code", "hermes" => "Hermes Agent", "codex" => "Codex CLI", "pi" => "Pi",
-                   "opencode" => "OpenCode", }, show.last[:kinds])
+                   "opencode" => "OpenCode", "agy" => "Antigravity CLI", }, show.last[:kinds])
   end
 
   def test_show_carries_the_daily_report_state

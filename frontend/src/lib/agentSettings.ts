@@ -256,7 +256,7 @@ export const invocationIndex = (commands: Invocation[], l: Invocation) =>
   commands.findIndex((c) => sameInvocation(c, l));
 
 export const invocationLine = (c: Invocation) =>
-  `${c.kind === "hermes" ? "hermes" : "Claude Code"} · ${[c.command, ...c.args].join(" ")}${c.via_shell ? ` ${tr("agents.viaShell")}` : ""}`;
+  `${c.kind === "claude_code" ? "Claude Code" : c.kind} · ${[c.command, ...c.args].join(" ")}${c.via_shell ? ` ${tr("agents.viaShell")}` : ""}`;
 
 export const withInvocation = (l: Launcher, c: Invocation): Launcher => ({
   ...l,

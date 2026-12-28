@@ -85,6 +85,7 @@ module Busyyaks
       when "pi" then Skills::Pi.new(trusted: false, token: PREVIEW_TOKEN)
       when "opencode" then Skills::OpenCode.new(token: PREVIEW_TOKEN)
       when "codex" then Skills::Codex.new(dir: "<dir>", trusted: false, board_url: "<board-mcp-url>", token: PREVIEW_TOKEN)
+      when "agy" then Skills::Agy.new(dir: "<dir>", trusted: false, token: PREVIEW_TOKEN)
       else Skills.delivery(kind)
       end
     end

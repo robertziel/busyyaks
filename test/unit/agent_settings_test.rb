@@ -54,6 +54,21 @@ class AgentSettingsTest < Minitest::Test
     assert_match(/\Alocalclaude --model gw-large --mcp-config .* --plugin-dir .* --remote-control SESSION\z/, local[:argv].last)
   end
 
+  def test_preview_shows_the_real_argv_for_agy
+    agy_inv = { "kind" => "agy", "command" => "agy", "args" => [], "via_shell" => false }
+    d = doc
+    d["launchers"] << agy_inv.merge("key" => "agy", "label" => "agy", "models" => ["gemini-4-neon-high"])
+    d["agent_types"].each { |t| t["launchers"] << "agy"; t["model"]["agy"] = "gemini-4-neon-high" }
+    d["subagents"].each { |s| s["model"]["agy"] = "gemini-4-neon-high" }
+    rows, err = API.preview(d, ALLOW + [agy_inv])
+    assert_nil err
+    lead = rows.find { |p| p[:type] == "lead" && p[:launcher] == "agy" }
+    stage = "$LAUNCHER_STATE_DIR/skills/SESSION"
+    assert_equal ["agy", "--model", "gemini-4-neon-high", "--no-server", "--add-dir", "#{stage}/agy-skills",
+                  "--settings", "#{stage}/agy/settings.json", "-i", "/busyyaks-session-<token> <the type's prompt>",],
+                 lead[:argv]
+  end
+
   def test_a_save_writes_a_new_revision_that_the_engine_config_runs_at_once
     before = Busyyaks::Kanban.config.agent_type("lead").label
     d = doc

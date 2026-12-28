@@ -99,7 +99,7 @@ class LauncherHarnessesTest < Minitest::Test
     assert res["ok"], res.inspect
     assert_equal "bash -ic", res["shell"]
     by = res["harnesses"].to_h { |h| [h["key"], h] }
-    assert_equal %w[claude hermes codex pi opencode], by.keys
+    assert_equal %w[claude hermes codex pi opencode agy], by.keys
     claude = by["claude"]
     assert_equal [true, "file", File.join(@bin, "claude"), "2.1.9", nil],
                  claude.values_at("found", "type", "path", "version", "version_error")
@@ -109,7 +109,7 @@ class LauncherHarnessesTest < Minitest::Test
                  by["hermes"].values_at("found", "type", "path", "version", "version_error")
     assert_equal [true, "file", nil, "timed out after 5 s"], by["codex"].values_at("found", "type", "version", "version_error")
     # none of these on PATH or in the profile: not found, never a guess
-    %w[pi opencode].each { |k| assert_equal [false, nil, nil, nil], by[k].values_at("found", "type", "path", "version") }
+    %w[pi opencode agy].each { |k| assert_equal [false, nil, nil, nil], by[k].values_at("found", "type", "path", "version") }
     assert_equal INVOCATIONS, res["allowlist"]
     assert_equal [{ "command" => "claude", "found" => true, "type" => "file", "path" => File.join(@bin, "claude") },
                   { "command" => "localclaude", "found" => true, "type" => "function", "path" => nil },],

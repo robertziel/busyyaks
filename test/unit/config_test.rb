@@ -216,9 +216,9 @@ class ConfigTest < Minitest::Test
 
   # engines are config — absent = config/engines.yml alone; a deployment adds its own; a bad table fails at boot
   def test_engines_default_to_claude_and_take_custom_ones
-    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex], Busyyaks::Config.new(OK).engines.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex agy], Busyyaks::Config.new(OK).engines.names
     e = Busyyaks::Config.new(OK.merge("engines" => { "wrap" => { "label" => "Local", "family" => "claude" } })).engines
-    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex wrap], e.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex agy wrap], e.names
     assert_equal %w[Local claude], [e.fetch("wrap").label, e.fetch("wrap").family.name]
     assert_match(/unknown family "gemini"/, assert_raises(Busyyaks::Config::Invalid) {
       Busyyaks::Config.new(OK.merge("engines" => { "x" => { "label" => "X", "family" => "gemini" } }))
@@ -229,7 +229,8 @@ class ConfigTest < Minitest::Test
 
   def test_the_example_config_loads
     example = File.expand_path("../../config/busyyaks.example.yml", __dir__)
-    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex claude-local], Busyyaks::Config.load(example).engines.names
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex agy claude-local],
+                 Busyyaks::Config.load(example).engines.names
   end
 
   # PROJECTS_MOUNT (.env) is the one place the container's mount point is set: a root outside it is refused at load
