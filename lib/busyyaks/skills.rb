@@ -9,6 +9,7 @@ require_relative "board_mcp"
 require_relative "pi_board"
 require_relative "open_code_board"
 require_relative "codex_board"
+require_relative "agy_board"
 require_relative "agent_presets"
 require_relative "agent_models"
 
@@ -860,10 +861,35 @@ end
       def prompt(rendered) = rendered ? "$#{ref(ENTRY)} #{rendered}" : "$#{ref(ENTRY)}"
     end
 
-    KINDS = %w[claude_code hermes pi opencode codex].freeze
+    # Antigravity CLI (`agy`): the stage's skills under `<stage>/agy-skills/.agents/skills/` passed via `--add-dir`,
+    # the board's MCP in an overlay HOME's `.gemini/config/mcp_config.json` (AgyBoard: connects before `-i` fires),
+    # `--no-server` + `--settings <stage>/agy/settings.json` (queue mode, `mcp(busyyaks/*)` allow, folder trust), and
+    # the prompt starts with `/<entry>` (agy expands the skill into the first turn). Names carry a per-launch token.
+    class Agy < Delivery
+      attr_reader :dir
+
+      def initialize(dir:, trusted:, token: SecureRandom.hex(6))
+        super()
+        raise ArgumentError, "token must be 12 hex digits" unless token.match?(Hermes::TOKEN)
+
+        @dir = dir
+        @trusted = trusted
+        @token = token
+      end
+
+      def trusted? = @trusted
+      def skill_dir(dest, name) = File.join(AgyBoard.skills_dir(dest), skill_name(name))
+      def skill_name(name) = "#{BUSYYAKS}-#{name}-#{@token}"
+      def ref(name) = skill_name(name)
+      def extra(dest) = AgyBoard.flags(dest)
+      def env(dest) = AgyBoard.env(dest)
+      def prompt(rendered) = rendered ? "/#{ref(ENTRY)} #{rendered}" : "/#{ref(ENTRY)}"
+    end
+
+    KINDS = %w[claude_code hermes pi opencode codex agy].freeze
 
     # trusted: busyyaks's folder trust for the repo (LaunchTrust: no refusal); dir: the repo; board_url: the board's MCP
-    # endpoint — only a kind that needs one reads it (codex: all three)
+    # endpoint — only a kind that needs one reads it (codex: all three; agy: dir + trusted)
     def delivery(kind, trusted: false, dir: nil, board_url: nil)
       case kind
       when "codex" then Codex.new(dir: dir, trusted: trusted, board_url: board_url)
@@ -871,6 +897,7 @@ end
       when "hermes" then Hermes.new
       when "pi" then Pi.new(trusted: trusted)
       when "opencode" then OpenCode.new
+      when "agy" then Agy.new(dir: dir, trusted: trusted)
       else raise Invalid, "launcher kind #{kind}: busyyaks has no way to hand it skills (#{KINDS.join(', ')})"
       end
     end

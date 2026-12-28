@@ -11,7 +11,8 @@ class NoGlobalSkillTest < Minitest::Test
   CODE = %w[bin/* lib/**/*.rb cli/**/*.rb deploy/* scripts/**/* config/**/*.rb].freeze
   # what would put a skill in a user-wide place: Claude Code's user skills / plugins, hermes's user skills
   USER_WIDE = [%r{\.claude/skills}, %r{\.claude/plugins}, /plugin\s+install/, /plugin\s+marketplace/,
-               %r{\.hermes/skills}, /skills\s+install/, /hermes\s+skills\s+(?:trust|add)/,].freeze
+               %r{\.hermes/skills}, %r{\.gemini/(?:config|antigravity-cli)/skills}, /skills\s+install/,
+               /hermes\s+skills\s+(?:trust|add)/,].freeze
 
   def files
     CODE.flat_map { |g| Dir.glob(File.join(ROOT, g)) }.select { |f| File.file?(f) }.uniq
@@ -80,7 +81,7 @@ class NoGlobalSkillTest < Minitest::Test
   # are user-wide only)
   USER_SCOPE = /(?:--scope[\s=]+user|\s-s\s+user)\b/
   USER_SCOPE_MCP = [/mcp\s+add(?:-json)?\b.*#{USER_SCOPE}/, /#{USER_SCOPE}.*mcp\s+add/,
-                    /\b(?:hermes|codex)\s+mcp\s+add\b/,].freeze
+                    /\b(?:hermes|codex|agy)\s+mcp\s+add\b/,].freeze
 
   # U7, the operator: "nothing busyyaks in any global harness setting" — no doc, README, skill or script of this repo
   # tells a user or a script to register busyyaks's MCP user-wide (the live run removed the one ~/.claude.json held)

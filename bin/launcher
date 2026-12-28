@@ -111,6 +111,7 @@ require_relative "../lib/busyyaks/skills"
 require_relative "../lib/busyyaks/pi_board"
 require_relative "../lib/busyyaks/open_code_board"
 require_relative "../lib/busyyaks/codex_board"
+require_relative "../lib/busyyaks/agy_board"
 # a board's own agent types (card 667): the repo's .busyyaks/agents.yml, read for a trusted repo only
 require_relative "../lib/busyyaks/project_agents"
 # the live terminal's stream: its frames, names and limits — the same file the web relays it with
@@ -910,7 +911,29 @@ HOST_KINDS = {
                },
                # the board's MCP flag is part of what skills_why proved
                board_why: ->(_name, _launcher, _stage, _delivery) {}, },
+  # Antigravity CLI (`agy`): no session-named remote control: its command running in the pane, with this launch's
+  # overlay HOME (board MCP), --no-server, --add-dir (skills) and --settings (queue mode, MCP allow, trust). An
+  # untrusted repo keeps agy's own folder-trust prompt on screen for the operator.
+  "agy" => { trust: false, up: ->(name, launcher, clock) { confirm_process(name, launcher.command, clock) },
+             up?: ->(r) { r[:process] == "on" },
+             skills_why: ->(name, launcher, stage, _delivery) { agy_why(name, launcher, stage) },
+             stage_env: lambda { |stage, _model, delivery|
+               Busyyaks::AgyBoard.stage!(stage, Busyyaks::AgyBoard.mcp!(ENV_FILE),
+                                         user_home: Busyyaks::AgyBoard.user_home!(ENV.to_h),
+                                         dir: delivery.dir, trusted: delivery.trusted?)
+             },
+             # the board's MCP overlay is part of what skills_why proved
+             board_why: ->(_name, _launcher, _stage, _delivery) {}, },
 }.freeze
+
+# agy: the pane's agy runs with this launch's overlay HOME, --no-server, --add-dir and --settings → nil, else why
+def agy_why(name, launcher, stage)
+  pid, env = agent_process(name, launcher.command)
+  return "no #{launcher.command} process in the pane" unless pid
+
+  argv = (File.read("/proc/#{pid}/cmdline") rescue "").split("\0")
+  Busyyaks::AgyBoard.refusal(env, argv, stage)
+end
 
 # the board's MCP endpoint, as a launch hands it to a CLI that takes it on argv (codex: no token there)
 def board_url!
@@ -1079,8 +1102,8 @@ def launch_staged(job)
     end
   rescue Busyyaks::Sandbox::Invalid, Busyyaks::GithubBotBox::Refused,
          AgentsKanban::Invalid, Busyyaks::HermesBoard::Invalid, Busyyaks::PiBoard::Invalid,
-         Busyyaks::OpenCodeBoard::Invalid, Busyyaks::CodexBoard::Invalid, Busyyaks::BoardMcp::Invalid,
-         SystemCallError => e
+         Busyyaks::OpenCodeBoard::Invalid, Busyyaks::CodexBoard::Invalid, Busyyaks::AgyBoard::Invalid,
+         Busyyaks::BoardMcp::Invalid, SystemCallError => e
     FileUtils.rm_rf(stage)
     raise ArgumentError, e.message
   end

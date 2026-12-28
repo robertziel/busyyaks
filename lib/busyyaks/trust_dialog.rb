@@ -17,8 +17,8 @@ module Busyyaks
   module TrustDialog
     YES = "Yes, I trust this folder"
     NO = "No, exit"
-    CHOICE = /\A\s*(❯)?\s*(?:\d{1,2}\.\s+)?(#{Regexp.escape(YES)}|#{Regexp.escape(NO)})\s*\z/
-    FOOT = /Enter to confirm/i
+    CHOICE = /\A\s*([❯>])?\s*(?:\d{1,2}\.\s+)?(#{Regexp.escape(YES)}|#{Regexp.escape(NO)})\s*\z/
+    FOOT = /Enter to confirm|enter Confirm/i
     QUESTION = "Trust this folder? Claude Code then runs the repo's own settings, hooks and MCP servers"
 
     module_function

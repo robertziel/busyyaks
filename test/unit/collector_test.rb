@@ -203,6 +203,27 @@ class CollectorTest < Minitest::Test
     assert_equal "no -m in its argv", f.facts(pr, procfs.new(%w[codex hi]))["unknown"]["model"]
   end
 
+  def test_agy_pane_and_non_session_subcommands
+    process(50, 1, "bash", ["bash"])
+    process(51, 50, "agy", ["agy", "--no-server", "--model", "gemini-4-neon-high", "--effort", "high", "-i", "secret prompt"],
+            exe: "/home/u/.local/bin/agy")
+    process(60, 1, "bash", ["bash"])
+    process(61, 60, "agy", ["/home/u/.local/bin/agy", "remote-control", "serve"])
+    process(70, 1, "bash", ["bash"])
+    process(71, 70, "agy", ["agy", "--no-server", "server", "run"])
+    socket("default")
+    snap, = build(FakeTmux.new("default" => row(50, "%5", "by_agy") + row(60, "%6", "by_rc") + row(70, "%7", "by_srv")))
+    assert_equal ["by_agy"], snap["sessions"].map { |s| s["name"] }, "remote-control and server are not sessions"
+    pane = one(snap["sessions"].first["panes"])
+    assert_equal ["agy", 51, "gemini-4-neon-high", "high"], pane.values_at("engine", "pid", "model", "effort")
+    assert_equal (C::FACTS - %w[model effort]).sort, pane["unknown"].keys.sort
+    refute_match(/secret prompt/, JSON.generate(snap), "argv never leaves")
+    f = C::Agy.new
+    pfs = Struct.new(:list) { def argv(_pid) = list }
+    assert f.claims?(1, pfs.new(["agy", "--model", "gemini-4-neon-high", "--", "server"]))
+    refute f.claims?(1, pfs.new(%w[agy --add-dir /tmp mcp list]))
+  end
+
   # The operator (2026-11-24): a session started from the terminal "should not be related to busyyaks in any way" — the
   # collector never reads a pane of a session without the `by_` prefix: not listed, no process, screen or facts read
   def test_a_session_started_from_the_terminal_is_never_read
@@ -323,7 +344,7 @@ class CollectorTest < Minitest::Test
   def test_families_match_the_engines_config
     engines = Busyyaks::Engines.load(nil)
     assert_nil C.check_engines!(families, engines)
-    assert_equal %w[claude hermes pi opencode codex], families.map(&:name)
+    assert_equal %w[claude hermes pi opencode codex agy], families.map(&:name)
     assert_equal Busyyaks::Engines::FAMILIES.keys.sort, families.map(&:name).sort, "a family each side, by the same name"
     relabeled = Busyyaks::Engines.load({ "hermes" => { "label" => "H", "family" => "claude" } })
     e = assert_raises(C::Invalid) { C.check_engines!(families, relabeled) }

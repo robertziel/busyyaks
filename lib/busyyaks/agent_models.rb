@@ -151,7 +151,7 @@ module Busyyaks
 
     # The engine passes no model flag for these kinds (its `words` omits the flag for a nil model): the harness picks
     # its live default. opencode hands its model to the host instead (its per-run config), so a null cannot be saved.
-    def kind_passes_no_model?(kind) = %w[claude_code hermes codex pi].include?(kind)
+    def kind_passes_no_model?(kind) = %w[claude_code hermes codex pi agy].include?(kind)
 
     def runs!(runs, harness, id, where)
       id!(id, where, nulls: false)

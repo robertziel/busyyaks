@@ -10,3 +10,4 @@ hermes: { label: Hermes, family: hermes }                 # agent_engines: the H
 pi: { label: Pi, family: pi }                             # the Pi coding agent (comm pi)
 opencode: { label: OpenCode, family: opencode }           # OpenCode (comm opencode)
 codex: { label: Codex, family: codex }                    # the Codex CLI (comm codex)
+agy: { label: Antigravity, family: agy }                  # Antigravity CLI (comm agy)

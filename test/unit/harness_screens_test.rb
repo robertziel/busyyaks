@@ -46,15 +46,35 @@ class HarnessScreensTest < Minitest::Test
     assert_equal "working", A.detect(A::CODEX, screen("codex_idle"), "⠋ codex")[:state]
   end
 
+  def test_agy_screens
+    assert_equal({ state: "idle", rule: "composer_idle" }, detect(A::AGY, "agy_idle"))
+    assert_equal({ state: "working", rule: "turn_working" }, detect(A::AGY, "agy_working"))
+    assert_equal({ state: "blocked", rule: "permission_prompt" }, detect(A::AGY, "agy_permission"))
+    assert_equal({ state: "blocked", rule: "trust_workspace" }, detect(A::AGY, "agy_trust"))
+    assert_equal({ state: "unknown", rule: nil }, A.detect(A::AGY, "nothing drawn\n"))
+    d = AgentsKanban::SessionDialog.parse(screen("agy_permission"))
+    refute_nil d, "agy's numbered permission prompt is parsed by SessionDialog"
+    assert_equal %w[1 2 3 4 5 6], d[:options].map { _1[:key] }
+    assert d[:escape]
+  end
+
   def test_families_and_their_typing_rules
-    assert_equal %w[claude hermes pi opencode codex], F.keys
-    assert_equal [A::PI, A::OPENCODE, A::CODEX], %w[pi opencode codex].map { |n| F.fetch(n).rules }
-    %w[pi opencode codex].each do |n|
+    assert_equal %w[claude hermes pi opencode codex agy], F.keys
+    assert_equal [A::PI, A::OPENCODE, A::CODEX, A::AGY], %w[pi opencode codex agy].map { |n| F.fetch(n).rules }
+    %w[pi opencode codex agy].each do |n|
       assert F.fetch(n).typeable?, "#{n} keeps a line typed mid-turn"
       refute F.fetch(n).typeable_with_proof?
       refute F.fetch(n).reads_input?
     end
     assert_nil F.fetch("pi").paste_refusal(screen("pi_working")), "Pi steers: a line mid-turn is kept"
+  end
+
+  def test_agy_refuses_a_paste_on_its_prompts
+    a = F.fetch("agy")
+    assert_nil a.paste_refusal(screen("agy_idle"))
+    assert_nil a.paste_refusal(screen("agy_working")), "queuedMessages: queue holds a line mid-turn"
+    assert_equal "a prompt is open on its screen", a.paste_refusal(screen("agy_permission"))
+    assert_equal "a prompt is open on its screen", a.paste_refusal(screen("agy_trust"))
   end
 
   # Enter on OpenCode's permission panel is "Allow once": nothing is pasted while it is open
@@ -77,7 +97,7 @@ class HarnessScreensTest < Minitest::Test
 
   def test_engine_table_untypeable
     t = Busyyaks::Engines.load(nil)
-    assert_empty t.untypeable(%w[pi opencode codex])
+    assert_empty t.untypeable(%w[pi opencode codex agy])
     assert_equal [["hermes", "family hermes: not launched by busyyaks in queue mode"]], t.untypeable(%w[pi hermes])
   end
 end

@@ -80,6 +80,7 @@ class SandboxTest < Minitest::Test
   def test_only_the_kinds_it_can_check_are_supported
     assert_nil coi.refusal("claude_code", via_shell: false)
     assert_match(/hermes sessions cannot run in the coi sandbox yet/, coi.refusal("hermes", via_shell: false))
+    assert_match(/agy sessions cannot run in the coi sandbox yet/, coi.refusal("agy", via_shell: false))
   end
 
   def test_a_shell_function_launcher_is_refused

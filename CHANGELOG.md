@@ -3,6 +3,12 @@
 One line per change a user would notice. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Antigravity CLI (`agy`) harness support: new `agy` launch kind (`--model`, `-i <prompt>`, re-vendored engine), per-launch isolation (`AgyBoard`: overlay `HOME` with merged `.gemini/config/mcp_config.json` so MCP connects before the first turn, `--no-server`, `--add-dir` for staged skills, `--settings` for `queuedMessages: "queue"`, `mcp(busyyaks/*)` allowlist and folder trust, start proof on the running process), `bin/collector` family (`comm: agy`, ignoring utility/daemon subcommands, reading `--model`/`--effort`), screen state rules (idle, working, permission and trust prompts; dialogs and trust prompts answerable from the board) and `config/harnesses.yml` detection.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

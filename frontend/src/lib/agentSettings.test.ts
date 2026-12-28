@@ -207,6 +207,7 @@ describe("agent settings form", () => {
     expect(newLauncher(allow)).toEqual({ key: "", label: "", ...allow[0]!, models: [] });
     expect(invocationLine(allow[1]!)).toBe("Claude Code · localclaude (via shell)");
     expect(invocationLine(allow[2]!)).toBe("hermes · hermes chat");
+    expect(invocationLine({ kind: "agy", command: "agy", args: [], via_shell: false })).toBe("agy · agy");
   });
 
   // config/agent_presets.yml → "Add preset": the lead's launchers, opt_in kept through the form

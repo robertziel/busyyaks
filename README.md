@@ -144,6 +144,7 @@ How each one is wired:
 | [Codex CLI](https://github.com/openai/codex) (`codex`) | an overlay `CODEX_HOME` (your home linked, `config.toml` copied) + `-c mcp_servers.busyyaks.*`, the token read by the launch shell | `-m <model> '$<skill> <prompt>'` | **typed only while idle**: Codex drops the running answer on a line typed mid-turn | shown as blocked; answered in the session |
 | [OpenCode](https://opencode.ai/docs) (`opencode`) | `OPENCODE_CONFIG` (model as `provider/id` + only that provider enabled, skills, MCP with `{file:…}` token, a start command), `--standalone`; only in a repo busyyaks trusts | `--prompt '/<command> <prompt>'` | queued | shown as blocked; answered in the session |
 | [Pi](https://pi.dev) (`pi`) | `--skill <stage>/skills` + `-e <stage>/pi/busyyaks.ts` (registers the MCP) | `--model <provider/id> '/skill:<entry> <prompt>'` | queued (steering) | none (Pi asks no permission) |
+| [Antigravity CLI](https://antigravity.google/docs/install/) (`agy`) | overlay `HOME` (your home linked, `.gemini/config/mcp_config.json` merged 0600 with `busyyaks`), `--no-server`, `--add-dir <stage>/agy-skills`, `--settings <stage>/agy/settings.json` (`queuedMessages: "queue"`, `mcp(busyyaks/*)` allow, folder trust) | `--model <model> -i '/<entry> <prompt>'` | queued (`queuedMessages: "queue"`) | answered from the card (digits / Esc, trust prompt) |
 
 Every row is measured on the real CLI in `scripts/harness-lab` (a scripted model, no network, no tokens spent) and
 the start is proven after it comes up — a launcher command that drops busyyaks's flags or environment is refused, the
@@ -157,7 +158,7 @@ An agent-session collector is a host program that walks `/proc` and tmux, writes
 a coding agent, and answers `screen` / `send` requests on a unix socket; `bin/launcher` reads both. busyyaks ships one,
 **`bin/collector`** (stdlib Ruby, a systemd `--user` unit from `deploy/install-collector.sh`): every 5 s it reads this
 user's tmux servers only, finds each pane's agent by its process (Claude Code: `claude`; Hermes: `hermes` with its
-bootstrap; Codex: `codex`; OpenCode: `opencode`; Pi: `pi`), writes the snapshot atomically and serves the socket owner-only. You state which collector you run in
+bootstrap; Codex: `codex`; OpenCode: `opencode`; Pi: `pi`; Antigravity CLI: `agy`), writes the snapshot atomically and serves the socket owner-only. You state which collector you run in
 `config/busyyaks.yml` `agents` (required, no default):
 
 | `agents:` | |
@@ -168,17 +169,17 @@ bootstrap; Codex: `codex`; OpenCode: `opencode`; Pi: `pi`), writes the snapshot 
 What `bin/collector` reads, per engine (anything it cannot read is `null` in the snapshot, with the reason in the
 pane's `unknown`):
 
-| | Claude Code | Hermes | Codex | OpenCode | Pi |
-|---|---|---|---|---|---|
-| listed in the sidebar, its project from the pane's dir | yes | yes | yes | yes | yes |
-| state (working · blocked · idle) | its own record `CLAUDE_SESSIONS_DIR/<pid>.json` (idle · busy · waiting, title, when) + its screen | its screen (`bin/launcher`'s Hermes rules: an approval or a question = blocked) | its screen (an approval or the folder prompt = blocked) | its screen (`△ Permission required` = blocked) | its screen (no blocked state: Pi asks nothing) |
-| a dialog answered from the card / sidebar | yes | yes (its dangerous-command panel) | no (shown as blocked) | no (shown as blocked) | — |
-| card comments typed into the session | yes (one bracketed paste + Enter, only while the same agent process runs and no dialog is on screen; a send whose outcome is unknown — tmux failed after the paste began, or no answer — is never sent again) | yes, in a session busyyaks started in queue mode | yes, only while its screen reads idle (a line mid-turn drops its running answer) | yes | yes |
-| model in the sidebar | its `--model` | not read | its `-m` | not read (in its per-run config) | not read (Pi overwrites its argv) |
-| live phase line (thinking · tool · writing) | yes | no | no | no | no |
-| subagents, workflows, background tasks | each running subagent off the panel under its prompt box (name · description · time · tokens: one tag per subagent under a card's owner tag); their count and workflows not read (the sidebar says so) | not read | not read | not read | not read |
-| Clear idle | stops a quiet session only when its record says idle (subagents unread: a session in any other state is kept) | keeps it (state unread) | keeps it | keeps it | keeps it |
-| several agent panes in one session | each listed; `screen` and card comments go to the first (lowest window.pane) | same | same | same | same |
+| | Claude Code | Hermes | Codex | OpenCode | Pi | Antigravity CLI |
+|---|---|---|---|---|---|---|
+| listed in the sidebar, its project from the pane's dir | yes | yes | yes | yes | yes | yes |
+| state (working · blocked · idle) | its own record `CLAUDE_SESSIONS_DIR/<pid>.json` (idle · busy · waiting, title, when) + its screen | its screen (`bin/launcher`'s Hermes rules: an approval or a question = blocked) | its screen (an approval or the folder prompt = blocked) | its screen (`△ Permission required` = blocked) | its screen (no blocked state: Pi asks nothing) | its screen (permission or workspace trust prompt = blocked) |
+| a dialog answered from the card / sidebar | yes | yes (its dangerous-command panel) | no (shown as blocked) | no (shown as blocked) | — | yes (numbered permission prompts and workspace trust prompt) |
+| card comments typed into the session | yes (one bracketed paste + Enter, only while the same agent process runs and no dialog is on screen; a send whose outcome is unknown — tmux failed after the paste began, or no answer — is never sent again) | yes, in a session busyyaks started in queue mode | yes, only while its screen reads idle (a line mid-turn drops its running answer) | yes | yes | yes (queued mid-turn) |
+| model in the sidebar | its `--model` | not read | its `-m` | not read (in its per-run config) | not read (Pi overwrites its argv) | its `--model` (and `--effort`) |
+| live phase line (thinking · tool · writing) | yes | no | no | no | no | no |
+| subagents, workflows, background tasks | each running subagent off the panel under its prompt box (name · description · time · tokens: one tag per subagent under a card's owner tag); their count and workflows not read (the sidebar says so) | not read | not read | not read | not read | not read |
+| Clear idle | stops a quiet session only when its record says idle (subagents unread: a session in any other state is kept) | keeps it (state unread) | keeps it | keeps it | keeps it | keeps it |
+| several agent panes in one session | each listed; `screen` and card comments go to the first (lowest window.pane) | same | same | same | same | same |
 
 Install it before the launcher (`yaks doctor` checks it: a fresh snapshot, the socket, the unit):
 
@@ -218,7 +219,7 @@ installs the example profile, lists the launchers coi would refuse, then rewrite
 
 Known limits:
 
-- Only plain `claude_code` launchers run in a box; Hermes, Pi, OpenCode, Codex and `via_shell` launchers are refused
+- Only plain `claude_code` launchers run in a box; Hermes, Pi, OpenCode, Codex, Antigravity CLI and `via_shell` launchers are refused
   at launch, never started on the host instead. The Sandbox panel lists which of yours that hits.
 - **No `git push` / PR from a box unless you grant it** — the cost of the default: configure `github_bots` (a 1-hour
   token for one repo, per session; `docs/DEPLOY.md` § GitHub bots) or a credential in the coi profile (never your host's
@@ -331,7 +332,7 @@ edited on Settings → Agents & launchers, in the database; a fresh one starts w
 
 Open `http://127.0.0.1:8080` (`WEB_HOST_PORT`) — with `provider: none` there is no sign-in; the first page is the
 hello screen (`/hello`), which checks the database, the scanner, the launcher and GitHub and says what each needs, and
-looks for the agent CLIs on the host (Claude Code, Hermes, Codex, OpenCode, Pi — `config/harnesses.yml`): found with its version, or
+looks for the agent CLIs on the host (Claude Code, Hermes, Codex, OpenCode, Pi, Antigravity CLI — `config/harnesses.yml`): found with its version, or
 an install link, and the `launch.commands` line to add for one installed but not allowed. Reopened from the settings
 cog (Setup), it lands on a summary of the current settings, each step editable.
 The scanner reads every repo under `PROJECTS_ROOT` (mounted read-only) within `scan_interval_seconds` (Settings → Runtime).

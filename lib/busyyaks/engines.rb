@@ -83,7 +83,21 @@ module Busyyaks
       end
     end
 
-    FAMILIES = [ClaudeCode, Hermes, Pi, OpenCode, Codex].map(&:new).to_h { |f| [f.name, f] }.freeze
+    # Antigravity CLI (`agy`): queues a line typed mid-turn (`queuedMessages: "queue"` in its per-session settings;
+    # measured on 1.6.4: the running turn's answer is kept and the queued line delivered after). Nothing is pasted onto
+    # an open trust or permission prompt (Enter or text there would answer it).
+    class Agy < Family
+      def name = "agy"
+      def rules = AgentScreen::AGY
+      def typeable? = true
+
+      def paste_refusal(screen)
+        state = AgentScreen.detect(AgentScreen::AGY, screen)[:state]
+        state == "blocked" ? "a prompt is open on its screen" : nil
+      end
+    end
+
+    FAMILIES = [ClaudeCode, Hermes, Pi, OpenCode, Codex, Agy].map(&:new).to_h { |f| [f.name, f] }.freeze
     DEFAULTS_PATH = File.expand_path("../../config/engines.yml", __dir__)
     NAME = /\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/
 

@@ -716,7 +716,8 @@ e.message)
     assert_instance_of S::Pi, S.delivery("pi", trusted: true)
     assert_instance_of S::OpenCode, S.delivery("opencode")
     assert_instance_of S::Codex, S.delivery("codex", trusted: false, dir: "/r", board_url: "http://127.0.0.1:1/mcp")
-    refused(/kind gemini: busyyaks has no way to hand it skills \(claude_code, hermes, pi, opencode, codex\)/) do
+    assert_instance_of S::Agy, S.delivery("agy", trusted: true, dir: "/r")
+    refused(/kind gemini: busyyaks has no way to hand it skills \(claude_code, hermes, pi, opencode, codex, agy\)/) do
       S.delivery("gemini")
     end
     assert_nil S.delivery("claude_code").shell_prefix("/s"), "only codex reads a secret in the launch shell"
@@ -781,6 +782,23 @@ e.message)
     assert_equal "BUSYYAKS_MCP_TOKEN=\"$(cat #{File.join(dest, 'codex/token')})\"", d.shell_prefix(dest)
     assert_equal "$busyyaks-session-#{LAUNCH_ID} hi", d.prompt("hi")
     assert_equal "$busyyaks-session-#{LAUNCH_ID}", d.prompt(nil)
+  end
+
+  def test_the_agy_stage_is_an_agents_skills_dir_passed_with_add_dir
+    d = S::Agy.new(dir: "/p/app", trusted: true, token: LAUNCH_ID)
+    dest, = staged(d)
+    entry = File.read(File.join(dest, "agy-skills/.agents/skills/busyyaks-session-#{LAUNCH_ID}/SKILL.md"))
+    assert_match(/\A---\nname: busyyaks-session-#{LAUNCH_ID}\n/, entry)
+    assert_includes entry, "`busyyaks-reviewer-#{LAUNCH_ID}`"
+    assert File.file?(File.join(dest, "agy-skills/.agents/skills/busyyaks-reviewer-#{LAUNCH_ID}/SKILL.md"))
+    assert_equal ["--no-server", "--add-dir", File.join(dest, "agy-skills"), "--settings",
+                  File.join(dest, "agy/settings.json"),], d.extra(dest)
+    assert_equal({ "HOME" => File.join(dest, "agy-home") }, d.env(dest))
+    assert_nil d.shell_prefix(dest)
+    assert_equal "/busyyaks-session-#{LAUNCH_ID} hi", d.prompt("hi")
+    assert_equal "/busyyaks-session-#{LAUNCH_ID}", d.prompt(nil)
+    assert_equal ["/p/app", true], [d.dir, d.trusted?]
+    assert_raises(ArgumentError) { S::Agy.new(dir: "/p/app", trusted: false, token: "nope") }
   end
 
   # --- links and shell lines (review round 1) ----------------------------------------------------------------------

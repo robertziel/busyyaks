@@ -11,9 +11,9 @@ class EnginesTest < Minitest::Test
 
   def test_the_committed_defaults_cover_claude_and_every_collector_engine
     t = E.load(nil)
-    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex], t.names
-    assert_equal %w[Claude Claude Local Hermes Pi OpenCode Codex], t.names.map { |n| t.fetch(n).label }
-    assert_equal %w[claude claude claude hermes pi opencode codex], t.names.map { |n| t.fetch(n).family.name }
+    assert_equal %w[claude claudeapi localclaude hermes pi opencode codex agy], t.names
+    assert_equal %w[Claude Claude Local Hermes Pi OpenCode Codex Antigravity], t.names.map { |n| t.fetch(n).label }
+    assert_equal %w[claude claude claude hermes pi opencode codex agy], t.names.map { |n| t.fetch(n).family.name }
   end
 
   def test_the_deployment_adds_and_relabels

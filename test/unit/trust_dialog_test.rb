@@ -54,6 +54,17 @@ class TrustDialogTest < Minitest::Test
     assert_nil d[:command]
   end
 
+  def test_the_agy_trust_prompt_is_parsed_as_a_dialog
+    d = parse(screen("agy_trust"))
+    refute_nil d
+    assert_equal [{ key: "1", label: "Yes, I trust this folder", free: false }, { key: "2", label: "No, exit", free: false }],
+                 d[:options]
+    assert_equal "/home/you/projects/app", d[:command]
+    assert_equal "1", d[:cursor]
+    assert_equal "Down", Busyyaks::TrustDialog.step(d, "2")
+    assert_nil Busyyaks::TrustDialog.step(d, "1")
+  end
+
   def test_anything_else_is_no_trust_dialog
     assert_nil parse(screen("claude_question"))
     assert_nil parse(screen("claude_idle"))

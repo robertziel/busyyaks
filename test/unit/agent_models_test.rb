@@ -111,6 +111,20 @@ M.global(with_type("plain", "sonnet"))["types"]["plain"])
     end
   end
 
+  def test_an_agy_launcher_allows_a_null_type_model_and_refuses_session_on_subagents
+    agy = { "key" => "agy", "label" => "agy", "kind" => "agy", "command" => "agy", "args" => [],
+            "via_shell" => false, "models" => ["gemini-4-neon-high"], }
+    doc = { "launchers" => [agy],
+            "agent_types" => [{ "key" => "plain", "label" => "Plain", "launchers" => ["agy"], "model" => { "agy" => nil },
+                                 "prompt" => nil, "agent_name" => "agy-{session}", "session_name" => "by_{slug}",
+                                 "takes" => [], "max" => 0, "max_per_project" => 0, }],
+            "subagents" => [{ "key" => "qa", "model" => { "agy" => "gemini-4-neon-high" } }], }
+    assert_same doc, M.complete!(doc)
+    assert_nil M.for_launch!(doc, M::EMPTY, type: "plain", harness: "agy")[:model]
+    bad = doc.merge("subagents" => [{ "key" => "qa", "model" => { "agy" => M::SESSION } }])
+    refused(/subagent qa on agy: @session .* for a claude_code launcher only; a agy/) { M.complete!(bad) }
+  end
+
   def test_a_save_is_refused_naming_a_type_or_role_with_no_model_or_one_its_harness_does_not_run
     refused(/agent type worker on localclaude: opus is not a model the localclaude harness runs/) do
       M.complete!(with_type("worker", { "fullclaude" => "opus", "localclaude" => "opus" }))

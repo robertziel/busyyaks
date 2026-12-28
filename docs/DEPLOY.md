@@ -188,7 +188,8 @@ the boot with the steps below.
   that process came up) or `hermes` (Hermes Agent, args `[chat]`: `-m <model>`, `-q <prompt>`; no remote control —
   the launcher checks the pane runs the command, so a hermes launcher must not be `via_shell`), `codex` (Codex CLI:
   `-m <model>`, the prompt positional), `opencode` (OpenCode: `--prompt <prompt>`, the model in its per-run config —
-  its TUI has no model flag) or `pi` (Pi: `--model <provider/id>`, the prompt positional). None of the last four has
+  its TUI has no model flag), `pi` (Pi: `--model <provider/id>`, the prompt positional) or `agy` (Antigravity CLI:
+  `--model <model>`, `-i <prompt>`). None of the last five has
   remote control: the launcher checks the pane runs the command, then the session's own proof below (§ Skills).
   README § Harnesses: bring your own lists what each one supports.
 - **Moving an existing deployment** — ONE maintenance window: the old code refuses the new `launch.commands` key and
@@ -244,7 +245,7 @@ backed by a self-hosted model server, and `hermes` are different harnesses with 
   `model: "<id>"` clause — or `{{model:<role>}}`, the bare id; one that names a
   model is refused by `lib/busyyaks/skills.rb` — any layer, a project's `.busyyaks/skills` included, and prose too:
   a skill that writes `opus`, `sonnet`, `haiku` or a `claude-<name>-<n>` id anywhere is refused at launch, naming it).
-- A type's model is `null` on a launcher of kind `claude_code` / `hermes` / `codex` / `pi` when you leave it unset
+- A type's model is `null` on a launcher of kind `claude_code` / `hermes` / `codex` / `pi` / `agy` when you leave it unset
   (the harness picks its own — the engine passes no model flag). A subagent's model is never `null` (unset: refused).
   On a `claude_code` launcher it may be `@session` (Settings: *session's model*, an explicit pick — never what an
   unset role becomes): `{{model_arg:<role>}}` is written as "no `model` argument", so the role runs the session's own
@@ -512,6 +513,7 @@ to the CLI:
 | codex | an overlay `CODEX_HOME` = `<stage>/codex-home/`: each entry of your Codex home linked (auth, sessions, history — a session writes through the links), `config.toml` COPIED (Codex writes into it every run), its daemon dirs left for Codex to create; the skills in its `skills/` beside links to yours; `-c mcp_servers.busyyaks.url=… -c mcp_servers.busyyaks.bearer_token_env_var=BUSYYAKS_MCP_TOKEN`, the token read from `<stage>/codex/token` (0600) by the launch shell (`BUSYYAKS_MCP_TOKEN="$(cat …)" codex …`: on no argv); a repo busyyaks trusts gets `-c projects={"<dir>"={trust_level="trusted"}}` for this run, any other keeps Codex's folder prompt for you; the prompt opens with `$busyyaks-session-<token>` | the `codex` process runs with this `CODEX_HOME`, a non-empty `BUSYYAKS_MCP_TOKEN` and the `-c mcp_servers.busyyaks.url` flag (environment + argv read as data) |
 | opencode | only in a repo busyyaks trusts (OpenCode loads a repo's own config and plugins with no prompt: any other is refused); `OPENCODE_CONFIG=<stage>/opencode/opencode.json` (0600, merged by OpenCode over yours): the type's model — `provider/id`, required — with `enabled_providers: [<provider>]` (a model OpenCode cannot resolve at the start would otherwise silently become its own free model: 3 of 20 starts, measured), `skills: [<stage>/skills]`, the MCP server with `Authorization: Bearer {file:<stage>/opencode/token>}`, and a start command whose template is the entry skill (refused when it, or the start prompt, holds what OpenCode expands: `$ARGUMENTS`, `` !`cmd` `` — a shell command it runs unasked —, `@path`, `{env:}`, `{file:}`); `--standalone` (without it OpenCode joins a shared background server started with ANOTHER session's config and token — measured); the prompt opens with that command | the `opencode` process runs with this `OPENCODE_CONFIG` and `--standalone` |
 | pi | `--skill <stage>/skills -e <stage>/pi/busyyaks.ts` + `--approve` for a repo busyyaks trusts, `--no-approve` for any other (Pi's trust menu never blocks the start); the extension registers the MCP server for that process with the token read from `<stage>/pi/token` (0600); the prompt opens with `/skill:busyyaks-session-<token>` | the extension, when Pi loads it, writes `<stage>/pi/loaded.json` = its pid + argv (Pi overwrites its own `/proc` cmdline): that pid in the pane, `--skill <stage>/skills` in that argv |
+| agy | an overlay `HOME` = `<stage>/agy-home/` (your home, `.gemini/` and `.gemini/config/` linked; `.gemini/config/mcp_config.json` merged 0600 with `busyyaks` so MCP connects before `-i` fires); skills under `<stage>/agy-skills/.agents/skills/` passed via `--add-dir`; `--no-server`; `--settings <stage>/agy/settings.json` (0600, merged read-only from your `settings.json`, never saved by agy: `queuedMessages: "queue"`, `sharedServer: "off"`, `agentViewOnStart: false`, `permissions.allow` + `mcp(busyyaks/*)`, `trustedWorkspaces` with the skills dir + the repo dir only when busyyaks trusts it); the prompt opens with `/busyyaks-session-<token>` | the `agy` process runs with this `HOME`, `--no-server`, `--add-dir <stage>/agy-skills` and `--settings <stage>/agy/settings.json` (environment + argv read as data) |
 
 Hermes, measured on v0.21.5: an `external_dirs` entry passes `os.path.expandvars`, a relative one is anchored at
 `HERMES_HOME`, a missing dir is skipped. So for every run busyyaks does not start (variable unset) the line stays
@@ -744,7 +746,7 @@ The launcher's start checks and the collector find the agent in its box through 
 container's cgroup (`lib/busyyaks/proc_tree.rb`): the box's processes are in the host's `/proc`.
 
 Refused under coi (at launch, nothing started — never run on the host instead): a launcher of any kind but
-`claude_code` (Hermes, Pi, OpenCode and Codex prove their start from the agent's environment or a file it writes on
+`claude_code` (Hermes, Pi, OpenCode, Codex and Antigravity CLI prove their start from the agent's environment or a file it writes on
 the host), a `via_shell` launcher (a function of the host's shell profile), and a launch that hands the agent an
 environment.
 
