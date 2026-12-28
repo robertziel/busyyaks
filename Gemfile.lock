@@ -249,7 +249,8 @@ GEM
     rugged (1.9.6)
     sequel (5.111.0)
       bigdecimal
-    simplecov (1.3.2)
+    simplecov (1.4.0)
+      prism (>= 1.5, < 3)
     sqlite3 (2.10.2-aarch64-linux-gnu)
     sqlite3 (2.10.2-aarch64-linux-musl)
     sqlite3 (2.10.2-arm-linux-gnu)
@@ -302,7 +303,7 @@ DEPENDENCIES
   rubocop-sequel (= 0.4.1)
   rubocop-thread_safety (= 0.8.0)
   rugged (= 1.9.6)
-  simplecov (= 1.3.2)
+  simplecov (= 1.4.0)
   sqlite3 (~> 2.1)
 
 BUNDLED WITH

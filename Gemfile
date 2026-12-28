@@ -28,7 +28,7 @@ end
 # coverage: the parallel suite's workers each record a SimpleCov result, `rake test:parallel` merges them
 # and fails below the floor (test/support/coverage.rb)
 group :test do
-  gem "simplecov", "1.3.2", require: false
+  gem "simplecov", "1.4.0", require: false
 end
 
 # style gate: `.rubocop.yml` = Cookpad's style guide (config/rubocop/cookpad.yml); run by CI

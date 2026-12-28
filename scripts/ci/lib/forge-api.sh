@@ -12,7 +12,7 @@
 forge_token_ok() {
   local var=$1 hint=$2
   [ -n "${!var:-}" ] || { echo "$var is empty — $hint" >&2; return 1; }
-  [[ "${!var}" =~ ^[A-Za-z0-9_]+$ ]] || { echo "$var has characters a forge token never has — $hint" >&2; return 1; }
+  [[ "${!var}" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || { echo "$var has characters a forge token never has — $hint" >&2; return 1; }
 }
 
 forge_curl() {
