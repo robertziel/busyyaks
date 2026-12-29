@@ -159,7 +159,9 @@ module LauncherCase
   def tmux_queries
     <<~SH
       # `list-panes -a -F <name>\t<pid>` (the launch's record of its pane, launched?): the one pane's session + pid
-      list-panes) [ -e #{@base}/pane.pid ] || exit 1
+      # panes_err: list-panes fails with it; no pane yet: `-a` answers nothing, as a server with none to list
+      list-panes) [ -e #{@base}/panes_err ] && cat #{@base}/panes_err >&2 && exit 1
+        [ -e #{@base}/pane.pid ] || { [ "$2" = -a ]; exit; }
         if [ "$2" = -a ]; then printf '%s\t%s\n' "$(cat #{@base}/pane.name)" "$(cat #{@base}/pane.pid)"; else cat #{@base}/pane.pid; fi
         exit 0 ;;
       kill-session) [ -e #{@base}/nokill ] && echo "server busy" >&2 && exit 1; exit 0 ;;

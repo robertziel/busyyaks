@@ -18,6 +18,7 @@ Encoding.default_external = Encoding::UTF_8
 #                                                    "agents":{use,roles,columns}|null,"opt_in":[type]}  the repo's
 #                                                    .busyyaks/agents.yml as a launch reads it
 #   {"op":"sessions"}                                                      → {"ok":true,"sessions":[...]}
+#     (tmux unreadable, not "no server": {"ok":false,"error","status":503} — also `agents`, `reap*`, `stop`)
 #   {"op":"lead_key","session":"x_teamlead"}       → {"ok":true,"key":…}  only for a lead THIS launcher started, while
 #                                                    it runs (the engine's lead check for kanban_spawn)
 #   {"op":"project_skills","path":"/projects/x","settings":{...}} → {"ok":true,"project_skills":"loaded"|"none"|"left: <why>",
@@ -480,14 +481,28 @@ def tmux(*args)
   [out, err, st.success?]
 end
 
-def sessions
-  out, _err, ok = tmux("ls", "-F", "\#{session_name}\t\#{pane_current_path}\t\#{session_created}\t\#{session_attached}")
-  return [] unless ok # no server = no sessions
+# tmux could not be read: said by the op that asked (503), never answered as an empty list
+class TmuxUnreadable < StandardError; end
 
+# no server (measured, tmux 3.x): "no server running on <socket>", or the socket missing — "error connecting to
+# <socket> (No such file or directory)". Anything else (Permission denied, …) is an error, never "no sessions"
+NO_SERVER = /no server running on |error connecting to .* \(No such file or directory\)/
+
+# a tmux listing's lines; [] when no server runs; raises TmuxUnreadable when tmux cannot be read
+def tmux_list(*args)
+  out, err, ok = tmux(*args)
+  return out.lines if ok
+  return [] if err.match?(NO_SERVER)
+
+  raise TmuxUnreadable, "tmux #{args.first} failed: #{err.strip.empty? ? 'no output' : err.strip[0, 200]}"
+end
+
+def sessions
+  lines = tmux_list("ls", "-F", "\#{session_name}\t\#{pane_current_path}\t\#{session_created}\t\#{session_attached}")
   links = claude_links
   staged = staged_names
   # only the sessions named as busyyaks's (`by_…`): a session the operator started by hand never leaves this host
-  out.lines.filter_map do |l|
+  lines.filter_map do |l|
     name, path, created, attached = l.chomp.split("\t")
     next unless Busyyaks::LauncherRules.busyyaks_session?(name)
 
@@ -701,13 +716,9 @@ end
 
 # tmux's session names → [names, nil]; [[], nil] when no server runs; [nil, why] when tmux cannot be read
 def live_session_names
-  out, err, ok = tmux("ls", "-F", "\#{session_name}")
-  return [out.lines.map(&:chomp), nil] if ok
-  # no server (measured, tmux 3.x): "no server running on <socket>", or the socket missing — "error connecting to
-  # <socket> (No such file or directory)". Anything else (Permission denied, …) is an error, never "no sessions"
-  return [[], nil] if err.match?(/no server running on |error connecting to .* \(No such file or directory\)/)
-
-  [nil, "tmux ls failed: #{err.strip.empty? ? 'no output' : err.strip[0, 200]}"]
+  [tmux_list("ls", "-F", "\#{session_name}").map(&:chomp), nil]
+rescue TmuxUnreadable => e
+  [nil, e.message]
 end
 
 # Removes the stages of sessions tmux no longer lists — at launcher start, before each launch's stage and
@@ -723,20 +734,19 @@ end
 # process: it is never listed, stopped, typed into, answered, attached to or read.
 LAUNCHED_FILE = "launched.json"
 
-# {session name => its first pane's pid}, one tmux call; nil when tmux cannot be read (never "no sessions": the same
-# rule as live_session_names — a real "no server" answer is {})
-def pane_pids
-  out, err, ok = tmux("list-panes", "-a", "-F", "\#{session_name}\t\#{pane_pid}")
-  unless ok
-    return {} if err.match?(/no server running on |error connecting to .* \(No such file or directory\)/)
-
-    return nil
-  end
-
-  out.lines.each_with_object({}) do |l, h|
+# {session name => its first pane's pid}, one tmux call ({} when no server runs); raises TmuxUnreadable
+def pane_pids!
+  tmux_list("list-panes", "-a", "-F", "\#{session_name}\t\#{pane_pid}").each_with_object({}) do |l, h|
     name, pid = l.chomp.split("\t")
     h[name] ||= pid.to_i
   end
+end
+
+# the same for a check of one session: nil when tmux cannot be read (no session is proven busyyaks's then)
+def pane_pids
+  pane_pids!
+rescue TmuxUnreadable
+  nil
 end
 
 def record_launched(name, stage)
@@ -764,7 +774,7 @@ end
 def staged_names
   return [] unless File.directory?(STAGES)
 
-  pids = pane_pids or return []
+  pids = pane_pids!
   Dir.children(STAGES).select { |n| launched?(n, pids) }
 end
 
@@ -2545,6 +2555,8 @@ def handle(line)
   end
 rescue ArgumentError, KeyError, JSON::ParserError => e
   { ok: false, error: e.message, status: 400 }
+rescue TmuxUnreadable => e
+  { ok: false, error: e.message, status: 503 }
 rescue StandardError => e
   { ok: false, error: "#{e.class}: #{e.message}", status: 500 }
 end

@@ -102,6 +102,8 @@ class LaunchTest < Minitest::Test
   end
 
   def sessions_answer
+    return @sessions_refused if @sessions_refused
+
     names = ["group_repo", *@live_extra]
     # hand: a claude started in the repo by hand — no skills stage, so the launcher says launched: false
     row = { project_path: "/projects/group/repo", created: 1, attached: false }
@@ -772,6 +774,40 @@ req.values_at("path", "sessions")
     assert_a_refused_start_ends_its_registration
   end
 
+  # The lead's tmux session dies on its own and the operator presses Launch before any notifier pass — the
+  # host gives the same free name again; the dead registration is ended and the new lead takes its card
+  def test_launch_works_at_once_after_the_session_died_on_its_own
+    fake_launcher
+    k = Busyyaks::Kanban.default
+    card = k.create(slug: "group/repo", title: "held by the dead lead", by: "op", column: "todo")
+    lead = { slug: "group/repo", type: "lead", launcher: "localclaude" }
+    first = api(:post, "/api/launch", lead)["session"]
+    assert_equal 201, last_response.status
+    @names = nil # the host lists no such session any more, so it gives the same name
+    j = api(:post, "/api/launch", lead)
+    assert_equal [201, first, [card]], [last_response.status, j["session"], j["adopted"]&.map { |c| c["id"] }], j.inspect
+    ends = Busyyaks::Kanban.store.sessions_t.where(session: first).order(:id).select_map(:end_reason)
+    assert_equal [AgentsKanban::Store::GONE, nil], ends
+  end
+
+  # A host that cannot read tmux refuses the list — that is no "nothing runs": the launch is answered with
+  # the reason, nothing is ended or started, and the notifier's watch pass skips its sessions and watchdog steps
+  def test_a_refused_session_list_ends_releases_and_starts_nothing
+    fake_launcher
+    k = Busyyaks::Kanban.default
+    card = k.create(slug: "group/repo", title: "held", by: "op", column: "todo")
+    lead = { slug: "group/repo", type: "lead", launcher: "localclaude" }
+    first = api(:post, "/api/launch", lead)["session"]
+    @sessions_refused = { ok: false, status: 503, error: "tmux ls failed: Permission denied" }
+    k.cards.where(id: card).update(owner_missing_since: 1) # the watchdog's grace is long over
+    j = api(:post, "/api/launch", lead)
+    assert_equal [422, "tmux ls failed: Permission denied"], [last_response.status, j["error"]]
+    Busyyaks::Kanban.notifier(grace: 0).watch
+    assert_equal [nil], k.sessions_t.where(session: first).select_map(:ended_at)
+    assert_equal first, k.card(card)[:owner_session]
+    assert_equal 1, @requests.count { |r| r["op"] == "launch" }
+  end
+
   def assert_the_lead_is_started_and_owns_the_orphan(k, orphan)
     req = @requests.find { |r| r["op"] == "launch" }
     assert_equal ["/projects/group/repo", "by_group_repo_teamlead", "lead", "localclaude"],
@@ -787,6 +823,7 @@ req.values_at("path", "sessions")
 
   def assert_a_second_lead_is_refused
     # a second lead for the same board: refused (one lead per board), nothing started
+    @live_extra = %w[by_group_repo_teamlead] # it runs: a started session the host no longer lists is ended as dead
     j = api(:post, "/api/launch", { slug: "group/repo", type: "lead" })
     assert_equal 422, last_response.status
     assert_match(%r{1/1 lead session already runs for group/repo .*by_group_repo_teamlead \(lead, group/repo\)}, j["error"])
@@ -862,6 +899,7 @@ req.values_at("path", "sessions")
   # session by_<slug> — each the name the launcher is asked to start, and the board's registration
   def test_every_session_the_web_launches_is_named_by
     fake_launcher
+    @live_extra = %w[by_group_repo_teamlead by_group_repo_team] # they run: unlisted, the next launch would end them
     %w[lead team plain].each do |type|
       j = api(:post, "/api/launch", { slug: "group/repo", type: type, launcher: "fullclaude" })
       assert_equal 201, last_response.status, j.inspect
