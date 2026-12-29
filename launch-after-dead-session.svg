@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="1200" height="850" role="img" aria-label="A lead session dies while the board still lists it as running. Before, Launch was refused until a regular check cleared it; now Launch checks who is alive, clears the dead lead, hands over its cards and starts a new one." font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif"><title>Launching a team lead again after its session died</title><defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5a6478"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b42318"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#12703a"/></marker></defs><rect width="1200" height="850" fill="#fff"/>
+<text x="40" y="52" font-size="28" fill="#1b2230" text-anchor="start" font-weight="700">Launching a team lead again after its session died</text>
+<text x="40" y="82" font-size="17" fill="#5a6478" text-anchor="start" font-weight="400">The board keeps a list of running sessions; Launch reads it. Times count from the start of the lead.</text>
+<text x="395.0" y="130" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">The lead's session</text>
+<line x1="395.0" y1="145" x2="395.0" y2="830" stroke="#cfd5e0" stroke-width="1.8" stroke-dasharray="5 6"/>
+<text x="705.0" y="130" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">The board's list</text>
+<line x1="705.0" y1="145" x2="705.0" y2="830" stroke="#cfd5e0" stroke-width="1.8" stroke-dasharray="5 6"/>
+<text x="1015.0" y="130" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">The operator</text>
+<line x1="1015.0" y1="145" x2="1015.0" y2="830" stroke="#cfd5e0" stroke-width="1.8" stroke-dasharray="5 6"/>
+<text x="40" y="197" font-size="16" fill="#1b2230" text-anchor="start" font-weight="700">0:00</text>
+<rect x="260" y="160" width="270" height="64" rx="10" fill="#fff" stroke="#cfd5e0" stroke-width="1.8"/>
+<text x="395.0" y="186" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">Starts</text>
+<text x="395.0" y="207" font-size="14" fill="#1b2230" text-anchor="middle" font-weight="400">the lead works</text>
+<rect x="570" y="160" width="270" height="64" rx="10" fill="#fff" stroke="#cfd5e0" stroke-width="1.8"/>
+<text x="705.0" y="186" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">Lead: running</text>
+<text x="705.0" y="207" font-size="14" fill="#1b2230" text-anchor="middle" font-weight="400">one lead per project</text>
+<line x1="530" y1="192" x2="566" y2="192" stroke="#5a6478" stroke-width="2.5" marker-end="url(#k)"/>
+<text x="40" y="293" font-size="16" fill="#1b2230" text-anchor="start" font-weight="700">about 0:41</text>
+<rect x="260" y="256" width="270" height="64" rx="10" fill="#fdecea" stroke="#b42318" stroke-width="1.8"/>
+<text x="395.0" y="282" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">Dies on its own</text>
+<text x="395.0" y="303" font-size="14" fill="#b42318" text-anchor="middle" font-weight="400">nobody pressed Stop</text>
+<rect x="570" y="256" width="270" height="64" rx="10" fill="#fdecea" stroke="#b42318" stroke-width="1.8"/>
+<text x="705.0" y="282" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">Lead: still running</text>
+<text x="705.0" y="303" font-size="14" fill="#b42318" text-anchor="middle" font-weight="400">nobody told the list</text>
+<rect x="24" y="346" width="1152" height="200" rx="14" fill="none" stroke="#b42318" stroke-width="1.8"/>
+<text x="40" y="372" font-size="16" fill="#b42318" text-anchor="start" font-weight="700">Before</text>
+<text x="40" y="419" font-size="16" fill="#1b2230" text-anchor="start" font-weight="700">1:07</text>
+<rect x="880" y="382" width="270" height="64" rx="10" fill="#e9f0fd" stroke="#2456b8" stroke-width="1.8"/>
+<text x="1015.0" y="408" font-size="16" fill="#2456b8" text-anchor="middle" font-weight="700">Presses Launch</text>
+<text x="1015.0" y="429" font-size="14" fill="#2456b8" text-anchor="middle" font-weight="400">and again at 1:13</text>
+<line x1="880" y1="400" x2="844" y2="400" stroke="#5a6478" stroke-width="2.5" marker-end="url(#k)"/>
+<rect x="570" y="382" width="270" height="64" rx="10" fill="#fdecea" stroke="#b42318" stroke-width="1.8"/>
+<text x="705.0" y="408" font-size="16" fill="#b42318" text-anchor="middle" font-weight="700">Refused</text>
+<text x="705.0" y="429" font-size="14" fill="#b42318" text-anchor="middle" font-weight="400">&#8220;already registered as lead&#8221;</text>
+<line x1="840" y1="430" x2="876" y2="430" stroke="#b42318" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="40" y="501" font-size="16" fill="#1b2230" text-anchor="start" font-weight="700">1:24</text>
+<rect x="570" y="464" width="270" height="64" rx="10" fill="#fff" stroke="#cfd5e0" stroke-width="1.8"/>
+<text x="705.0" y="490" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">Regular check runs</text>
+<text x="705.0" y="511" font-size="14" fill="#1b2230" text-anchor="middle" font-weight="400">only now the dead lead is cleared</text>
+<rect x="880" y="464" width="270" height="64" rx="10" fill="#fff" stroke="#cfd5e0" stroke-width="1.8"/>
+<text x="1015.0" y="490" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">Launch works</text>
+<text x="1015.0" y="511" font-size="14" fill="#1b2230" text-anchor="middle" font-weight="400">at the next try, 1:47</text>
+<line x1="840" y1="496" x2="876" y2="496" stroke="#5a6478" stroke-width="2.5" marker-end="url(#k)"/>
+<rect x="24" y="570" width="1152" height="252" rx="14" fill="none" stroke="#12703a" stroke-width="1.8"/>
+<text x="40" y="596" font-size="16" fill="#12703a" text-anchor="start" font-weight="700">Now</text>
+<text x="40" y="643" font-size="16" fill="#1b2230" text-anchor="start" font-weight="700">First press</text>
+<rect x="880" y="606" width="270" height="64" rx="10" fill="#e9f0fd" stroke="#2456b8" stroke-width="1.8"/>
+<text x="1015.0" y="632" font-size="16" fill="#2456b8" text-anchor="middle" font-weight="700">Presses Launch</text>
+<text x="1015.0" y="653" font-size="14" fill="#2456b8" text-anchor="middle" font-weight="400">any moment after the death</text>
+<line x1="880" y1="638" x2="844" y2="638" stroke="#5a6478" stroke-width="2.5" marker-end="url(#k)"/>
+<rect x="570" y="606" width="270" height="64" rx="10" fill="#e6f5ec" stroke="#12703a" stroke-width="1.8"/>
+<text x="705.0" y="632" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">Asks who is alive</text>
+<text x="705.0" y="653" font-size="14" fill="#12703a" text-anchor="middle" font-weight="400">the dead lead is cleared at once</text>
+<line x1="705.0" y1="670" x2="705.0" y2="728" stroke="#12703a" stroke-width="2.5" marker-end="url(#g)"/>
+<rect x="570" y="732" width="270" height="64" rx="10" fill="#e6f5ec" stroke="#12703a" stroke-width="1.8"/>
+<text x="705.0" y="758" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">Cards are handed over</text>
+<text x="705.0" y="779" font-size="14" fill="#12703a" text-anchor="middle" font-weight="400">with comments it never read</text>
+<rect x="260" y="732" width="270" height="64" rx="10" fill="#e6f5ec" stroke="#12703a" stroke-width="1.8"/>
+<text x="395.0" y="758" font-size="16" fill="#12703a" text-anchor="middle" font-weight="700">A new lead starts</text>
+<text x="395.0" y="779" font-size="14" fill="#12703a" text-anchor="middle" font-weight="400">under the same name</text>
+<line x1="570" y1="764" x2="534" y2="764" stroke="#12703a" stroke-width="2.5" marker-end="url(#g)"/>
+<rect x="880" y="732" width="270" height="64" rx="10" fill="#fff" stroke="#cfd5e0" stroke-width="1.8"/>
+<text x="1015.0" y="758" font-size="16" fill="#1b2230" text-anchor="middle" font-weight="700">Still refused</text>
+<text x="1015.0" y="779" font-size="14" fill="#1b2230" text-anchor="middle" font-weight="400">if the lead is alive or starting</text>
+</svg>
