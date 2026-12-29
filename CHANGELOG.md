@@ -11,6 +11,8 @@ versions: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Launch works at once after a session died on its own: it is no longer refused with "already registered" or "already runs" until the next notifier pass, and the same type launched again under its name takes over its cards where they are (a lead has them all again; a worker spawned under a dead worker's name gets its own card, the others go back to the lead), with the operator's comments nobody got (a delivered one is not sent again). A start that fails leaves the cards the name held as they were, `kanban_spawn` for a card whose worker died works at once, and a launch that started answers 201 even if the session list cannot be read right after; a card taken from a dead session keeps its unheard comments for the next owner (re-vendored engine).
+- A tmux the launcher cannot read (anything but "no server", e.g. Permission denied) is said as `tmux ls failed: …` by the launcher's `sessions`, `agents`, Stop and Clear idle ops instead of answering "no sessions": nothing is ended, released or started on it.
 - Updated `simplecov` to 1.4.0 (fixes GHSA-22cm-mw22-5p4v, GHSA-4cj5-hmwx-r888, GHSA-v34c-wjr3-v6v9) and accepted RFC 6750 bearer token characters (`.`, `-`, `+`, `/`, `=`, `~`) in `scripts/ci/lib/forge-api.sh` so GitHub Actions tokens pass `scripts/ci/forge` validation (fixing daily audit alert jobs).
 
 ## [0.6.0] - 2026-12-24
